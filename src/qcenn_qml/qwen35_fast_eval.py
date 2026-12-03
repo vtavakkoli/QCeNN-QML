@@ -211,8 +211,15 @@ def make_args(args):
 
 
 @contextlib.contextmanager
-def candidate(name,layers,params,args):
-    if name.startswith("trained"):
+def candidate(name,layers,params,args,hybrids=None):
+    if hybrids and name in hybrids:
+        from .qwen35_hybrid import hybrid_kernel
+        model,bank=hybrids[name]
+        calls={}
+        with hybrid_kernel(model,bank,layers,calls):
+            yield calls
+        check_calls(layers,calls)
+    elif name.startswith("trained"):
         calls={}
         with learned_kernel(layers,params,args,calls):
             yield calls
@@ -258,11 +265,32 @@ def run_eval(args):
              "qcenn-5":full[:-1],"qcenn-6":full}
     if params is not None:
         configs["trained-6"]=full
+    hybrids={}
+    if args.hybrid_initial or args.hybrid_checkpoint:
+        from .qwen35_hybrid import load_bank
+        if not (args.hybrid_initial and args.hybrid_checkpoint):
+            raise ValueError("Provide both initial and trained hybrid checkpoints")
+        init=load_bank(model,args.hybrid_initial,args.model,rev,args.device)
+        trained=load_bank(model,args.hybrid_checkpoint,args.model,rev,args.device)
+        if init.options()!=trained.options():
+            raise ValueError("Initial and trained hybrid options differ")
+        if args.hybrid_only:
+            configs={"baseline":[], "qcenn-6":full}
+        all_layers=sorted(trained.full+trained.delta)
+        configs.update({"hybrid-initial-all":all_layers,"hybrid-trained-full":trained.full,
+                        "hybrid-trained-delta":trained.delta,"hybrid-trained-all":all_layers})
+        hybrids={"hybrid-initial-all":(model,init),**{n:(model,trained) for n in configs if n.startswith("hybrid-trained")}}
+    generation_names=args.generation_configs.split(",") if args.generation_configs else list(configs)
+    if not set(generation_names)<=set(configs):
+        raise ValueError("Unknown generation configuration")
     report={"experiment":"qwen35_fast_eval_50","status":"RUNNING",
             "model":args.model,"revision":rev,"source":provenance(),"configuration":vars(args),
             "configs":configs,"benchmark_protocol":"zero-shot single-token answer-letter likelihood, no CoT",
             "classical_probability_emulation":True,"measured_quantum_circuits":0,
-            "pretrained_weights_frozen":True,"datasets":{},"generation":{}}
+            "pretrained_weights_frozen":True,"datasets":{},"generation":{},
+            "hybrid_options":trained.options() if hybrids else None,
+            "hybrid_checkpoint_sha256":sha256(Path(args.hybrid_checkpoint)) if hybrids else None,
+            "hybrid_initial_sha256":sha256(Path(args.hybrid_initial)) if hybrids else None}
     save_report(directory,report)
     try:
         with torch.inference_mode():
@@ -289,7 +317,7 @@ def run_eval(args):
                     row={"id":item["id"],"subject":item["subject"],"gold":item["gold"],"predictions":{}}
                     for name,layers in configs.items():
                         start=perf_counter()
-                        with candidate(name,layers,params,args):
+                        with candidate(name,layers,params,args,hybrids):
                             raw=logits(model,ids)[-1,labels]
                         p=raw.log_softmax(-1)
                         if not torch.isfinite(p).all():
@@ -337,7 +365,7 @@ def run_eval(args):
                         if name=="baseline":
                             p=base
                         else:
-                            with candidate(name,layers,params,args):
+                            with candidate(name,layers,params,args,hybrids):
                                 p=logits(model,ids)[:-1].log_softmax(-1)
                         totals[name]["nll"]+=float(-p.gather(-1,targets[:,None]).sum())
                         totals[name]["kl"]+=float((base.exp()*(base-p)).sum())
@@ -358,10 +386,11 @@ def run_eval(args):
                 stop_ids=set(model.generation_config.eos_token_id if isinstance(model.generation_config.eos_token_id,list)
                              else [model.generation_config.eos_token_id])
                 stop_ids.add(tok.eos_token_id)
-                for name,layers in configs.items():
+                for name in generation_names:
+                    layers=configs[name]
                     ids=torch.tensor([prefix],device=args.device)
                     out=[]
-                    with candidate(name,layers,params,args):
+                    with candidate(name,layers,params,args,hybrids):
                         for _ in range(args.generate):
                             token=int(logits(model,ids)[-1].argmax())
                             if token in stop_ids:
@@ -503,6 +532,10 @@ def main():
             p.add_argument("--max-context",type=int,default=4096)
             p.add_argument("--gpqa-csv")
             p.add_argument("--calibration")
+            p.add_argument("--hybrid-initial")
+            p.add_argument("--hybrid-checkpoint")
+            p.add_argument("--hybrid-only",action="store_true")
+            p.add_argument("--generation-configs",help="Comma-separated configuration names for prompt generation")
             p.add_argument("--benchmark-manifest",help="Pin datasets to a previous evaluation report")
             p.add_argument("--lm-test-windows",type=int,default=0)
             p.add_argument("--lm-seq-len",type=int,default=128)
