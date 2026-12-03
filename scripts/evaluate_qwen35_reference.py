@@ -405,6 +405,9 @@ def main():
     p.add_argument("--wiki-windows",type=int,default=64)
     p.add_argument("--gpqa-csv")
     p.add_argument("--ifeval-root",help="Root of checked-out google-research repo with instruction_following_eval and dependencies")
+    p.add_argument("--worker-only",action="store_true",help="Internal shard: no packaging or upload")
+    p.add_argument("--skip-wiki",action="store_true")
+    p.add_argument("--prompt-indices",help="Comma-separated prompt indices; empty string skips prompts")
     p.add_argument("--upload",action="store_true")
     p.add_argument("--upload-only",action="store_true")
     p.add_argument("--hf-repo")
@@ -418,7 +421,14 @@ def main():
         return 0
     if not a.run_dir or min(a.limit,a.threads,a.max_context,a.generate,a.thinking_tokens,a.wiki_windows)<1 or a.thinking_limit<0:
         p.error("Required run directory and positive budgets")
-    tasks=a.tasks.split(",")
+    tasks=a.tasks.split(",") if a.tasks else []
+    prompt_indices=list(range(len(PROMPTS))) if a.prompt_indices is None else [int(i) for i in a.prompt_indices.split(",") if i]
+    if len(set(prompt_indices))!=len(prompt_indices) or any(i<0 or i>=len(PROMPTS) for i in prompt_indices):
+        p.error("Invalid prompt indices")
+    if a.worker_only and a.upload:
+        p.error("Workers may not upload")
+    if not tasks and not prompt_indices and a.skip_wiki:
+        p.error("Empty evaluation shard")
     if len(set(tasks))!=len(tasks) or any(t not in DEFAULT for t in tasks):
         p.error("Unknown/duplicate tasks")
     run=Path(a.run_dir).resolve()
@@ -447,7 +457,8 @@ def main():
         "tasks":{},"prompts":[]}
     save(root,report)
     # Preserve the exact checkpoint locally before long generation/evaluation.
-    package(root,run,checkpoint,report)
+    if not a.worker_only:
+        package(root,run,checkpoint,report)
 
     @contextlib.contextmanager
     def variant(name):
@@ -594,26 +605,28 @@ def main():
                     if isinstance(exc,torch.cuda.OutOfMemoryError):
                         torch.cuda.empty_cache()
                 save(root,report)
-            paths,manifest=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",".parquet",WIKITEXT_REVISION)
-            tokens=ids("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()))
-            n=a.wiki_windows*128
-            if len(tokens)<n: raise RuntimeError("WikiText too small")
-            # Sample fresh non-overlapping windows after the previous first 64 windows.
-            starts=list(range(64*128,len(tokens)-127,128))
-            offsets=random.Random(a.seed).sample(starts,a.wiki_windows)
-            sums={name:0. for name in CONFIGS}
-            for start in offsets:
-                seq=tokens[start:start+128]; targets=torch.tensor(seq[1:],device=a.device)[:,None]
-                for name in CONFIGS:
-                    with variant(name):
-                        lp=last_logits(seq,128)[:-1].log_softmax(-1)
-                        sums[name]-=float(lp.gather(-1,targets).sum())
-            total=a.wiki_windows*127
-            report["wiki"]={"manifest":manifest,"offsets":offsets,"tokens":total,
-                "summary":{name:{"nll":v/total,"perplexity":math.exp(v/total)} for name,v in sums.items()}}
-            save(root,report)
-            for prompt in PROMPTS:
-                row={"prompt":prompt,"models":{}}
+            if not a.skip_wiki:
+                paths,manifest=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",".parquet",WIKITEXT_REVISION)
+                tokens=ids("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()))
+                n=a.wiki_windows*128
+                if len(tokens)<n: raise RuntimeError("WikiText too small")
+                # Sample fresh non-overlapping windows after the previous first 64 windows.
+                starts=list(range(64*128,len(tokens)-127,128))
+                offsets=random.Random(a.seed).sample(starts,a.wiki_windows)
+                sums={name:0. for name in CONFIGS}
+                for start in offsets:
+                    seq=tokens[start:start+128]; targets=torch.tensor(seq[1:],device=a.device)[:,None]
+                    for name in CONFIGS:
+                        with variant(name):
+                            lp=last_logits(seq,128)[:-1].log_softmax(-1)
+                            sums[name]-=float(lp.gather(-1,targets).sum())
+                total=a.wiki_windows*127
+                report["wiki"]={"manifest":manifest,"offsets":offsets,"tokens":total,
+                    "summary":{name:{"nll":v/total,"perplexity":math.exp(v/total)} for name,v in sums.items()}}
+                save(root,report)
+            for index in prompt_indices:
+                prompt=PROMPTS[index]
+                row={"index":index,"prompt":prompt,"models":{}}
                 for name in CONFIGS:
                     with variant(name):
                         row["models"][name]=generate(prompt,False,a.generate)
@@ -629,6 +642,9 @@ def main():
     # Verify original remains untouched and archive it independently of evaluation success.
     if sha256(checkpoint)!=a.checkpoint_sha:
         raise RuntimeError("Original checkpoint changed")
+    if a.worker_only:
+        print("SHARD_STATUS",report["status"],flush=True)
+        return 0 if report["status"]=="COMPLETE" else 2 if report["status"]=="PARTIAL" else 1
     bundle=package(root,run,checkpoint,report)
     upload_failed=False
     if a.upload:
