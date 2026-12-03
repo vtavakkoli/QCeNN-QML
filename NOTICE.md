@@ -3,6 +3,10 @@ QCeNN-QML attribution, citation, and license notice
 QCeNN-QML — Vahid Tavakkoli (2026)
 https://github.com/vtavakkoli/QCeNN-QML
 
+Research/software authors credited in CITATION.cff: Vahid Tavakkoli and
+Kabeh Mohsenzadegan. This additional credit does not amend the original
+copyright notice, mandatory license attribution, or commercial-license terms.
+
 New QCeNN-QML material released under LICENSE from 25 October 2026 is
 available for non-commercial use with mandatory attribution and research
 citation. Commercial use requires a separate written paid license.

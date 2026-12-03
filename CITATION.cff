@@ -8,6 +8,8 @@ title: "QCeNN-QML: Quantum-Circuit Inference Prototypes for MNIST and Quantum La
 authors:
   - family-names: Tavakkoli
     given-names: Vahid
+  - family-names: Mohsenzadegan
+    given-names: Kabeh
 repository-code: "https://github.com/vtavakkoli/QCeNN-QML"
 url: "https://github.com/vtavakkoli/QCeNN-QML"
 version: "0.6.1"
