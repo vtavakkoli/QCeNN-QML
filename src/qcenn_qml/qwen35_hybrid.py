@@ -245,10 +245,18 @@ def load_bank(model,path,model_name,revision,device):
     return bank.eval()
 
 
-def schedule(step,steps,high,low):
+def schedule(step,steps,high,low,power=1.):
+    """Cosine decay; power > 1 delays the decay without changing endpoints."""
     if steps==1:
         return high
-    return low+(high-low)*.5*(1+math.cos(math.pi*(step-1)/(steps-1)))
+    progress=((step-1)/(steps-1))**power
+    return low+(high-low)*.5*(1+math.cos(math.pi*progress))
+
+
+def phase_rates(args):
+    return {"full":(args.lr_start,args.lr_end,1.),
+            "delta":(args.delta_lr_start,args.delta_lr_end,args.delta_lr_power),
+            "joint":(args.lr_end,args.lr_end,1.)}
 
 
 def train(args):
@@ -266,7 +274,9 @@ def train(args):
             "dataset_manifest":manifest,"full_layers":bank.full,"delta_layers":bank.delta,
             "trainable_parameters":sum(p.numel() for p in bank.parameters()),
             "pretrained_weights_frozen":True,"classical_probability_emulation":True,
-            "measured_quantum_circuits":0,"history":[],"stage_best":{}}
+            "measured_quantum_circuits":0,"history":[],"stage_best":{},
+            "phase_learning_rates":{name:{"start":high,"end":low,"cosine_power":power}
+                                    for name,(high,low,power) in phase_rates(args).items()}}
     save_report(directory,report)
     def forward(ids,layers,control=False):
         calls={}
@@ -308,12 +318,14 @@ def train(args):
         save_bank(directory/"trained.pt",bank,args.model,rev,initial)
         # Each phase selects the lowest KL on the validation split. The final
         # phase starts from the best preceding checkpoint, not the last step.
-        phases=[("full",bank.full,bank.full,args.full_steps,args.lr_start),
-                ("delta",all_layers,bank.delta,args.delta_steps,args.lr_start),
-                ("joint",all_layers,all_layers,args.joint_steps,args.lr_end)]
+        phases=[("full",bank.full,bank.full,args.full_steps),
+                ("delta",all_layers,bank.delta,args.delta_steps),
+                ("joint",all_layers,all_layers,args.joint_steps)]
+        rates=phase_rates(args)
         rng=random.Random(args.seed)
         order=list(range(args.train_windows))
-        for stage,layers,trainable,steps,high in phases:
+        for stage,layers,trainable,steps in phases:
+            high,low,power=rates[stage]
             for i,m in bank.layers.items():
                 m.requires_grad_(int(i) in trainable)
             params=[p for p in bank.parameters() if p.requires_grad]
@@ -324,7 +336,7 @@ def train(args):
             report["stage_best"][stage]=best
             stale=0
             for step in range(1,steps+1):
-                lr=schedule(step,steps,high,args.lr_end)
+                lr=schedule(step,steps,high,low,power)
                 for group in opt.param_groups:
                     group["lr"]=lr
                 if (step-1)%len(order)==0:
@@ -395,6 +407,10 @@ def main():
     p.add_argument("--seq-len",type=int,default=128)
     p.add_argument("--lr-start",type=float,default=.01)
     p.add_argument("--lr-end",type=float,default=.0005)
+    p.add_argument("--delta-lr-start",type=float,default=.1)
+    p.add_argument("--delta-lr-end",type=float,default=.005)
+    p.add_argument("--delta-lr-power",type=float,default=1.5,
+                   help="Cosine progress exponent; >1 delays DeltaNet LR decay")
     p.add_argument("--eval-every",type=int,default=250)
     p.add_argument("--log-every",type=int,default=25)
     p.add_argument("--patience",type=int,default=5,help="Nonimproving validation checkpoints; 0 disables")
@@ -402,7 +418,7 @@ def main():
     p.add_argument("--output-dir",required=True)
     a=p.parse_args()
     if min(a.threads,a.rank,a.chunk,a.full_steps,a.delta_steps,a.joint_steps,a.train_windows,
-           a.val_windows,a.eval_every,a.log_every)<1 or a.seq_len<2 or a.patience<0 or not 0<a.lr_end<=a.lr_start or a.cap<=0 or a.nll_weight<0:
+           a.val_windows,a.eval_every,a.log_every)<1 or a.seq_len<2 or a.patience<0 or not 0<a.lr_end<=a.lr_start or not 0<a.delta_lr_end<=a.delta_lr_start<math.inf or not 0<a.delta_lr_power<math.inf or a.cap<=0 or a.nll_weight<0:
         p.error("Invalid training settings")
     train(a)
 

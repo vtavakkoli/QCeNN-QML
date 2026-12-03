@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -49,7 +50,8 @@ def summarize(root,state):
         lines.append(f"| {name} | {r['status']} | {r.get('seconds',0):.1f} |")
     lines+=["","## Validation and training",
         f"Selected checkpoint: {t.get('selected_checkpoint',{}).get('stage','—')}",
-        f"Completed optimizer steps: {t.get('completed_steps',{})}","",
+        f"Completed optimizer steps: {t.get('completed_steps',{})}",
+        f"Phase learning rates: {t.get('phase_learning_rates',{})}","",
         "| Phase | Step | KL | Delta NLL | Agreement |","|---|---:|---:|---:|---:|"]
     for row in t.get("history",[]):
         lines.append("| "+" | ".join([row["stage"],str(row["step"]),num(row["validation_kl"]),
@@ -94,6 +96,10 @@ def main():
     p.add_argument("--seq-len",type=int,default=128)
     p.add_argument("--lr-start",type=float,default=.01)
     p.add_argument("--lr-end",type=float,default=.0005)
+    p.add_argument("--delta-lr-start",type=float,default=.1)
+    p.add_argument("--delta-lr-end",type=float,default=.005)
+    p.add_argument("--delta-lr-power",type=float,default=1.5,
+                   help="Cosine progress exponent; >1 delays DeltaNet LR decay")
     p.add_argument("--eval-every",type=int,default=250)
     p.add_argument("--patience",type=int,default=5)
     p.add_argument("--limit",type=int,default=50)
@@ -111,7 +117,7 @@ def main():
         a.train_windows=a.val_windows=a.limit=a.lm_test_windows=2
         a.seq_len=16; a.generate=8; a.eval_every=1; a.patience=0
     if min(a.threads,a.rank,a.full_steps,a.delta_steps,a.joint_steps,a.train_windows,
-           a.val_windows,a.eval_every,a.limit,a.lm_test_windows)<1 or a.seq_len<2 or a.generate<0 or a.patience<0 or not 0<a.lr_end<=a.lr_start:
+           a.val_windows,a.eval_every,a.limit,a.lm_test_windows)<1 or a.seq_len<2 or a.generate<0 or a.patience<0 or not 0<a.lr_end<=a.lr_start or not 0<a.delta_lr_end<=a.delta_lr_start<math.inf or not 0<a.delta_lr_power<math.inf:
         p.error("Invalid experiment budget")
     root=Path(a.output_dir or ROOT/"results"/("qwen35-hybrid-"+datetime.now().strftime("%Y%m%d-%H%M%S"))).resolve()
     root.mkdir(parents=True,exist_ok=True)
@@ -168,7 +174,7 @@ def main():
         stage("preflight",[py,"-c","import torch,transformers,huggingface_hub,pyarrow; import qcenn_qml.qwen35_hybrid; assert torch.cuda.is_available(); print(torch.__version__,transformers.__version__,torch.cuda.get_device_name(0))"])
         stage("unit-tests",[py,"-m","pytest","-q","tests/test_qwen35_hybrid.py","tests/test_qwen35_fast_eval.py"])
         train=[py,"-u","-m","qcenn_qml.qwen35_hybrid"]+common
-        for key in ("bits","rank","full_steps","delta_steps","joint_steps","train_windows","val_windows","seq_len","lr_start","lr_end","eval_every","patience"):
+        for key in ("bits","rank","full_steps","delta_steps","joint_steps","train_windows","val_windows","seq_len","lr_start","lr_end","delta_lr_start","delta_lr_end","delta_lr_power","eval_every","patience"):
             train+=["--"+key.replace("_","-"),str(getattr(a,key))]
         stage("training",train+["--output-dir",str(root/"training")])
         ev=[py,"-u","-m","qcenn_qml.qwen35_fast_eval","eval"]+common+[

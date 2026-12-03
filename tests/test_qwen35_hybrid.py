@@ -1,6 +1,6 @@
 import pytest
 torch=pytest.importorskip("torch")
-from qcenn_qml.qwen35_hybrid import delta_scan, unit, Quantizer, schedule
+from qcenn_qml.qwen35_hybrid import delta_scan, unit, Quantizer, schedule, phase_rates
 
 
 def sequential(q,k,v,g,beta):
@@ -50,3 +50,18 @@ def test_schedule():
     assert schedule(1,100,.01,.0005)==pytest.approx(.01)
     assert schedule(100,100,.01,.0005)==pytest.approx(.0005)
     assert schedule(50,100,.0005,.0005)==pytest.approx(.0005)
+
+
+def test_delta_slow_schedule_and_independent_rates():
+    from types import SimpleNamespace
+    args=SimpleNamespace(lr_start=.01,lr_end=.0005,delta_lr_start=.1,
+                         delta_lr_end=.005,delta_lr_power=1.5)
+    rates=phase_rates(args)
+    assert rates["full"]==(.01,.0005,1.)
+    assert rates["joint"]==(.0005,.0005,1.)
+    high,low,power=rates["delta"]
+    values=[schedule(s,3000,high,low,power) for s in range(1,3001)]
+    assert values[0]==pytest.approx(.1)
+    assert values[-1]==pytest.approx(.005)
+    assert all(a>=b for a,b in zip(values,values[1:]))
+    assert values[1499]>schedule(1500,3000,.1,.005,1.)

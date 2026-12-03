@@ -75,7 +75,7 @@ The diagram groups layer types for clarity, not parallel branches in the actual 
 | Phase | Replacement scope | Planned steps | Learning rate |
 | --- | --- | ---: | --- |
 | Full attention | 6 cores | 2,000 | 0.01 → 0.0005 |
-| DeltaNet | 18 cores; full replacements enabled | 3,000 | 0.01 → 0.0005 |
+| DeltaNet | 18 cores; full replacements enabled | 3,000 | 0.1 → 0.005 (experimental slow cosine) |
 | Joint | All 24 cores | 5,000 | 0.0005 |
 
 The default 4-bit/rank-8 design uses AdamW and teacher-student distillation with a frozen backbone. Checkpoints are selected using separate WikiText validation data, never benchmark answers. Early stopping can shorten the budget; convergence is an experimental outcome, not guaranteed.
@@ -140,7 +140,9 @@ nohup python -u scripts/run_qwen35_hybrid_study.py \
   --gpu 0 --threads 16 --bits 4 --rank 8 \
   --full-steps 2000 --delta-steps 3000 --joint-steps 5000 \
   --train-windows 4096 --val-windows 64 --seq-len 128 \
-  --lr-start 0.01 --lr-end 0.0005 --patience 0 \
+  --lr-start 0.01 --lr-end 0.0005 \
+  --delta-lr-start 0.1 --delta-lr-end 0.005 --delta-lr-power 1.5 \
+  --patience 0 \
   --limit 50 --lm-test-windows 64 --generate 512 \
   > logs/qwen35-hybrid.log 2>&1 &
 
