@@ -5,7 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "qcenn-qml"
 version = "0.6.1"
-description = "Measured MNIST memory banks and complete small quantum transformer replacement studies"
+description = "Quantum Cellular Neural Networks (QCeNN): measured quantum circuits, recurrent quantum memory, and trainable hybrid Qwen3.5 attention/DeltaNet replacement for quantum machine learning research."
+authors = [{name = "Vahid Tavakkoli"}, {name = "Kabeh Mohsenzadegan"}]
+keywords = ["quantum-computing", "quantum-machine-learning", "quantum-neural-networks", "cellular-neural-networks", "qcenn", "qiskit", "quantum-circuits", "quantum-simulation", "hybrid-quantum-classical", "large-language-models", "qwen3-5", "gated-deltanet", "linear-attention", "transformers", "quantization-aware-training", "knowledge-distillation", "recurrent-neural-networks", "mnist", "scientific-computing", "reproducible-research"]
 license = "LicenseRef-QCeNN-QML-NC-Commercial"
 license-files = ["LICENSE", "NOTICE.md"]
 requires-python = ">=3.10"
