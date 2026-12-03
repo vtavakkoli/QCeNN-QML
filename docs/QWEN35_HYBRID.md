@@ -19,7 +19,13 @@ chunked/sequential parity, causal prefix invariance, finite gradients and LR.
 
 Training: 2,000 full-only steps, then 3,000 delta steps with the trained
 full-attention replacements enabled, then 5,000 joint steps. Cosine LR
-0.01 to 0.0005 in the first two phases; joint fine tuning at 0.0005.
+0.01 to 0.0005 for full attention; DeltaNet uses a separate experimental
+0.1 to 0.005 schedule with cosine progress exponent 1.5 (slower initial decay);
+joint fine tuning remains at 0.0005. Set --delta-lr-start, --delta-lr-end and
+--delta-lr-power independently. For the previous schedule use
+--delta-lr-start 0.01 --delta-lr-end 0.0005 --delta-lr-power 1.
+The high DeltaNet LR is an experiment, not a validated improvement; keep
+validation-based selection and monitor loss for instability.
 Default patience: 5 validation evaluations without improvement. Use
 --patience 0 for the entire budget. Train/validation use separate official
 WikiText splits, with a separate held-out test. Validation KL selects the best
