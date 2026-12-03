@@ -26,7 +26,9 @@ from qcenn_qml.qwen35_fast_eval import (
 )
 from qcenn_qml.qwen35_hybrid import load_bank, hybrid_kernel
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parent
+if not (ROOT/"src"/"qcenn_qml").is_dir():
+    ROOT=ROOT.parent
 REFERENCE_SHA="5be475f4739af8279fa0aa5d34766fe3493f68b70a1616b01491749d18940b0f"
 REFERENCE_REV="2fc06364715b967f1860aea9cf38778875588b17"
 CONFIGS=("native-qwen","qcenn24-reference")
@@ -275,12 +277,16 @@ def package(root,run,checkpoint,report):
                     "final_validation":train.get("final_validation")}}
     (bundle/"previous-results.json").write_text(json.dumps(prior_summary,indent=2)+"\n")
     (bundle/"evaluation-summary.json").write_text(json.dumps(make_summary(report),indent=2,allow_nan=False)+"\n")
+    # Keep paired metrics, but omit gated GPQA item-level data and all dataset text.
+    metrics={task:section.get("rows",[]) for task,section in report["tasks"].items() if task!="gpqa"}
+    (bundle/"evaluation-item-metrics.json").write_text(json.dumps(metrics,indent=2,allow_nan=False)+"\n")
     (bundle/"REPORT.md").write_text(report_md({**report,"prompts":[]}),encoding="utf-8")
     (bundle/"prompt-responses.json").write_text(json.dumps(report.get("prompts",[]),indent=2,ensure_ascii=False)+"\n")
     manifest={"base_model":report["model"],"base_revision":report["revision"],"checkpoint_sha256":report["checkpoint_sha256"],
         "adapter_sha256":sha256(modeldir/"adapter.safetensors"),"options":ck["options"],
         "trainable_parameters":sum(v.numel() for v in ck["state"].values()),"additional_training_steps":0,
-        "source_commit":report["source_commit"],"runtime":report["runtime"],"classical_emulation":True}
+        "source_commit":report["source_commit"],"source_sha256":report["source_sha256"],
+        "runtime":report["runtime"],"classical_emulation":True}
     (bundle/"reference-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
     # Use the exact same checkpoint and explicit patched forward; ordinary AutoModel loads native Qwen only.
     loader='''"""Use: python inference.py --prompt "Explain gravity." --device cuda"""
@@ -344,7 +350,7 @@ inference time. No measured quantum circuits or QPU execution for QCeNN-24.
 ## Usage
 Download the repository using huggingface_hub.snapshot_download; install the
 compatible torch/Transformers/huggingface_hub/PyArrow/Qiskit environment from
-the source project. Run \`python inference.py --prompt "Explain gravity."\`.
+the source project. Run `python inference.py --prompt "Explain gravity."`.
 The original PT checkpoint is loaded with weights_only=True after SHA256
 verification. The safetensors copy is provided for inspection/portability;
 it is not a PEFT LoRA adapter and cannot be loaded with AutoModel alone.
@@ -359,9 +365,10 @@ restricted answer text are included in the upload.
 
 def upload(bundle,repo_id,public):
     from huggingface_hub import HfApi,hf_hub_download
-    from huggingface_hub.utils import EntryNotFoundError, RepositoryNotFoundError
     api=HfApi() # HF_TOKEN or existing hf auth login; never print/store the token
     manifest=json.loads((bundle/"reference-manifest.json").read_text())
+    if sha256(bundle/"model"/"trained.pt")!=manifest["checkpoint_sha256"] or sha256(bundle/"model"/"adapter.safetensors")!=manifest["adapter_sha256"]:
+        raise RuntimeError("Reference bundle integrity check failed")
     if not repo_id:
         repo_id=api.whoami()["name"]+"/QCeNN-24-Qwen3.5-0.8B-reference-"+manifest["checkpoint_sha256"][:12]
     api.create_repo(repo_id,repo_type="model",private=not public,exist_ok=True)
@@ -375,7 +382,7 @@ def upload(bundle,repo_id,public):
             raise RuntimeError("Refusing to overwrite a different reference checkpoint")
     elif names- {".gitattributes","README.md"}:
         raise RuntimeError("Refusing to overwrite an unrelated repository")
-    # Keep every evaluation in a distinct history directory as well as root snapshot.
+    # Hub commit history preserves previous evaluations of this identical checkpoint.
     result=api.upload_folder(repo_id=repo_id,repo_type="model",folder_path=str(bundle),
         commit_message="Archive frozen QCeNN-24 reference and paired evaluation")
     return {"repo_id":repo_id,"url":"https://huggingface.co/"+repo_id,"commit":str(result.oid)}
@@ -430,13 +437,17 @@ def main():
     tok,model,rev,_,_=load_model(a)
     bank=load_bank(model,checkpoint,a.model,rev,a.device)
     layers=sorted(bank.full+bank.delta)
-    source=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    source=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip() if (ROOT/".git").exists() else "bundled-source"
+    hashes={str(p.relative_to(ROOT)):sha256(p) for p in sorted((ROOT/"src"/"qcenn_qml").rglob("*.py"))}
+    hashes[str(Path(__file__).relative_to(ROOT))]=sha256(Path(__file__))
     report={"status":"RUNNING","model":a.model,"revision":rev,"checkpoint_sha256":a.checkpoint_sha,
-        "source_commit":source,"runtime":{"torch":torch.__version__,"transformers":transformers.__version__,"python":sys.version},
+        "source_commit":source,"source_sha256":hashes,"runtime":{"torch":torch.__version__,"transformers":transformers.__version__,"python":sys.version},
         "configuration":{k:v for k,v in vars(a).items() if k not in ("run_dir","output_dir","gpqa_csv","ifeval_root")},
         "additional_training_steps":0,"trainable_parameters":0,"measured_quantum_circuits":0,
         "tasks":{},"prompts":[]}
     save(root,report)
+    # Preserve the exact checkpoint locally before long generation/evaluation.
+    package(root,run,checkpoint,report)
 
     @contextlib.contextmanager
     def variant(name):
@@ -478,13 +489,24 @@ def main():
             if token in stop:
                 finish="eos"; break
             seq.append(token)
-        text=tok.decode(seq[len(prefix):],skip_special_tokens=True)
-        # Exclude an explicitly closed thinking segment from final-answer scoring.
-        if "</think>" in text:
-            final=text.rsplit("</think>",1)[1].strip()
+        generated=seq[len(prefix):]
+        raw=tok.decode(generated,skip_special_tokens=False)
+        text=tok.decode(generated,skip_special_tokens=True)
+        # Decode raw special markers before stripping them; never score unfinished thinking.
+        close=tok.encode("</think>",add_special_tokens=False)
+        ends=[i+len(close) for i in range(len(generated)-len(close)+1)
+              if close and generated[i:i+len(close)]==close]
+        if thinking:
+            if ends:
+                final=tok.decode(generated[ends[-1]:],skip_special_tokens=True).strip()
+            elif "</think>" in raw:
+                final=raw.rsplit("</think>",1)[1].replace("<|im_end|>","").strip()
+            else:
+                final=""
+                finish="unfinished-thinking"
         else:
             final=text.strip()
-        return {"text":text,"final":final,"generated_tokens":len(seq)-len(prefix),"finish":finish}
+        return {"text":text,"final":final,"generated_tokens":len(generated),"finish":finish}
 
     def letter_answer(text,n):
         matches=re.findall(r"(?im)^\s*(?:final answer|answer)\s*:\s*([A-Z])(?:[.)\s]|$)",text)
@@ -608,19 +630,21 @@ def main():
     if sha256(checkpoint)!=a.checkpoint_sha:
         raise RuntimeError("Original checkpoint changed")
     bundle=package(root,run,checkpoint,report)
+    upload_failed=False
     if a.upload:
         try:
             result=upload(bundle,a.hf_repo,a.public)
             (root/"hf-upload.json").write_text(json.dumps(result,indent=2)+"\n")
             print("HF_UPLOAD",result,flush=True)
         except Exception as exc:
+            upload_failed=True
             (root/"hf-upload.json").write_text(json.dumps({"status":"FAILED","error":str(exc)},indent=2)+"\n")
             print("HF_UPLOAD_FAILED",str(exc),flush=True)
     with zipfile.ZipFile(root/"research-results.zip","w",compression=zipfile.ZIP_DEFLATED) as z:
         for name in ("report.json","summary.json","REPORT.md","hf-upload.json"):
             if (root/name).exists(): z.write(root/name,name)
     print("STATUS",report["status"],"REPORT",root/"REPORT.md","BUNDLE",bundle,flush=True)
-    return 0 if report["status"]=="COMPLETE" else 2 if report["status"]=="PARTIAL" else 1
+    return 3 if upload_failed else 0 if report["status"]=="COMPLETE" else 2 if report["status"]=="PARTIAL" else 1
 
 
 if __name__=="__main__":

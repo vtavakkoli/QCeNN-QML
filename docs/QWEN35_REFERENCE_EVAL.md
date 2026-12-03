@@ -27,6 +27,9 @@ results and new aggregate results plus original qualitative prompts.
 It is not a standard PEFT adapter or a standalone AutoModel checkpoint.
 No duplicate base weights are uploaded; obtain them under their upstream terms.
 Raw benchmark prompts, responses and restricted labels are not uploaded.
+Non-GPQA paired per-item metric rows are included. The reference is copied
+locally before the lengthy evaluation; an upload can be retried later.
+An upload failure produces exit code 3 and hf-upload.json.
 The local report contains per-item scores and row IDs, not copied datasets.
 If upload fails, retry without rerunning:
 
