@@ -251,6 +251,7 @@ def run_eval(args):
         raise ValueError("Unknown or duplicate benchmark")
     tok,model,rev,full,heads=load_model(args)
     params=load_calibration(args,rev,full,heads)
+    pinned = json.loads(Path(args.benchmark_manifest).read_text())["datasets"] if args.benchmark_manifest else {}
     if not {3,7,11,15,19,23}<=set(full):
         raise ValueError("Expected Qwen3.5-0.8B attention layout")
     configs={"baseline":[], "qcenn-1":[11], "qcenn-4":[3,7,11,15],
@@ -267,7 +268,10 @@ def run_eval(args):
         with torch.inference_mode():
             for task in tasks:
                 try:
-                    questions,manifest=sampled_questions(task,args.limit,args.seed,args.gpqa_csv)
+                    previous = pinned.get(task, {}).get("manifest", {})
+                    questions,manifest=sampled_questions(task,args.limit,args.seed,args.gpqa_csv,previous.get("revision"))
+                    if previous and manifest != previous:
+                        raise ValueError("Benchmark manifest differs from the paired baseline")
                 except Exception as exc:
                     # Explicit missing dataset; never silently replace it with a different dataset.
                     report["datasets"][task]={"status":"UNAVAILABLE","error":str(exc)}
@@ -313,6 +317,39 @@ def run_eval(args):
                         "wins_vs_baseline":wins,"losses_vs_baseline":losses,"mcnemar_exact_p":pvalue,
                         "seconds":sum(p["seconds"] for p in pred)}
                 section["status"]="COMPLETE"
+                save_report(directory,report)
+            if args.lm_test_windows:
+                paths, manifest = dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",
+                                                ".parquet",WIKITEXT_REVISION)
+                text = "\n\n".join(r["text"] for r in read_rows(paths) if r["text"] and r["text"].strip())
+                need = args.lm_test_windows * args.lm_seq_len
+                tokens = tok.encode(text[:need*20],add_special_tokens=False)
+                if len(tokens)<need:
+                    raise ValueError("Insufficient held-out WikiText tokens")
+                lm = {"manifest":manifest,"tokens_per_configuration":args.lm_test_windows*(args.lm_seq_len-1),
+                      "windows":args.lm_test_windows,"seq_len":args.lm_seq_len,"summary":{}}
+                totals = {name:{"nll":0.0,"kl":0.0,"matches":0} for name in configs}
+                for j in range(args.lm_test_windows):
+                    ids = torch.tensor([tokens[j*args.lm_seq_len:(j+1)*args.lm_seq_len]],device=args.device)
+                    targets=ids[0,1:]
+                    base=logits(model,ids)[:-1].log_softmax(-1)
+                    for name,layers in configs.items():
+                        if name=="baseline":
+                            p=base
+                        else:
+                            with candidate(name,layers,params,args):
+                                p=logits(model,ids)[:-1].log_softmax(-1)
+                        totals[name]["nll"]+=float(-p.gather(-1,targets[:,None]).sum())
+                        totals[name]["kl"]+=float((base.exp()*(base-p)).sum())
+                        totals[name]["matches"]+=int((base.argmax(-1)==p.argmax(-1)).sum())
+                    print("LM_TEST",j+1,"/",args.lm_test_windows,flush=True)
+                n=lm["tokens_per_configuration"]
+                bn=totals["baseline"]["nll"]/n
+                for name,t in totals.items():
+                    nll=t["nll"]/n
+                    lm["summary"][name]={"nll":nll,"perplexity":math.exp(nll),"delta_nll":nll-bn,
+                        "mean_kl_teacher_to_candidate":t["kl"]/n,"top1_agreement":t["matches"]/n}
+                report["language_model"]=lm
                 save_report(directory,report)
             if args.generate:
                 prompt=tok.apply_chat_template([{"role":"user","content":args.prompt}],
@@ -466,6 +503,9 @@ def main():
             p.add_argument("--max-context",type=int,default=4096)
             p.add_argument("--gpqa-csv")
             p.add_argument("--calibration")
+            p.add_argument("--benchmark-manifest",help="Pin datasets to a previous evaluation report")
+            p.add_argument("--lm-test-windows",type=int,default=0)
+            p.add_argument("--lm-seq-len",type=int,default=128)
             p.add_argument("--generate",type=int,default=96)
             p.add_argument("--prompt",default="A robot must move a fragile glass across a table without breaking it. Explain three steps and why each is necessary.")
         else:
@@ -480,7 +520,7 @@ def main():
     if args.threads<1 or args.threshold<0 or args.cap<=0:
         parser.error("Invalid settings")
     if args.command=="eval":
-        if args.limit<1 or args.max_context<2 or args.generate<0:
+        if args.limit<1 or args.max_context<2 or args.generate<0 or args.lm_test_windows<0 or args.lm_seq_len<2:
             parser.error("Invalid evaluation budget")
         return run_eval(args)
     if min(args.steps,args.train_windows,args.val_windows,args.eval_every)<1 or args.seq_len<2 or args.lr<=0 or args.nll_weight<0:
