@@ -55,7 +55,7 @@ def delta_scan(q,k,v,g,beta,chunk=32,initial_state=None):
         rhs=bc*(vc-(kc@state)*base)
         u=torch.linalg.solve_triangular(system,rhs,upper=False,unitriangular=True)
         outputs.append((qc@state)*base+(qc@kc.transpose(-1,-2)*decay)@u)
-        state=state*base[...,-1:,None]+kc.transpose(-1,-2)@(u*decay[...,-1,:,None])
+        state=state*base[:,:,-1:,:]+kc.transpose(-1,-2)@(u*decay[...,-1,:,None])
     return torch.cat(outputs,dim=-2),state
 
 
@@ -304,6 +304,8 @@ def train(args):
             raise RuntimeError("Independent floating-point recurrence failed parity gate; inspect before quantized training")
         initial=validate("initial-all",0,all_layers)
         save_bank(directory/"initial.pt",bank,args.model,rev,initial)
+        global_best=initial
+        save_bank(directory/"trained.pt",bank,args.model,rev,initial)
         # Each phase selects the lowest KL on the validation split. The final
         # phase starts from the best preceding checkpoint, not the last step.
         phases=[("full",bank.full,bank.full,args.full_steps,args.lr_start),
@@ -354,7 +356,14 @@ def train(args):
                         print("EARLY_STOP",stage,step,flush=True)
                         break
             bank.load_state_dict(torch.load(path,map_location="cpu",weights_only=True)["state"])
+            report.setdefault("completed_steps",{})[stage]=step
+            combined=validate(stage+"-all",best["step"],all_layers)
+            if combined["validation_kl"]<global_best["validation_kl"]:
+                global_best=combined
+                save_bank(directory/"trained.pt",bank,args.model,rev,combined)
+        bank.load_state_dict(torch.load(directory/"trained.pt",map_location="cpu",weights_only=True)["state"])
         final=validate("final-all",0,all_layers)
+        report["selected_checkpoint"]=global_best
         report["final_validation"]=final
         save_bank(directory/"trained.pt",bank,args.model,rev,final)
         report["status"]="COMPLETE"

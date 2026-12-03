@@ -4,7 +4,7 @@ from qcenn_qml.qwen35_hybrid import delta_scan, unit, Quantizer, schedule
 
 
 def sequential(q,k,v,g,beta):
-    s=q.new_zeros(*q.shape[:2],q.shape[-1],v.shape[-1])
+    s=q.new_zeros((*q.shape[:2],q.shape[-1],v.shape[-1]))
     out=[]
     for t in range(q.shape[-2]):
         s=s*g[:,:,t,None,None].exp()
