@@ -118,3 +118,51 @@ LLM: measured scores are classical between circuits, input encoding,
 normalization, value sums, adapters, MLPs, recurrent memory and output
 probability metrics remain classical. Physical QPU and circuit-speedup claims
 are not established. Integration and Aer tests await execution.
+
+
+## QCeNN-24-QSV: fused quantum softmax and weighted values
+
+Opt in with --softmax quantum --value-aggregation quantum. Both older modes
+remain available. For each causal row and group of up to B components,
+the score register is uncomputed by the softmax prefix, then reused for
+value qubits. Let s_l=max_i |v_il|. A key-controlled RY(arccos(v_il/s_l))
+encodes each normalized signed component in a qubit; a zero scale is encoded
+as zero and decoded as exactly zero. Postselect the existing softmax flag.
+The conditional Z expectation equals sum_i p_i v_il/s_l. The host decodes
+the signed bit count times s_l, not classical p @ V. No candidate weighted
+value fallback; actual counts are mandatory, including one-key rows.
+Value rotations are input-dependent loading, not precomputed weighted sums.
+Finite shots introduce additional value estimation noise. Attention weights
+returned for API compatibility come from the pooled key histograms over
+component groups; the candidate value output uses only its own measured bits.
+
+Default 8-bit softmax and 8 value components/group reuse the existing
+score register: no increase in logical width (11 at four tokens).
+256 components require 32 groups per row. Four-token all-layer run:
+5,088 overlap + 192*32=6,144 fused circuits = 11,232 circuits,
+736,100,352 shots at 65,536 per circuit. Softmax and value resource counters
+describe the SAME fused circuits, not two additional sets. The total counts
+each physical circuit once. Score saturation counters in fused mode count
+each encoding per group, rather than unique rows. Raw joint counts,
+scales, component ranges, decoded values, and key histograms are archived.
+The archive is larger than before. The simulator remains CPU statevector
+with explicit width bounds, and the backbone remains on CUDA.
+
+    .venv-qcenn/bin/python -m pytest -q tests/test_qwen35_quantum_values.py tests/test_qwen35_quantum_softmax.py tests/test_qwen35_measured.py
+    CUDA_VISIBLE_DEVICES=0 nohup .venv-qcenn/bin/python -u -m qcenn_qml.qwen35_measured \
+      --checkpoint results/qwen35-hybrid-20261203-211247/training/trained.pt \
+      --scope all --seq-len 4 --samples 1 --shots 65536 \
+      --softmax quantum --softmax-bits 8 --softmax-fraction-bits 4 \
+      --value-aggregation quantum --value-group 8 \
+      --threads 32 --batch-circuits 32 --max-circuits 12000 --seed 42 \
+      --output-dir results/qcenn24-qsv-all-4tok \
+      > logs/qcenn24-qsv-all-4tok.log 2>&1 &
+
+Use allocated resources and a fresh output directory. For a smaller smoke
+test use --layers 3 --seq-len 2 --max-circuits 1024 (536 circuits).
+This is a measured hybrid attention core, not a fully coherent single
+Q/K/V-to-output circuit: measured Q/K scores and host scaling separate the
+two circuit stages; the projections, adapters, MLPs, DeltaNet memory,
+normalization, input loading and count decoding remain classical. The HF
+reference and trained checkpoint are unchanged. No actual Aer or integrated
+LRZ validation is claimed before execution.
