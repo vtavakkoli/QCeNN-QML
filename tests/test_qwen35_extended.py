@@ -1,0 +1,46 @@
+import numpy as np
+import pytest
+torch=pytest.importorskip("torch")
+from qcenn_qml.qwen35_extended import rms_circuit,decode_rms,parse_layers
+from qcenn_qml.qwen35_measured import overlap_circuit
+from qcenn_qml.qwen35_hybrid import delta_scan,unit
+
+
+@pytest.mark.parametrize("x",[[0.,0.],[-1.,2.,3.],[1.,-1.,1.,-1.]])
+def test_rms_probability(x):
+    from qiskit.quantum_info import Statevector
+    qc,s=rms_circuit(x)
+    p=Statevector.from_instruction(qc.remove_final_measurements(inplace=False)).probabilities([qc.num_qubits-1])
+    assert p[1]*s*s==pytest.approx(np.mean(np.square(x)),abs=1e-10)
+
+
+def test_rms_measured():
+    from qiskit import transpile
+    from qiskit_aer import AerSimulator
+    qc,s=rms_circuit([-1.,2.,3.])
+    sim=AerSimulator(method="statevector")
+    counts=sim.run(transpile(qc,sim),shots=65536,seed_simulator=42).result().get_counts()
+    assert decode_rms(counts,65536,s)==pytest.approx(14/3,abs=.08)
+
+
+def test_state_innovation_algebra():
+    torch.manual_seed(42)
+    q=unit(torch.randn(1,2,4,5))/5**.5
+    k=unit(torch.randn_like(q)); v=torch.randn(1,2,4,3)
+    g=-torch.rand(1,2,4); beta=torch.rand(1,2,4)
+    want,_=delta_scan(q,k,v,g,beta)
+    u=torch.zeros_like(v); y=torch.zeros_like(v); c=g.cumsum(-1)
+    qk=q@k.transpose(-1,-2); kk=k@k.transpose(-1,-2)
+    for i in range(4):
+        for h in range(2):
+            decay=(c[0,h,i]-c[0,h,:i]).exp()
+            a=torch.cat((beta[0,h,i:i+1],-beta[0,h,i]*decay*kk[0,h,i,:i]))
+            b=torch.cat((v[0,h,i:i+1],u[0,h,:i]),dim=0)
+            u[0,h,i]=a@b
+            y[0,h,i]=((c[0,h,i]-c[0,h,:i+1]).exp()*qk[0,h,i,:i+1])@u[0,h,:i+1]
+    torch.testing.assert_close(y,want,rtol=2e-5,atol=2e-6)
+
+
+def test_limits():
+    with pytest.raises(ValueError): parse_layers("0,0")
+    with pytest.raises(RuntimeError): decode_rms({"1":1},2,1.)
