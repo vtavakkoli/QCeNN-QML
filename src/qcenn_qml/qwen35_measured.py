@@ -1,7 +1,7 @@
 """Measured signed-overlap backend for the frozen trained QCeNN-24.
 
-Separate hybrid research track: quantum circuits measure dot products, host
-prepares amplitudes and applies norms, softmax, value sums, and DeltaNet's
+Separate hybrid research track: quantum circuits measure dot products and optionally
+attention softmax. Host prepares inputs and applies norms, value sums, and DeltaNet's
 temporal recurrence. No quantum-persistent state, quantum training, physical
 QPU, or speedup claim. No classical dot-product fallback for targeted pairs.
 """
@@ -21,6 +21,7 @@ import torch
 from .qwen35_attention import DEMO, save_report
 from .qwen35_fast_eval import load_model, logits, check_calls, sha256
 from .qwen35_hybrid import load_bank, hybrid_kernel, module_map
+from .qwen35_quantum_softmax import softmax_circuit, decode_softmax
 
 REFERENCE_SHA="5be475f4739af8279fa0aa5d34766fe3493f68b70a1616b01491749d18940b0f"
 REFERENCE_REV="2fc06364715b967f1860aea9cf38778875588b17"
@@ -110,8 +111,11 @@ class MeasuredBackend:
             max_parallel_shots=1)
         self.stats={"circuits":0,"shots":0,"max_qubits":0,"max_depth":0,
                     "cx_total":0,"cx_shot_weighted":0,"compile_seconds":0.,
-                    "simulation_seconds":0.,"layers":{}}
+                    "simulation_seconds":0.,"layers":{},
+                    "softmax":{"circuits":0,"shots":0,"accepted_shots":0,"clipped_gaps":0,
+                               "max_qubits":0,"max_encoding_error":0.,"max_depth":0,"cx_total":0}}
         self.audit=directory/"measurements.jsonl"
+        self.sample=0
 
     def measure(self,layer,kind,pairs):
         from qiskit import transpile
@@ -122,7 +126,9 @@ class MeasuredBackend:
         values=[]
         for start in range(0,len(pairs),self.args.batch_circuits):
             batch=pairs[start:start+self.args.batch_circuits]
-            seed=int(np.random.SeedSequence([self.args.seed,self.stats["circuits"]]).generate_state(1)[0]) & 0x7fffffff
+            # Preserve the original overlap seed sequence when adding softmax circuits.
+            overlap_index=self.stats["circuits"]-self.stats["softmax"]["circuits"]
+            seed=int(np.random.SeedSequence([self.args.seed,overlap_index]).generate_state(1)[0]) & 0x7fffffff
             build=perf_counter()
             encoded=[overlap_circuit(a,b,self.args.max_qubits) for _,a,b in batch]
             circuits=[x[0] for x in encoded]
@@ -158,12 +164,68 @@ class MeasuredBackend:
                     record["shots"]+=self.args.shots
                     kind_record["circuits"]+=1
                     kind_record["shots"]+=self.args.shots
-                    log.write(json.dumps({"layer":layer,"kind":kind,"pair":tag,"seed":seed,
+                    log.write(json.dumps({"sample":self.sample,"layer":layer,"kind":kind,"pair":tag,"seed":seed,
                         "batch_index":i,"counts":counts,"norm_product":norm,"dot":value,
                         "qubits":width,"depth":depth,"cx":cx},allow_nan=False)+"\n")
                     values.append(value)
             print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
         return values
+
+    def softmax(self,layer,scores,allowed):
+        """One quantum postselection circuit per complete causal row."""
+        from qiskit import transpile
+        z=scores.detach().float().cpu().numpy()
+        mask=allowed.detach().cpu().numpy()
+        out=np.zeros(mask.shape,dtype=np.float32)
+        tags=list(np.ndindex(mask.shape[:-1]))
+        if self.stats["circuits"]+len(tags)>self.args.max_circuits:
+            raise RuntimeError("Softmax circuit budget exhausted; no fallback")
+        ss=self.stats["softmax"]
+        kind="attention-softmax"
+        for start in range(0,len(tags),self.args.batch_circuits):
+            batch=tags[start:start+self.args.batch_circuits]
+            seed=int(np.random.SeedSequence([self.args.seed,0x534d,ss["circuits"]]).generate_state(1)[0]) & 0x7fffffff
+            tick=perf_counter()
+            keys=[np.flatnonzero(mask[tag]) for tag in batch]
+            circuits=[softmax_circuit(z[tag][ix],self.args.softmax_bits,
+                self.args.softmax_fraction_bits,self.args.max_softmax_qubits) for tag,ix in zip(batch,keys,strict=True)]
+            native=transpile(circuits,basis_gates=["u","cx"],optimization_level=0,
+                seed_transpiler=seed,num_processes=1)
+            self.stats["compile_seconds"]+=perf_counter()-tick
+            self.stats["circuits"]+=len(native)
+            tick=perf_counter()
+            result=self.sim.run(native,shots=self.args.shots,seed_simulator=seed).result()
+            self.stats["simulation_seconds"]+=perf_counter()-tick
+            if not result.success:
+                raise RuntimeError("Quantum softmax execution failed: "+str(result.status))
+            record=self.stats["layers"].setdefault(str(layer),{"circuits":0,"shots":0,"kinds":{}})
+            kind_record=record["kinds"].setdefault(kind,{"circuits":0,"shots":0})
+            with self.audit.open("a",encoding="utf-8") as log:
+                for i,(tag,ix,circuit,compiled) in enumerate(zip(batch,keys,circuits,native,strict=True)):
+                    meta=circuit.metadata
+                    counts=result.get_counts(i)
+                    w,accepted=decode_softmax(counts,len(ix),meta["index_bits"],self.args.shots)
+                    out[tag][ix]=w
+                    cx=int(compiled.count_ops().get("cx",0))
+                    width=compiled.num_qubits; depth=compiled.depth()
+                    for obj in (self.stats,ss,record,kind_record):
+                        obj["shots"]+=self.args.shots
+                    for obj in (ss,record,kind_record):
+                        obj["circuits"]+=1
+                    for obj in (self.stats,ss):
+                        obj["max_qubits"]=max(obj["max_qubits"],width)
+                        obj["max_depth"]=max(obj["max_depth"],depth)
+                        obj["cx_total"]+=cx
+                    self.stats["cx_shot_weighted"]+=cx*self.args.shots
+                    ss["accepted_shots"]+=accepted
+                    ss["clipped_gaps"]+=meta["clipped_gaps"]
+                    ss["max_encoding_error"]=max(ss["max_encoding_error"],meta["max_encoding_error"])
+                    log.write(json.dumps({"sample":self.sample,"layer":layer,"kind":kind,"row":tag,
+                        "keys":ix.tolist(),"seed":seed,"batch_index":i,"counts":counts,
+                        "accepted_shots":accepted,"weights":w.tolist(),"qubits":width,
+                        "depth":depth,"cx":cx,**meta},allow_nan=False)+"\n")
+            print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
+        return torch.from_numpy(out).to(scores.device)
 
     def attention(self,layer,q,k,allowed):
         qn=q.detach().float().cpu().numpy()
@@ -194,10 +256,10 @@ class MeasuredBackend:
             torch.from_numpy(kk).to(q.device),v,g,beta)
 
 
-def required_circuits(model,selected,n):
+def required_circuits(model,selected,n,quantum_softmax=False):
     full,delta=module_map(model)
     heads=model.config.text_config.num_attention_heads
-    return sum(heads*n*(n+1)//2 if i in full else delta[i].num_v_heads*n*n for i in selected)
+    return sum(heads*(n*(n+1)//2+(n if quantum_softmax else 0)) if i in full else delta[i].num_v_heads*n*n for i in selected)
 
 
 def evaluate(args):
@@ -226,7 +288,18 @@ def evaluate(args):
         selected=[int(x) for x in args.layers.split(",")]
         if not selected or len(set(selected))!=len(selected) or not set(selected)<=set(all_layers):
             raise ValueError("Invalid explicit measured layers")
-    need=required_circuits(model,selected,args.seq_len)*args.samples
+    quantum_softmax=args.softmax=="quantum"
+    measured_full=set(selected)&set(bank.full)
+    if quantum_softmax:
+        if not measured_full:
+            raise ValueError("Quantum softmax requires a selected full-attention layer")
+        if not 2<=args.softmax_bits<=10 or not 0<=args.softmax_fraction_bits<=args.softmax_bits:
+            raise ValueError("Invalid fixed-point softmax precision")
+        width=max(1,(args.seq_len-1).bit_length())+args.softmax_bits+1
+        if not width<=args.max_softmax_qubits<=14:
+            raise ValueError(f"Quantum softmax needs {width} qubits; supported budget <=14")
+    per_sample=required_circuits(model,selected,args.seq_len,quantum_softmax)
+    need=per_sample*args.samples
     if need>args.max_circuits:
         raise RuntimeError(f"Need {need} circuits; budget {args.max_circuits}. Reduce scope or explicitly raise budget.")
     raw=Path(args.text_file).read_text(encoding="utf-8") if args.text_file else DEMO
@@ -236,14 +309,19 @@ def evaluate(args):
     offsets=random.Random(args.seed).sample(starts,args.samples)
     windows=[token_ids[i:i+args.seq_len] for i in offsets]
     backend=MeasuredBackend(args,directory)
-    report={"experiment":"qcenn24_measured_overlap_reference","status":"RUNNING",
+    report={"experiment":"qcenn24_measured_quantum_softmax" if quantum_softmax else "qcenn24_measured_overlap_reference","status":"RUNNING",
         "model":args.model,"revision":rev,"checkpoint_sha256":args.checkpoint_sha,
         "source":provenance(),"runtime":{"torch":torch.__version__,"transformers":transformers.__version__,
             "qiskit":qiskit.__version__,"aer":qiskit_aer.__version__},
         "configuration":vars(args),"checkpoint_options":ck["options"],"layers":selected,
         "classical_other_mixers":sorted(set(all_layers)-set(selected)),
         "additional_training_steps":0,"physical_qpu":False,"classical_input_encoding":True,
-        "classical_softmax_value_aggregation":True,"classical_delta_innovation_memory":True,
+        "classical_attention_softmax":not quantum_softmax or len(measured_full)!=len(bank.full),
+        "classical_softmax_value_aggregation":not quantum_softmax or len(measured_full)!=len(bank.full),
+        "quantum_softmax":quantum_softmax,"quantum_softmax_layers":sorted(measured_full) if quantum_softmax else [],
+        "classical_attention_value_aggregation":True,"classical_score_scaling_clipping":True,
+        "classical_output_log_softmax_for_metrics":True,"classical_softmax_fallback":False,
+        "classical_delta_innovation_memory":True,
         "coherent_persistent_delta_state":False,"classical_dot_fallback":False,
         "planned_circuits":need,"text_source":str(args.text_file or "embedded demonstration; not a benchmark"),
         "offsets":offsets,"rows":[],"resources":backend.stats}
@@ -251,6 +329,7 @@ def evaluate(args):
     try:
         with torch.inference_mode():
             for sample,window in enumerate(windows):
+                backend.sample=sample
                 ids=torch.tensor([window],device=args.device)
                 targets=ids[0,1:,None]
                 tick=perf_counter()
@@ -264,10 +343,11 @@ def evaluate(args):
                 tick=perf_counter(); calls={}
                 before=backend.stats["circuits"]
                 with hybrid_kernel(model,bank,all_layers,calls,quantum_layers=selected,
-                    attention_backend=backend.attention,delta_backend=backend.delta):
+                    attention_backend=backend.attention,delta_backend=backend.delta,
+                    softmax_backend=backend.softmax if quantum_softmax else None):
                     measured=logits(model,ids)[:-1].log_softmax(-1)
                 check_calls(all_layers,calls)
-                if backend.stats["circuits"]-before!=required_circuits(model,selected,args.seq_len):
+                if backend.stats["circuits"]-before!=per_sample:
                     raise RuntimeError("Measured pair coverage mismatch")
                 if not torch.isfinite(measured).all():
                     raise RuntimeError("Nonfinite measured model logits")
@@ -289,6 +369,12 @@ def evaluate(args):
         report["delta_nll_vs_reference"]=summary["measured_hybrid"]["nll"]-summary["trained_reference"]["nll"]
         report["reference_kl"]=sum(r["measured_vs_reference_kl"]*r["tokens"] for r in report["rows"])/n
         report["reference_agreement"]=sum(r["measured_vs_reference_agreement"]*r["tokens"] for r in report["rows"])/n
+        if quantum_softmax:
+            ss=backend.stats["softmax"]
+            expected=len(measured_full)*model.config.text_config.num_attention_heads*args.seq_len*args.samples
+            if ss["circuits"]!=expected or ss["shots"]!=expected*args.shots:
+                raise RuntimeError("Incomplete measured quantum softmax coverage")
+            ss["acceptance_fraction"]=ss["accepted_shots"]/ss["shots"]
         report["status"]="COMPLETE"
     except BaseException as e:
         report["status"]="FAILED"
@@ -319,6 +405,10 @@ def main():
     p.add_argument("--seq-len",type=int,default=2)
     p.add_argument("--shots",type=int,default=4096)
     p.add_argument("--max-qubits",type=int,default=10)
+    p.add_argument("--softmax",choices=["classical","quantum"],default="classical")
+    p.add_argument("--softmax-bits",type=int,default=8)
+    p.add_argument("--softmax-fraction-bits",type=int,default=4)
+    p.add_argument("--max-softmax-qubits",type=int,default=14)
     p.add_argument("--max-circuits",type=int,default=2048)
     p.add_argument("--batch-circuits",type=int,default=32)
     p.add_argument("--seed",type=int,default=42)
