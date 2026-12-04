@@ -62,3 +62,8 @@ means requested circuit coverage completed, not a quality pass. Generation
 and long-context benchmarks are deliberately not attempted until this bounded
 test establishes accuracy and cost. This experimental backend is not validated
 on LRZ yet. The public/private HF reference V1 is unchanged.
+
+Local mathematical cross-check of the temporal recurrence versus the sequential
+matrix-state update on random FP32 tensors gave maximum absolute error
+6.71e-8 using exact dot products. The actual Qiskit/Aer circuit and integrated
+GPU smoke tests must still be executed on the qualified LRZ environment.

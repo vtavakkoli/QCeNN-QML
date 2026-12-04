@@ -80,6 +80,10 @@ The diagram groups layer types for clarity, not parallel branches in the actual 
 
 The default 4-bit/rank-8 design uses AdamW and teacher-student distillation with a frozen backbone. Checkpoints are selected using separate WikiText validation data, never benchmark answers. Early stopping can shorten the budget; convergence is an experimental outcome, not guaranteed.
 
+## Measured QCeNN-24 reference experiment
+
+A separate experimental backend uses signed amplitude-interference circuits for all selected full-attention Q/K and DeltaNet causal Q/K and K/K dot products, keeping the trained 4-bit adapter checkpoint frozen. Host normalization, softmax, value aggregation and recurrence remain classical. Circuit widths are bounded to 10 qubits, actual sampled counts are required, and no measured quality or acceleration claim is made before execution. See [measured reference experiment](docs/QWEN35_MEASURED.md).
+
 ## Reported exploratory results
 
 The following values are from a user-reported LRZ simulator study of the **earlier six-full-attention model**, not measurements of the new QCeNN-24 architecture. Exact mode uses classical circuit-probability emulation. The model revision was `2fc06364715b967f1860aea9cf38778875588b17`; WikiText-2 test used 64 sequences of 128 tokens (8,128 next-token predictions per configuration).

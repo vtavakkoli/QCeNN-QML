@@ -139,7 +139,8 @@ class MeasuredBackend:
             self.stats["simulation_seconds"]+=elapsed
             if not result.success:
                 raise RuntimeError("Aer execution failed: "+str(result.status))
-            record=self.stats["layers"].setdefault(str(layer),{"kind":kind,"circuits":0,"shots":0})
+            record=self.stats["layers"].setdefault(str(layer),{"circuits":0,"shots":0,"kinds":{}})
+            kind_record=record["kinds"].setdefault(kind,{"circuits":0,"shots":0})
             with self.audit.open("a",encoding="utf-8") as log:
                 for i,(tag,_,_) in enumerate(batch):
                     counts=result.get_counts(i)
@@ -155,6 +156,8 @@ class MeasuredBackend:
                     self.stats["shots"]+=self.args.shots
                     record["circuits"]+=1
                     record["shots"]+=self.args.shots
+                    kind_record["circuits"]+=1
+                    kind_record["shots"]+=self.args.shots
                     log.write(json.dumps({"layer":layer,"kind":kind,"pair":tag,"seed":seed,
                         "batch_index":i,"counts":counts,"norm_product":norm,"dot":value,
                         "qubits":width,"depth":depth,"cx":cx},allow_nan=False)+"\n")
@@ -322,8 +325,8 @@ def main():
     p.add_argument("--text-file")
     p.add_argument("--output-dir",required=True)
     a=p.parse_args()
-    evaluate(a)
+    return 0 if evaluate(a)["status"]=="COMPLETE" else 1
 
 
 if __name__=="__main__":
-    main()
+    raise SystemExit(main())
