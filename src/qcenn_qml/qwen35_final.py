@@ -159,7 +159,7 @@ class ExpectationBackend:
 
 @contextlib.contextmanager
 def converted(model,bank,cal,backend,families=FAMILIES,*,full_layers=None,delta_layers=None,
-              operator_layers=None,head_ids=None,final_norm=True,reference=False):
+              operator_layers=None,head_ids=None,final_norm=True,reference=False,arithmetic=None):
     """Same component wiring for emulation and measured inference.
 
     Untargeted mixers use the trained classical QCeNN bank, not native
@@ -218,7 +218,7 @@ def converted(model,bank,cal,backend,families=FAMILIES,*,full_layers=None,delta_
         with hybrid_kernel(model,bank,sorted(bank.full+bank.delta),calls,quantum_layers=full+delta,
                            attention_backend=backend.attention if full else None,
                            delta_backend=backend.delta_state if delta else None,
-                           value_backend=backend.quantum_values if full else None):
+                           value_backend=backend.quantum_values if full else None,arithmetic=arithmetic):
             yield
         if any(calls.get(str(i),0)<1 for i in bank.full+bank.delta):
             raise RuntimeError("Missing mixer hook")
