@@ -17,7 +17,6 @@
 [![Research](https://img.shields.io/badge/QCeNN--24-experimental-0D9488)](docs/QWEN35_HYBRID.md)
 [![License](https://img.shields.io/badge/license-source%20available%20%7C%20NC-amber)](LICENSE)
 [![Citation](https://img.shields.io/badge/cite-CITATION.cff-2563EB)](CITATION.cff)
-[![GitHub stars](https://img.shields.io/github/stars/vtavakkoli/QCeNN-QML?style=flat&logo=github)](https://github.com/vtavakkoli/QCeNN-QML/stargazers)
 
 [Research overview](#research-overview) · [QCeNN-24](#qcenn-24-hybrid-architecture) · [Results](#reported-exploratory-results) · [Quick start](#quick-start-qwen35) · [Measured circuits](#measured-quantum-research) · [Citation & license](#license-attribution-and-commercial-use)
 
@@ -292,9 +291,6 @@ Use [CITATION.cff](CITATION.cff) for the updated software-author record. Preserv
 
 Related research: [QCeNN-MI](https://github.com/vtavakkoli/QCeNN-MI) — Vahid Tavakkoli and Kabeh Mohsenzadegan (2026). Its independent license/citation obligations and all third-party rights remain applicable.
 
-## Research keywords
-
-`quantum-computing` · `quantum-machine-learning` · `quantum-neural-networks` · `cellular-neural-networks` · `qcenn` · `qiskit` · `quantum-circuits` · `quantum-simulation` · `hybrid-quantum-classical` · `large-language-models` · `qwen3-5` · `gated-deltanet` · `linear-attention` · `transformers` · `quantization-aware-training` · `knowledge-distillation` · `recurrent-neural-networks` · `mnist` · `scientific-computing` · `reproducible-research`
 
 ## License, attribution, and commercial use
 
