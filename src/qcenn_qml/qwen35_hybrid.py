@@ -136,7 +136,7 @@ class Bank(nn.Module):
 
 
 @contextlib.contextmanager
-def hybrid_kernel(model,bank,layers,calls,control=False):
+def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),attention_backend=None,delta_backend=None):
     """Patch the targeted token mixers, with no native fallback for them.
 
     Control bypasses quantization and adapters but uses the independent delta
@@ -147,6 +147,13 @@ def hybrid_kernel(model,bank,layers,calls,control=False):
     target=set(layers)
     if not target<=set(full)|set(delta):
         raise ValueError("Unknown token mixer")
+    measured=set(quantum_layers)
+    if not measured<=target or (measured and control):
+        raise ValueError("Measured layers must be active quantized layers")
+    if measured & set(full) and attention_backend is None:
+        raise ValueError("Missing measured attention backend")
+    if measured & set(delta) and delta_backend is None:
+        raise ValueError("Missing measured delta backend")
     original=native.eager_attention_forward
     saved={}
     def hit(i):
@@ -167,7 +174,8 @@ def hybrid_kernel(model,bank,layers,calls,control=False):
             scores=(query@k.transpose(-1,-2)*scaling).float()
         else:
             q,k=m.q(query),m.k(k)
-            scores=(q@k.transpose(-1,-2)*scaling/m.log_temp.clamp(-3,3).exp()[None,:,None,None]).clamp(max=bank.cap)
+            dots=attention_backend(i,q,k,allowed) if i in measured else q@k.transpose(-1,-2)
+            scores=(dots*scaling/m.log_temp.clamp(-3,3).exp()[None,:,None,None]).clamp(max=bank.cap)
         w=scores.masked_fill(~allowed,-torch.inf).softmax(-1).to(v.dtype)
         out=w@v
         if not control:
@@ -207,7 +215,10 @@ def hybrid_kernel(model,bank,layers,calls,control=False):
         # for beta in [0,1] and decay <=1, avoiding uncontrolled state growth.
         q=unit(q.float())/math.sqrt(module.head_k_dim)
         k=unit(k.float())
-        out,_=delta_scan(q,k,v,g,beta.sigmoid(),bank.chunk)
+        if i in measured:
+            out=delta_backend(i,q,k,v,g,beta.sigmoid())
+        else:
+            out,_=delta_scan(q,k,v,g,beta.sigmoid(),bank.chunk)
         if not control:
             out=m.out(out)
         out=out.to(hidden_states.dtype).transpose(1,2).contiguous()
