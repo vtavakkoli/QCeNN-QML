@@ -22,6 +22,7 @@ from .qwen35_attention import DEMO, save_report
 from .qwen35_fast_eval import load_model, logits, check_calls, sha256
 from .qwen35_hybrid import load_bank, hybrid_kernel, module_map
 from .qwen35_quantum_softmax import softmax_circuit, decode_softmax
+from .qwen35_quantum_values import value_circuit, decode_values
 
 REFERENCE_SHA="5be475f4739af8279fa0aa5d34766fe3493f68b70a1616b01491749d18940b0f"
 REFERENCE_REV="2fc06364715b967f1860aea9cf38778875588b17"
@@ -113,7 +114,9 @@ class MeasuredBackend:
                     "cx_total":0,"cx_shot_weighted":0,"compile_seconds":0.,
                     "simulation_seconds":0.,"layers":{},
                     "softmax":{"circuits":0,"shots":0,"accepted_shots":0,"clipped_gaps":0,
-                               "max_qubits":0,"max_encoding_error":0.,"max_depth":0,"cx_total":0}}
+                               "max_qubits":0,"max_encoding_error":0.,"max_depth":0,"cx_total":0},
+                    "values":{"circuits":0,"rows":0,"components":0,"shots":0,"accepted_shots":0,
+                              "max_qubits":0,"max_depth":0,"cx_total":0}}
         self.audit=directory/"measurements.jsonl"
         self.sample=0
 
@@ -227,6 +230,77 @@ class MeasuredBackend:
             print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
         return torch.from_numpy(out).to(scores.device)
 
+    def quantum_values(self,layer,scores,values,allowed):
+        """Measure joint key/flag/signed-value bits; no w @ v in this path."""
+        from qiskit import transpile
+        z=scores.detach().float().cpu().numpy()
+        v=values.detach().float().cpu().numpy()
+        mask=allowed.detach().cpu().numpy()
+        out=np.zeros((*mask.shape[:-1],v.shape[-1]),dtype=np.float32)
+        weights=np.zeros(mask.shape,dtype=np.float32)
+        group=self.args.value_group
+        tags=list(np.ndindex(mask.shape[:-1]))
+        jobs=[(tag,lo,min(lo+group,v.shape[-1])) for tag in tags for lo in range(0,v.shape[-1],group)]
+        if self.stats["circuits"]+len(jobs)>self.args.max_circuits:
+            raise RuntimeError("Quantum value circuit budget exhausted; no fallback")
+        histograms=np.zeros(mask.shape,dtype=np.int64)
+        ss=self.stats["softmax"]; vs=self.stats["values"]
+        kind="attention-softmax-value"
+        for start in range(0,len(jobs),self.args.batch_circuits):
+            batch=jobs[start:start+self.args.batch_circuits]
+            seed=int(np.random.SeedSequence([self.args.seed,0x5356,vs["circuits"]]).generate_state(1)[0]) & 0x7fffffff
+            tick=perf_counter()
+            keys=[np.flatnonzero(mask[tag]) for tag,_,_ in batch]
+            circuits=[value_circuit(z[tag][ix],v[tag[:2]][ix,lo:hi],
+                self.args.softmax_bits,self.args.softmax_fraction_bits,self.args.max_softmax_qubits)
+                for (tag,lo,hi),ix in zip(batch,keys,strict=True)]
+            native=transpile(circuits,basis_gates=["u","cx"],optimization_level=0,
+                seed_transpiler=seed,num_processes=1)
+            self.stats["compile_seconds"]+=perf_counter()-tick
+            self.stats["circuits"]+=len(native)
+            tick=perf_counter()
+            result=self.sim.run(native,shots=self.args.shots,seed_simulator=seed).result()
+            self.stats["simulation_seconds"]+=perf_counter()-tick
+            if not result.success:
+                raise RuntimeError("Quantum value execution failed: "+str(result.status))
+            record=self.stats["layers"].setdefault(str(layer),{"circuits":0,"shots":0,"kinds":{}})
+            kr=record["kinds"].setdefault(kind,{"circuits":0,"shots":0})
+            with self.audit.open("a",encoding="utf-8") as log:
+                for i,((tag,lo,hi),ix,circuit,compiled) in enumerate(zip(batch,keys,circuits,native,strict=True)):
+                    meta=circuit.metadata
+                    counts=result.get_counts(i)
+                    mean,hist,accepted=decode_values(counts,len(ix),meta["index_bits"],meta["value_scales"],self.args.shots)
+                    out[tag][lo:hi]=mean
+                    histograms[tag][ix]+=hist
+                    cx=int(compiled.count_ops().get("cx",0)); width=compiled.num_qubits; depth=compiled.depth()
+                    for obj in (self.stats,ss,vs,record,kr):
+                        obj["shots"]+=self.args.shots
+                    for obj in (ss,vs,record,kr):
+                        obj["circuits"]+=1
+                    for obj in (self.stats,ss,vs):
+                        obj["max_qubits"]=max(obj["max_qubits"],width)
+                        obj["max_depth"]=max(obj["max_depth"],depth)
+                        obj["cx_total"]+=cx
+                    self.stats["cx_shot_weighted"]+=cx*self.args.shots
+                    ss["accepted_shots"]+=accepted; vs["accepted_shots"]+=accepted
+                    vs["components"]+=hi-lo
+                    ss["clipped_gaps"]+=meta["clipped_gaps"]
+                    ss["max_encoding_error"]=max(ss["max_encoding_error"],meta["max_encoding_error"])
+                    log.write(json.dumps({"sample":self.sample,"layer":layer,"kind":kind,
+                        "row":tag,"keys":ix.tolist(),"component_start":lo,"component_stop":hi,
+                        "seed":seed,"batch_index":i,"counts":counts,"accepted_shots":accepted,
+                        "key_histogram":hist.tolist(),"weighted_values":mean.tolist(),
+                        "input_values":v[tag[:2]][ix,lo:hi].tolist(),"input_scores":z[tag][ix].tolist(),
+                        "qubits":width,"depth":depth,"cx":cx,**meta},allow_nan=False)+"\n")
+            print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
+        for tag in tags:
+            total=int(histograms[tag].sum())
+            if not total:
+                raise RuntimeError("Missing joint readout")
+            weights[tag]=histograms[tag]/total
+        vs["rows"]+=len(tags)
+        return torch.from_numpy(out).to(values.device),torch.from_numpy(weights).to(scores.device)
+
     def attention(self,layer,q,k,allowed):
         qn=q.detach().float().cpu().numpy()
         kn=k.detach().float().cpu().numpy()
@@ -256,10 +330,11 @@ class MeasuredBackend:
             torch.from_numpy(kk).to(q.device),v,g,beta)
 
 
-def required_circuits(model,selected,n,quantum_softmax=False):
+def required_circuits(model,selected,n,quantum_softmax=False,value_group=0):
     full,delta=module_map(model)
     heads=model.config.text_config.num_attention_heads
-    return sum(heads*(n*(n+1)//2+(n if quantum_softmax else 0)) if i in full else delta[i].num_v_heads*n*n for i in selected)
+    groups=math.ceil(model.config.text_config.head_dim/value_group) if value_group else 1
+    return sum(heads*(n*(n+1)//2+(n*groups if quantum_softmax else 0)) if i in full else delta[i].num_v_heads*n*n for i in selected)
 
 
 def evaluate(args):
@@ -290,6 +365,9 @@ def evaluate(args):
             raise ValueError("Invalid explicit measured layers")
     quantum_softmax=args.softmax=="quantum"
     measured_full=set(selected)&set(bank.full)
+    quantum_values=args.value_aggregation=="quantum"
+    if quantum_values and (not quantum_softmax or not 1<=args.value_group<=args.softmax_bits):
+        raise ValueError("Quantum values require quantum softmax and 1..score_bits components/group")
     if quantum_softmax:
         if not measured_full:
             raise ValueError("Quantum softmax requires a selected full-attention layer")
@@ -298,7 +376,7 @@ def evaluate(args):
         width=max(1,(args.seq_len-1).bit_length())+args.softmax_bits+1
         if not width<=args.max_softmax_qubits<=14:
             raise ValueError(f"Quantum softmax needs {width} qubits; supported budget <=14")
-    per_sample=required_circuits(model,selected,args.seq_len,quantum_softmax)
+    per_sample=required_circuits(model,selected,args.seq_len,quantum_softmax,args.value_group if quantum_values else 0)
     need=per_sample*args.samples
     if need>args.max_circuits:
         raise RuntimeError(f"Need {need} circuits; budget {args.max_circuits}. Reduce scope or explicitly raise budget.")
@@ -309,7 +387,7 @@ def evaluate(args):
     offsets=random.Random(args.seed).sample(starts,args.samples)
     windows=[token_ids[i:i+args.seq_len] for i in offsets]
     backend=MeasuredBackend(args,directory)
-    report={"experiment":"qcenn24_measured_quantum_softmax" if quantum_softmax else "qcenn24_measured_overlap_reference","status":"RUNNING",
+    report={"experiment":"qcenn24_measured_quantum_softmax_values" if quantum_values else "qcenn24_measured_quantum_softmax" if quantum_softmax else "qcenn24_measured_overlap_reference","status":"RUNNING",
         "model":args.model,"revision":rev,"checkpoint_sha256":args.checkpoint_sha,
         "source":provenance(),"runtime":{"torch":torch.__version__,"transformers":transformers.__version__,
             "qiskit":qiskit.__version__,"aer":qiskit_aer.__version__},
@@ -317,9 +395,13 @@ def evaluate(args):
         "classical_other_mixers":sorted(set(all_layers)-set(selected)),
         "additional_training_steps":0,"physical_qpu":False,"classical_input_encoding":True,
         "classical_attention_softmax":not quantum_softmax or len(measured_full)!=len(bank.full),
-        "classical_softmax_value_aggregation":not quantum_softmax or len(measured_full)!=len(bank.full),
+        "classical_softmax_value_aggregation":not quantum_values or len(measured_full)!=len(bank.full),
         "quantum_softmax":quantum_softmax,"quantum_softmax_layers":sorted(measured_full) if quantum_softmax else [],
-        "classical_attention_value_aggregation":True,"classical_score_scaling_clipping":True,
+        "classical_attention_value_aggregation":not quantum_values or len(measured_full)!=len(bank.full),
+        "quantum_value_aggregation":quantum_values,"quantum_value_layers":sorted(measured_full) if quantum_values else [],
+        "classical_value_fallback":False,"classical_score_scaling_clipping":True,
+        "classical_value_input_rotation_encoding":quantum_values,
+        "joint_softmax_value_circuits_shared":quantum_values,
         "classical_output_log_softmax_for_metrics":True,"classical_softmax_fallback":False,
         "classical_delta_innovation_memory":True,
         "coherent_persistent_delta_state":False,"classical_dot_fallback":False,
@@ -344,7 +426,8 @@ def evaluate(args):
                 before=backend.stats["circuits"]
                 with hybrid_kernel(model,bank,all_layers,calls,quantum_layers=selected,
                     attention_backend=backend.attention,delta_backend=backend.delta,
-                    softmax_backend=backend.softmax if quantum_softmax else None):
+                    softmax_backend=backend.softmax if quantum_softmax else None,
+                    value_backend=backend.quantum_values if quantum_values else None):
                     measured=logits(model,ids)[:-1].log_softmax(-1)
                 check_calls(all_layers,calls)
                 if backend.stats["circuits"]-before!=per_sample:
@@ -371,10 +454,18 @@ def evaluate(args):
         report["reference_agreement"]=sum(r["measured_vs_reference_agreement"]*r["tokens"] for r in report["rows"])/n
         if quantum_softmax:
             ss=backend.stats["softmax"]
-            expected=len(measured_full)*model.config.text_config.num_attention_heads*args.seq_len*args.samples
+            expected_rows=len(measured_full)*model.config.text_config.num_attention_heads*args.seq_len*args.samples
+            dim=model.config.text_config.head_dim
+            expected=expected_rows*(math.ceil(dim/args.value_group) if quantum_values else 1)
             if ss["circuits"]!=expected or ss["shots"]!=expected*args.shots:
                 raise RuntimeError("Incomplete measured quantum softmax coverage")
             ss["acceptance_fraction"]=ss["accepted_shots"]/ss["shots"]
+            if quantum_values:
+                vs=backend.stats["values"]
+                if (vs["circuits"]!=expected or vs["rows"]!=expected_rows or
+                        vs["components"]!=expected_rows*dim or vs["shots"]!=expected*args.shots):
+                    raise RuntimeError("Incomplete measured quantum value coverage")
+                vs["acceptance_fraction"]=vs["accepted_shots"]/vs["shots"]
         report["status"]="COMPLETE"
     except BaseException as e:
         report["status"]="FAILED"
@@ -406,6 +497,8 @@ def main():
     p.add_argument("--shots",type=int,default=4096)
     p.add_argument("--max-qubits",type=int,default=10)
     p.add_argument("--softmax",choices=["classical","quantum"],default="classical")
+    p.add_argument("--value-aggregation",choices=["classical","quantum"],default="classical")
+    p.add_argument("--value-group",type=int,default=8)
     p.add_argument("--softmax-bits",type=int,default=8)
     p.add_argument("--softmax-fraction-bits",type=int,default=4)
     p.add_argument("--max-softmax-qubits",type=int,default=14)

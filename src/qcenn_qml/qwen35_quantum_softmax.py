@@ -38,7 +38,7 @@ def exponential_angles(bits,fraction_bits):
                  for code in range(1<<bits))
 
 
-def softmax_circuit(scores,bits=8,fraction_bits=4,max_qubits=14):
+def softmax_prefix(scores,bits=8,fraction_bits=4,max_qubits=14):
     from qiskit import QuantumCircuit
     from qiskit.circuit.library import UCRYGate
     from .coherent import uniform_records,qrom
@@ -51,18 +51,28 @@ def softmax_circuit(scores,bits=8,fraction_bits=4,max_qubits=14):
     address=list(range(ib))
     reg=list(range(ib,ib+bits))
     flag=ib+bits
-    qc=QuantumCircuit(width,ib+1)
+    qc=QuantumCircuit(width)
     qc.compose(uniform_records(n),address,inplace=True)
     loader=QuantumCircuit(ib+bits)
     qrom(loader,address,reg,codes.tolist())
     qc.compose(loader,[*address,*reg],inplace=True)
     qc.append(UCRYGate(list(exponential_angles(bits,fraction_bits))),[flag,*reg])
     qc.compose(loader.inverse(),[*address,*reg],inplace=True)
-    qc.measure(address,range(ib))
-    qc.measure(flag,ib)
     qc.metadata={"index_bits":ib,"codes":codes.tolist(),"score_bits":bits,
                  "fraction_bits":fraction_bits,"score_register_uncomputed":True,
                  "exponential_rotation_input_independent":True,**info}
+    return qc
+
+
+def softmax_circuit(scores,bits=8,fraction_bits=4,max_qubits=14):
+    from qiskit import QuantumCircuit
+    prefix=softmax_prefix(scores,bits,fraction_bits,max_qubits)
+    ib=prefix.metadata["index_bits"]
+    qc=QuantumCircuit(prefix.num_qubits,ib+1)
+    qc.compose(prefix,inplace=True)
+    qc.measure(range(ib),range(ib))
+    qc.measure(ib+bits,ib)
+    qc.metadata=dict(prefix.metadata)
     return qc
 
 
