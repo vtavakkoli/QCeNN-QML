@@ -290,6 +290,7 @@ class MeasuredBackend:
                         "row":tag,"keys":ix.tolist(),"component_start":lo,"component_stop":hi,
                         "seed":seed,"batch_index":i,"counts":counts,"accepted_shots":accepted,
                         "key_histogram":hist.tolist(),"weighted_values":mean.tolist(),
+                        "input_values":v[tag[:2]][ix,lo:hi].tolist(),"input_scores":z[tag][ix].tolist(),
                         "qubits":width,"depth":depth,"cx":cx,**meta},allow_nan=False)+"\n")
             print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
         for tag in tags:
@@ -399,6 +400,8 @@ def evaluate(args):
         "classical_attention_value_aggregation":not quantum_values or len(measured_full)!=len(bank.full),
         "quantum_value_aggregation":quantum_values,"quantum_value_layers":sorted(measured_full) if quantum_values else [],
         "classical_value_fallback":False,"classical_score_scaling_clipping":True,
+        "classical_value_input_rotation_encoding":quantum_values,
+        "joint_softmax_value_circuits_shared":quantum_values,
         "classical_output_log_softmax_for_metrics":True,"classical_softmax_fallback":False,
         "classical_delta_innovation_memory":True,
         "coherent_persistent_delta_state":False,"classical_dot_fallback":False,

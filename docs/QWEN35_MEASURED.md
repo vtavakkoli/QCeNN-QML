@@ -144,7 +144,9 @@ score register: no increase in logical width (11 at four tokens).
 describe the SAME fused circuits, not two additional sets. The total counts
 each physical circuit once. Score saturation counters in fused mode count
 each encoding per group, rather than unique rows. Raw joint counts,
-scales, component ranges, decoded values, and key histograms are archived.
+scales, component ranges, decoded values, original input scores and value
+components, and key histograms are archived for independent post-run accuracy
+analysis; no comparator is used as candidate input.
 The archive is larger than before. The simulator remains CPU statevector
 with explicit width bounds, and the backbone remains on CUDA.
 
