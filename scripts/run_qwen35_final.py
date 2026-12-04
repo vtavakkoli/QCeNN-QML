@@ -388,6 +388,7 @@ def measure(args):
     head_ids=sorted(random.Random(args.seed+1).sample(range(vocab),args.head_size)) if args.head_size else None
     families=(["attention"] if full else [])+(["delta"] if delta else [])+(["norm"] if args.norm else [])+(["mlp"] if args.mlp else [])+(["head"] if head_ids is not None else [])
     if not families: raise ValueError("Select measured operators")
+    if args.final_norm and not args.norm: raise ValueError("--final-norm requires --norm")
     args.value_group=8; args.softmax_bits=8; args.softmax_fraction_bits=4; args.max_softmax_qubits=args.max_qubits
     planned={}
     if full: planned["qsv"]=required_circuits(model,full,n,True,args.value_group)
@@ -398,6 +399,7 @@ def measure(args):
     if head_ids is not None: planned["head"]=n*len(head_ids)
     need=sum(planned.values())*args.measure_samples
     if not 0<need<=args.max_circuits: raise RuntimeError(f"Need {need} circuits; explicit budget {args.max_circuits}")
+    print("PLANNED",json.dumps(planned),"TOTAL",need,"SHOTS",need*args.shots,flush=True)
     widths=[max(1,(n-1).bit_length())+9] if full else []
     widths.extend(max(1,(int(dm[i].head_k_dim)-1).bit_length())+1 for i in delta)
     if delta: widths.append(max(1,(n-1).bit_length())+1)
@@ -409,12 +411,32 @@ def measure(args):
     tokens=tok.encode("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()),add_special_tokens=False)
     offsets=random.Random(args.seed+733).sample(list(range(8192,len(tokens)-n+1,n)),args.measure_samples)
     backend=ExtendedBackend(args,out)
+    class Dispatch:
+        """All unmeasured operators keep final candidate emulation and gains."""
+        def __init__(self):
+            self.mean=ExpectationBackend(args.shots,0.,args.seed,args.device)
+        def attention(self,i,*a):
+            return (backend if i in full else self.mean).attention(i,*a)
+        def quantum_values(self,i,*a):
+            return (backend if i in full else self.mean).quantum_values(i,*a)
+        def delta_state(self,i,*a):
+            return (backend if i in delta else self.mean).delta_state(i,*a)
+        def norm(self,i,name,*a):
+            enabled=args.norm and (i in ops or (i==-1 and args.final_norm))
+            return (backend if enabled else self.mean).norm(i,name,*a)
+        def linear(self,i,name,*a):
+            enabled=(i in ops and args.mlp) or (i==-1 and head_ids is not None)
+            return (backend if enabled else self.mean).linear(i,name,*a)
+        def swiglu(self,i,*a):
+            return (backend if args.mlp and i in ops else self.mean).swiglu(i,*a)
+    dispatch=Dispatch()
     report={"status":"RUNNING",**source(),"candidate_sha256":conf["candidate_sha256"],"training_shots":conf["training_shots"],
         "shots":args.shots,"qiskit":qiskit.__version__,"aer":qiskit_aer.__version__,"planned":planned,"planned_circuits":need,
         "scope":{"full_attention":full,"delta":delta,"operator_layers":ops,"families":families,"final_norm":args.final_norm,
                  "head_ids":head_ids,"full_vocabulary":head_ids is None or len(head_ids)==vocab},
         "dataset":manifest,"offsets":offsets,"physical_qpu":False,"persistent_coherent_state":False,
-        "classical_fallback":False,"classical_untargeted_operators":True,"rows":[],"resources":backend.stats}
+        "classical_fallback":False,"untargeted_operators":"final-candidate expectation emulation (same calibrated weights)",
+        "all_families_active":True,"rows":[],"resources":backend.stats}
     save_report(out,report)
     try:
         with torch.inference_mode():
@@ -422,11 +444,11 @@ def measure(args):
                 backend.sample=sample
                 ids=torch.tensor([tokens[off:off+n]],device=args.device)
                 # Same candidate weights, scope and calibrations, only backend differs.
-                kwargs=dict(full_layers=full,delta_layers=delta,operator_layers=ops,head_ids=head_ids,final_norm=args.final_norm)
-                with converted(model,bank,cal,ExpectationBackend(args.shots,0.,args.seed,str(ids.device)),families,**kwargs):
+                kwargs=dict(head_ids=head_ids)
+                with converted(model,bank,cal,ExpectationBackend(args.shots,0.,args.seed,str(ids.device)),FAMILIES,**kwargs):
                     mean=model(input_ids=ids,use_cache=False).logits[0].float()
                 tick=time.perf_counter(); before=backend.stats["circuits"]
-                with converted(model,bank,cal,backend,families,**kwargs):
+                with converted(model,bank,cal,dispatch,FAMILIES,**kwargs):
                     got=model(input_ids=ids,use_cache=False).logits[0].float()
                 elapsed=time.perf_counter()-tick
                 if backend.stats["circuits"]-before!=need//args.measure_samples or got.shape!=mean.shape or not torch.isfinite(got).all(): raise RuntimeError("Incomplete measured candidate")
@@ -511,6 +533,7 @@ def main():
         elif cmd=="upload":
             s.add_argument("--hf-repo")
             s.add_argument("--public",action="store_true")
+            s.add_argument("--allow-partial-evaluation",action="store_true")
     args=p.parse_args()
     if args.command=="train":
         if min(args.shots,args.seq_len,args.train_windows,args.val_windows,args.eval_every,args.log_every,args.threads)<1 or args.seq_len<2 or not 0<args.lr_end<=args.lr or args.kl_weight<0 or args.gain_reg<0: p.error("Invalid training budget")

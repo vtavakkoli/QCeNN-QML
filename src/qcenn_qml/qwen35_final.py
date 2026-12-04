@@ -85,7 +85,14 @@ class ExpectationBackend:
             # Fused circuit Z expectations: Var = scale^2 - mean^2, divided
             # by expected accepted shots. Gaussian surrogate, not exact
             # multinomial correlations or physical device noise.
-            scale=v.abs().unsqueeze(-3).masked_fill(~allowed[...,None],0.).amax(-2)
+            # Causal rows normally contain the full prefix. cummax avoids
+            # allocating B*H*T*T*D in long-context noisy evaluation.
+            t=v.shape[-2]
+            causal=torch.ones(t,t,dtype=torch.bool,device=v.device).tril()
+            if torch.equal(allowed,causal.expand_as(allowed)):
+                scale=v.abs().cummax(-2).values
+            else:
+                scale=v.abs().unsqueeze(-3).masked_fill(~allowed[...,None],0.).amax(-2)
             mean=self.perturb(mean,(scale.square()-mean.square())/accept.clamp_min(1/self.shots),-scale,scale)
         return mean,p
 
@@ -111,13 +118,19 @@ class ExpectationBackend:
         return torch.stack(y,-2)
 
     def linear(self,layer,kind,x,weight,bias=None):
+        # Deterministic expectation is ordinary linear algebra, not a
+        # measured circuit. Use the optimized native GEMM at inference.
+        if not self.noise:
+            return F.linear(x,weight,bias)
         shape=x.shape
-        # Compute in FP32, matching measured signed overlap before native cast.
-        # Chunk output rows for full vocabulary to bound temporary memory.
-        a=x.float().reshape(-1,shape[-1])
+        a=x.reshape(-1,shape[-1])
         chunks=[]
+        ae=a.float().square().sum(-1,keepdim=True)
         for w in weight.split(8192,dim=0):
-            chunks.append(self.overlap(a,w))
+            dot=F.linear(a,w).float()
+            energy=ae*w.detach().float().square().sum(-1)[None,:]
+            limit=energy.detach().clamp_min(0).sqrt()
+            chunks.append(self.perturb(dot,energy-dot.square(),-limit,limit))
         y=torch.cat(chunks,-1).reshape(*shape[:-1],weight.shape[0])
         if bias is not None: y=y+bias.float()
         return y.to(x.dtype)
@@ -227,6 +240,9 @@ def load_state(model,root,device):
     from safetensors.torch import load_file
     root=Path(root)
     config=json.loads((root/"candidate.json").read_text())
+    from .qwen35_fast_eval import sha256
+    if config.get("format")!=1 or sha256(root/"candidate.safetensors")!=config["candidate_sha256"]:
+        raise RuntimeError("Candidate tensor hash mismatch")
     bank=Bank(model,**config["bank_options"]).to(device)
     cal=Calibration(model).to(device)
     state=load_file(str(root/"candidate.safetensors"),device="cpu")
