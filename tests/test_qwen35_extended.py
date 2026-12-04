@@ -44,3 +44,24 @@ def test_state_innovation_algebra():
 def test_limits():
     with pytest.raises(ValueError): parse_layers("0,0")
     with pytest.raises(RuntimeError): decode_rms({"1":1},2,1.)
+
+
+@pytest.mark.parametrize("g,u,gs,us",[(-1.,2.,3.,4.),(2.,-3.,3.,4.),(0.,2.,0.,4.)])
+def test_swiglu_circuit_expectation(g,u,gs,us):
+    from qcenn_qml.qwen35_extended import swiglu_circuit
+    from qiskit.quantum_info import Statevector
+    qc,code,_=swiglu_circuit(g,u,gs,us)
+    probs=Statevector.from_instruction(qc.remove_final_measurements(inplace=False)).probabilities([8,9,10])
+    value=gs*us*sum(p*(1-2*((i>>1)&1))*(1-2*((i>>2)&1)) for i,p in enumerate(probs) if i&1)
+    expected=g*u/(1+np.exp(-(code-128)/16))
+    assert value==pytest.approx(expected,abs=1e-10)
+
+
+def test_swiglu_shots():
+    from qcenn_qml.qwen35_extended import swiglu_circuit,decode_swiglu
+    from qiskit import transpile
+    from qiskit_aer import AerSimulator
+    qc,_,_=swiglu_circuit(-1.,2.,2.,2.)
+    sim=AerSimulator(method="statevector")
+    counts=sim.run(transpile(qc,sim),shots=65536,seed_simulator=42).result().get_counts()
+    assert decode_swiglu(counts,65536,2.,2.)==pytest.approx(-2/(1+np.exp(1)),abs=.08)

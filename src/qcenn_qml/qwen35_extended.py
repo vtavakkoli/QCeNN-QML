@@ -3,8 +3,8 @@
 Delta: causal innovation/readout dot products measured in circuits, with
 host decay coefficients and measured innovation history. No persistent
 coherent state. RMS: measured squared norm by independent uniform-index
-sampling. MLP: all selected gate/up/down projection dots measured, host
-SwiGLU. LM head: explicitly selected vocabulary rows, not full-vocabulary
+sampling. MLP: all selected gate/up/down projection dots measured, optional
+measured SwiGLU. LM head: explicitly selected vocabulary rows, not full-vocabulary
 inference unless all IDs are explicitly requested. No hidden exact fallback.
 """
 import argparse
@@ -19,7 +19,8 @@ import zipfile
 import numpy as np
 import torch
 
-from .qwen35_measured import MeasuredBackend, REFERENCE_SHA, REFERENCE_REV
+from .qwen35_measured import MeasuredBackend, REFERENCE_SHA, REFERENCE_REV, required_circuits
+from functools import lru_cache
 from .qwen35_hybrid import hybrid_kernel, load_bank, module_map
 from .qwen35_fast_eval import load_model, logits, check_calls, sha256
 from .qwen35_attention import save_report
@@ -58,11 +59,49 @@ def decode_rms(counts,shots,scale):
     return scale**2*counts.get("1",0)/shots
 
 
+@lru_cache(maxsize=1)
+def sigmoid_angles():
+    """Input-independent sigmoid function over signed 8-bit codes."""
+    return tuple(2*math.asin(math.sqrt(1/(1+math.exp(-(i-128)/16))))
+                 for i in range(256))
+
+
+def swiglu_circuit(g,u,gs,us):
+    """E[Z_g Z_u 1_flag] = (g/gs)(u/us) sigmoid(encoded g).
+
+    The signed gate and up activations load into separate qubits. A fixed
+    8-bit function rotation evaluates sigmoid, not a host activation lookup.
+    """
+    from qiskit import QuantumCircuit
+    from qiskit.circuit.library import UCRYGate
+    if not all(math.isfinite(x) for x in (g,u,gs,us)) or gs<abs(g) or us<abs(u):
+        raise ValueError("Invalid activation scales")
+    raw=round(g*16)+128
+    code=max(0,min(255,raw))
+    qc=QuantumCircuit(11,3)
+    for i in range(8):
+        if (code>>i)&1: qc.x(i)
+    qc.append(UCRYGate(list(sigmoid_angles())),[8,*range(8)])
+    qc.ry(math.acos(float(np.clip(g/gs if gs else 0.,-1.,1.))),9)
+    qc.ry(math.acos(float(np.clip(u/us if us else 0.,-1.,1.))),10)
+    qc.measure([8,9,10],[0,1,2])
+    return qc,code,raw!=code
+
+
+def decode_swiglu(counts,shots,gs,us):
+    if shots<1 or sum(counts.values())!=shots or set(counts)-{format(i,"03b") for i in range(8)}:
+        raise RuntimeError("Invalid activation measurement")
+    signed=0
+    for bits,n in counts.items():
+        i=int(bits,2)
+        if i&1: signed+=n*(1-2*((i>>1)&1))*(1-2*((i>>2)&1))
+    return gs*us*signed/shots
+
+
 class ExtendedBackend(MeasuredBackend):
     def __init__(self,args,directory):
         super().__init__(args,directory)
         self.stats["extended_calls"]={}
-        self.stats["max_operator_width"]=0
 
     def hit(self,name):
         d=self.stats["extended_calls"]; d[name]=d.get(name,0)+1
@@ -134,6 +173,51 @@ class ExtendedBackend(MeasuredBackend):
         # Native RMSNorm's final reciprocal root and gain remain classical.
         return (x.float()*torch.rsqrt(ms+eps)*(1.+weight.float())).to(x.dtype)
 
+    def swiglu(self,layer,gate,up):
+        from qiskit import transpile
+        if gate.shape!=up.shape: raise ValueError("SwiGLU shape mismatch")
+        shape=gate.shape
+        a=gate.detach().float().reshape(-1,shape[-1]).cpu().numpy()
+        b=up.detach().float().reshape(a.shape).cpu().numpy()
+        gs=np.max(np.abs(a),axis=-1); us=np.max(np.abs(b),axis=-1)
+        out=np.empty_like(a)
+        if self.stats["circuits"]+a.size>self.args.max_circuits:
+            raise RuntimeError("SwiGLU circuit budget exceeded")
+        kind="mlp-swiglu"
+        for start in range(0,a.size,self.args.batch_circuits):
+            tags=[divmod(idx,a.shape[1]) for idx in range(start,min(start+self.args.batch_circuits,a.size))]
+            seed=int(np.random.SeedSequence([self.args.seed,0x5357,self.stats["circuits"]]).generate_state(1)[0])&0x7fffffff
+            tick=perf_counter()
+            built=[swiglu_circuit(float(a[i,j]),float(b[i,j]),float(gs[i]),float(us[i])) for i,j in tags]
+            native=transpile([p[0] for p in built],basis_gates=["u","cx"],optimization_level=0,seed_transpiler=seed,num_processes=1)
+            self.stats["compile_seconds"]+=perf_counter()-tick
+            self.stats["circuits"]+=len(native)
+            tick=perf_counter()
+            result=self.sim.run(native,shots=self.args.shots,seed_simulator=seed).result()
+            self.stats["simulation_seconds"]+=perf_counter()-tick
+            if not result.success: raise RuntimeError(str(result.status))
+            record=self.stats["layers"].setdefault(str(layer),{"circuits":0,"shots":0,"kinds":{}})
+            kr=record["kinds"].setdefault(kind,{"circuits":0,"shots":0,"clipped":0})
+            with self.audit.open("a",encoding="utf-8") as log:
+                for ix,((i,j),qc,(_,code,clipped)) in enumerate(zip(tags,native,built,strict=True)):
+                    counts=result.get_counts(ix)
+                    val=decode_swiglu(counts,self.args.shots,float(gs[i]),float(us[i]))
+                    out[i,j]=val
+                    cx=int(qc.count_ops().get("cx",0)); depth=qc.depth()
+                    for obj in (self.stats,record,kr): obj["shots"]+=self.args.shots
+                    for obj in (record,kr): obj["circuits"]+=1
+                    kr["clipped"]+=int(clipped)
+                    self.stats["max_qubits"]=max(self.stats["max_qubits"],qc.num_qubits)
+                    self.stats["max_depth"]=max(self.stats["max_depth"],depth)
+                    self.stats["cx_total"]+=cx; self.stats["cx_shot_weighted"]+=cx*self.args.shots
+                    log.write(json.dumps({"sample":self.sample,"layer":layer,"kind":kind,
+                        "component":[i,j],"gate":float(a[i,j]),"up":float(b[i,j]),
+                        "gate_scale":float(gs[i]),"up_scale":float(us[i]),
+                        "sigmoid_code":code,"clipped":clipped,"counts":counts,"value":val,
+                        "seed":seed,"qubits":qc.num_qubits,"depth":depth,"cx":cx},allow_nan=False)+"\n")
+            print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
+        return torch.from_numpy(out).to(gate.device).reshape(shape).to(gate.dtype)
+
     def delta_state(self,layer,q,k,v,g,beta):
         """Quantum-measured compressed state update and readout.
 
@@ -186,7 +270,7 @@ def decoder_modules(model):
 
 
 @contextlib.contextmanager
-def patch_operators(model,backend,layer_ids,norm,mlp,head_ids):
+def patch_operators(model,backend,layer_ids,norm,mlp,head_ids,quantum_swiglu=False,final_norm=False):
     layers=decoder_modules(model)
     saved=[]
     def patch(module,fn):
@@ -199,7 +283,7 @@ def patch_operators(model,backend,layer_ids,norm,mlp,head_ids):
                     module=getattr(layer,name)
                     if type(module).__name__!="Qwen3_5RMSNorm":
                         raise RuntimeError("Unexpected RMSNorm semantics: "+type(module).__name__)
-                    eps=float(module.variance_epsilon)
+                    eps=float(module.eps)
                     def forward(m,x,_i=i,_name=name,_eps=eps):
                         backend.hit(f"norm:{_i}:{_name}")
                         return backend.norm(_i,_name,x,m.weight,_eps)
@@ -214,6 +298,21 @@ def patch_operators(model,backend,layer_ids,norm,mlp,head_ids):
                         backend.hit(f"mlp:{_i}:{_name}")
                         return backend.linear(_i,"mlp-"+_name,x,m.weight,m.bias)
                     patch(linear,forward)
+                if quantum_swiglu:
+                    if model.config.text_config.hidden_act!="silu":
+                        raise RuntimeError("Expected SiLU activation")
+                    def mlp_forward(m,x,_i=i):
+                        backend.hit(f"mlp:{_i}:swiglu")
+                        return m.down_proj(backend.swiglu(_i,m.gate_proj(x),m.up_proj(x)))
+                    patch(module,mlp_forward)
+        if final_norm:
+            module=model.model.language_model.norm
+            if type(module).__name__!="Qwen3_5RMSNorm":
+                raise RuntimeError("Unexpected final RMSNorm")
+            def final_forward(m,x):
+                backend.hit("final-norm")
+                return backend.norm(-1,"final-norm",x,m.weight,float(m.eps))
+            patch(module,final_forward)
         if head_ids is not None:
             head=model.get_output_embeddings()
             if not isinstance(head,torch.nn.Linear):
@@ -251,22 +350,32 @@ def run(args):
     tok,model,rev,_,_=load_model(args)
     bank=load_bank(model,path,args.model,rev,args.device)
     all_layers=sorted(bank.full+bank.delta)
-    delta=parse_layers(args.delta_layers); ops=parse_layers(args.operator_layers)
+    delta=parse_layers(args.delta_layers); ops=parse_layers(args.operator_layers); qsv=parse_layers(args.qsv_layers)
+    if not set(qsv)<=set(bank.full): raise ValueError("Select full attention layers for QSV")
+    if args.quantum_swiglu and not args.mlp: raise ValueError("--quantum-swiglu requires --mlp")
     if not set(delta)<=set(bank.delta): raise ValueError("Select DeltaNet layers only")
     if ops and not (args.norm or args.mlp): raise ValueError("Select --norm or --mlp")
     if (args.norm or args.mlp) and not ops: raise ValueError("Specify operator layers")
-    if not (delta or ops or args.head_size): raise ValueError("No requested operators")
+    if not (delta or ops or qsv or args.head_size or args.final_norm): raise ValueError("No requested operators")
     # Match the earlier demonstrations by using the same fixed window policy.
     from .qwen35_attention import DEMO
     import random
     raw=Path(args.text_file).read_text(encoding="utf-8") if args.text_file else DEMO
     tokens=tok.encode(raw,add_special_tokens=False)
     starts=list(range(0,len(tokens)-args.seq_len+1,args.seq_len))
-    offset=random.Random(args.seed).choice(starts)
+    if not starts: raise ValueError("Insufficient input text")
+    offset=random.Random(args.seed).sample(starts,1)[0]
     ids=torch.tensor([tokens[offset:offset+args.seq_len]],device=args.device)
     cfg=model.config.text_config; n=args.seq_len
     _,dm=module_map(model); layers=decoder_modules(model)
     dims=[]; planned={}
+    if qsv:
+        args.value_group=8; args.softmax_bits=8; args.softmax_fraction_bits=4; args.max_softmax_qubits=args.max_qubits
+        planned["qsv"]=required_circuits(model,qsv,n,True,args.value_group)
+        dims.append(cfg.head_dim)
+        if max(1,(n-1).bit_length())+9>args.max_qubits: raise RuntimeError("QSV width budget")
+    if args.final_norm:
+        planned["final-norm"]=n; dims.append(cfg.hidden_size)
     for i in delta:
         m=dm[i]; planned[f"delta:{i}"]=m.num_v_heads*(n*n+2*n*m.head_v_dim)
         dims.extend([m.head_k_dim,n])
@@ -278,6 +387,9 @@ def run(args):
             projections=[getattr(layers[i].mlp,k) for k in ("gate_proj","up_proj","down_proj")]
             planned[f"mlp:{i}"]=n*sum(m.out_features for m in projections)
             dims.extend(m.in_features for m in projections)
+            if args.quantum_swiglu:
+                planned[f"swiglu:{i}"]=n*projections[0].out_features
+                if args.max_qubits<11: raise RuntimeError("SwiGLU needs 11 qubits")
     head=model.get_output_embeddings()
     head_ids=None
     if args.head_size:
@@ -297,7 +409,10 @@ def run(args):
         "revision":rev,"input_ids":ids[0].tolist(),"offset":offset,"planned":planned,"planned_circuits":need,
         "delta_layers":delta,"operator_layers":ops,"vocabulary_ids":head_ids,
         "full_vocabulary":head_ids is None or len(head_ids)==head.weight.shape[0],
-        "classical_attention":True,"classical_swiglu":True,"classical_rms_inverse_root_gain":True,
+        "qsv_layers":qsv,"classical_attention":len(qsv)!=len(bank.full),
+        "quantum_swiglu_layers":ops if args.quantum_swiglu else [],
+        "classical_swiglu":not args.quantum_swiglu or len(ops)!=24,"classical_rms_inverse_root_gain":True,
+        "quantum_final_norm":args.final_norm,
         "classical_delta_decay_write_coefficients":True,"classical_innovation_history":True,
         "coherent_persistent_state":False,"physical_qpu":False,"additional_training_steps":0,
         "classical_target_dot_fallback":False,"resources":backend.stats}
@@ -310,8 +425,10 @@ def run(args):
             with hybrid_kernel(model,bank,all_layers,calls): reference=logits(model,ids)
             check_calls(all_layers,calls); report["reference_seconds"]=perf_counter()-tick
             tick=perf_counter(); calls={}
-            with patch_operators(model,backend,ops,args.norm,args.mlp,head_ids):
-                with hybrid_kernel(model,bank,all_layers,calls,quantum_layers=delta,delta_backend=backend.delta_state):
+            with patch_operators(model,backend,ops,args.norm,args.mlp,head_ids,args.quantum_swiglu,args.final_norm):
+                with hybrid_kernel(model,bank,all_layers,calls,quantum_layers=delta+qsv,
+                    delta_backend=backend.delta_state,attention_backend=backend.attention if qsv else None,
+                    softmax_backend=backend.softmax if qsv else None,value_backend=backend.quantum_values if qsv else None):
                     measured=logits(model,ids)
             check_calls(all_layers,calls); report["measured_seconds"]=perf_counter()-tick
             if backend.stats["circuits"]!=need or backend.stats["shots"]!=need*args.shots:
@@ -319,6 +436,14 @@ def run(args):
             expected=[f"delta:{i}" for i in delta]
             if args.norm: expected += [f"norm:{i}:{name}" for i in ops for name in ("input_layernorm","post_attention_layernorm")]
             if args.mlp: expected += [f"mlp:{i}:{name}" for i in ops for name in ("gate_proj","up_proj","down_proj")]
+            if args.quantum_swiglu: expected += [f"mlp:{i}:swiglu" for i in ops]
+            if args.final_norm: expected+=["final-norm"]
+            if qsv:
+                expected_rows=len(qsv)*cfg.num_attention_heads*n
+                if backend.stats["values"]["rows"]!=expected_rows or backend.stats["values"]["components"]!=expected_rows*cfg.head_dim:
+                    raise RuntimeError("Incomplete fused QSV value coverage")
+                for name in ("softmax","values"):
+                    ss=backend.stats[name]; ss["acceptance_fraction"]=ss["accepted_shots"]/ss["shots"]
             if head_ids is not None: expected+=["lm-head"]
             if any(backend.stats["extended_calls"].get(k)!=1 for k in expected):
                 raise RuntimeError("Operator hook coverage mismatch")
@@ -359,6 +484,9 @@ def main():
     p.add_argument("--checkpoint",required=True)
     p.add_argument("--delta-layers",default="")
     p.add_argument("--operator-layers",default="")
+    p.add_argument("--qsv-layers",default="",help="Optional comma-separated full-attention layers with measured QSV")
+    p.add_argument("--final-norm",action="store_true")
+    p.add_argument("--quantum-swiglu",action="store_true")
     p.add_argument("--norm",action="store_true")
     p.add_argument("--mlp",action="store_true")
     p.add_argument("--head-size",type=int,default=0)
