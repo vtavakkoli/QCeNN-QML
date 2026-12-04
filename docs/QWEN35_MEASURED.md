@@ -67,3 +67,53 @@ Local mathematical cross-check of the temporal recurrence versus the sequential
 matrix-state update on random FP32 tensors gave maximum absolute error
 6.71e-8 using exact dot products. The actual Qiskit/Aer circuit and integrated
 GPU smoke tests must still be executed on the qualified LRZ environment.
+
+
+## Measured quantum softmax (QCeNN-24-QS)
+
+The optional --softmax quantum mode retains the measured overlap backend and
+replaces attention softmax on every selected full-attention layer. The default
+--softmax classical preserves the earlier experiment. The frozen trained
+checkpoint and HF reference are unchanged. DeltaNet has no attention softmax.
+
+After measured Q/K scores, trained temperature scaling and clipping, encode
+the score deficit d_i = round((max_j z_j - z_i) * 2^f) in an unsigned B-bit
+register, with saturation at 2^B-1. The host shift is softmax-invariant.
+Host computes no exponential weights or normalized softmax. Prepare a uniform
+superposition over all allowed keys (no padding probability), QROM load d_i,
+then apply a universal score-controlled RY angle 2 asin(exp(-d_i/2^(f+1)))
+and uncompute QROM. Postselect flag 1. Conditional address frequencies equal
+softmax of the encoded scores in the ideal infinite-shot limit. No precomputed
+score-dependent exponential amplitudes or host softmax fallback. Host divides
+accepted counts by their total as measurement decoding. Actual shot sampling
+is required even for one allowed key. Zero accepted counts are a failure.
+Report includes per-row codes, counts, accepted shots, quantization saturation,
+encoding error, width, depth and CX. Tests check the ideal conditional
+distribution, clean score workspace, invalid padded address and measured
+counts. Finite fixed-point precision is explicitly an approximation.
+
+Default B=8, f=4 (resolution 1/16, maximum gap 15.9375); B=10,f=5
+gives finer 1/32 and maximum gap 31.96875 at greater gate cost. Logical width
+is max(1,ceil(log2(number of allowed keys)))+B+1, at most 14 in this bounded
+CPU statevector experiment. Full causal rows are processed together, not
+independently normalized blocks. Four tokens and eight-bit codes need at
+most 11 qubits. All 24 mixers at length 4 require 5,088 overlap circuits plus
+192 softmax circuits = 5,280 circuits. At 65,536 shots, 346,030,080 total shots.
+
+    .venv-qcenn/bin/python -m pytest -q tests/test_qwen35_quantum_softmax.py tests/test_qwen35_measured.py
+    CUDA_VISIBLE_DEVICES=0 nohup .venv-qcenn/bin/python -u -m qcenn_qml.qwen35_measured \
+      --checkpoint results/qwen35-hybrid-20261203-211247/training/trained.pt \
+      --scope all --seq-len 4 --samples 1 --shots 65536 \
+      --softmax quantum --softmax-bits 8 --softmax-fraction-bits 4 \
+      --threads 32 --batch-circuits 32 --max-circuits 6000 --seed 42 \
+      --output-dir results/qcenn24-qs-all-4tok \
+      > logs/qcenn24-qs-all-4tok.log 2>&1 &
+
+Use allocated resources and a fresh output directory. Compare matched input
+and checkpoint with previous overlap-only run; RNG streams differ because
+extra circuits are interleaved. This is not a controlled isolated softmax
+ablation unless the overlap samples are replayed. It is not a fully quantum
+LLM: measured scores are classical between circuits, input encoding,
+normalization, value sums, adapters, MLPs, recurrent memory and output
+probability metrics remain classical. Physical QPU and circuit-speedup claims
+are not established. Integration and Aer tests await execution.

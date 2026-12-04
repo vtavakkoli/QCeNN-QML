@@ -136,7 +136,7 @@ class Bank(nn.Module):
 
 
 @contextlib.contextmanager
-def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),attention_backend=None,delta_backend=None):
+def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),attention_backend=None,delta_backend=None,softmax_backend=None):
     """Patch the targeted token mixers, with no native fallback for them.
 
     Control bypasses quantization and adapters but uses the independent delta
@@ -176,7 +176,10 @@ def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),atte
             q,k=m.q(query),m.k(k)
             dots=attention_backend(i,q,k,allowed) if i in measured else q@k.transpose(-1,-2)
             scores=(dots*scaling/m.log_temp.clamp(-3,3).exp()[None,:,None,None]).clamp(max=bank.cap)
-        w=scores.masked_fill(~allowed,-torch.inf).softmax(-1).to(v.dtype)
+        if i in measured and softmax_backend is not None:
+            w=softmax_backend(i,scores,allowed).to(v.dtype)
+        else:
+            w=scores.masked_fill(~allowed,-torch.inf).softmax(-1).to(v.dtype)
         out=w@v
         if not control:
             out=m.out(out).to(v.dtype)
