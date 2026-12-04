@@ -69,3 +69,11 @@ research-results.zip, including failure evidence after execution begins.
 Verified native source contract: Transformers v5.25.1 Qwen3_5RMSNorm uses
 module.eps and (1 + weight.float()) gain; Qwen3_5MLP uses gate/up/down
 projections and SiLU; final norm is model.model.language_model.norm.
+
+Each new operator also records local RMSE, MAE, relative RMSE and worst
+absolute error against an independent exact local calculation, after its
+measured result has been produced. These diagnostics never feed the candidate
+and their runtime is included. The recurrence algebra independently matched a
+sequential matrix-state reference locally (max absolute FP32 error 1.49e-8).
+The Qiskit/Aer tests cannot be run in the editing environment; the supplied LRZ
+preflight remains required.

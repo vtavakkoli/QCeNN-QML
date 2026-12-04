@@ -102,6 +102,21 @@ class ExtendedBackend(MeasuredBackend):
     def __init__(self,args,directory):
         super().__init__(args,directory)
         self.stats["extended_calls"]={}
+        self.stats["local_operator_errors"]={}
+
+    def compare(self,layer,kind,observed,reference):
+        """Independent local error diagnostic only, never inference input."""
+        a=observed.detach().float(); b=reference.detach().float()
+        if a.shape!=b.shape or not torch.isfinite(a).all() or not torch.isfinite(b).all():
+            raise RuntimeError("Invalid local comparison")
+        d=a-b
+        record=self.stats["local_operator_errors"].setdefault(f"{layer}:{kind}",
+            {"elements":0,"sse":0.,"sae":0.,"reference_energy":0.,"max_abs_error":0.})
+        record["elements"]+=d.numel()
+        record["sse"]+=float(d.square().sum())
+        record["sae"]+=float(d.abs().sum())
+        record["reference_energy"]+=float(b.square().sum())
+        record["max_abs_error"]=max(record["max_abs_error"],float(d.abs().max()))
 
     def hit(self,name):
         d=self.stats["extended_calls"]; d[name]=d.get(name,0)+1
@@ -132,7 +147,11 @@ class ExtendedBackend(MeasuredBackend):
         b=weight.detach().float().cpu().numpy()
         y=torch.from_numpy(self.dots(layer,kind,a,b)).to(x.device).reshape(*shape[:-1],len(b))
         if bias is not None: y=y+bias.float()
-        return y.to(x.dtype)
+        y=y.to(x.dtype)
+        # Diagnostic is evaluated only after the measured output exists.
+        exact=torch.nn.functional.linear(x.float(),weight.float(),None if bias is None else bias.float())
+        self.compare(layer,kind,y,exact.to(x.dtype))
+        return y
 
     def norm(self,layer,name,x,weight,eps):
         from qiskit import transpile
@@ -171,7 +190,10 @@ class ExtendedBackend(MeasuredBackend):
             print("MEASURED",layer,name,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
         ms=torch.tensor(means,device=x.device,dtype=torch.float32).reshape(*x.shape[:-1],1)
         # Native RMSNorm's final reciprocal root and gain remain classical.
-        return (x.float()*torch.rsqrt(ms+eps)*(1.+weight.float())).to(x.dtype)
+        out=(x.float()*torch.rsqrt(ms+eps)*(1.+weight.float())).to(x.dtype)
+        exact=(x.float()*torch.rsqrt(x.float().square().mean(-1,keepdim=True)+eps)*(1.+weight.float())).to(x.dtype)
+        self.compare(layer,name,out,exact)
+        return out
 
     def swiglu(self,layer,gate,up):
         from qiskit import transpile
@@ -216,7 +238,10 @@ class ExtendedBackend(MeasuredBackend):
                         "sigmoid_code":code,"clipped":clipped,"counts":counts,"value":val,
                         "seed":seed,"qubits":qc.num_qubits,"depth":depth,"cx":cx},allow_nan=False)+"\n")
             print("MEASURED",layer,kind,self.stats["circuits"],"/",self.args.max_circuits,flush=True)
-        return torch.from_numpy(out).to(gate.device).reshape(shape).to(gate.dtype)
+        observed=torch.from_numpy(out).to(gate.device).reshape(shape).to(gate.dtype)
+        exact=torch.nn.functional.silu(gate)*up
+        self.compare(layer,kind,observed,exact)
+        return observed
 
     def delta_state(self,layer,q,k,v,g,beta):
         """Quantum-measured compressed state update and readout.
@@ -258,7 +283,11 @@ class ExtendedBackend(MeasuredBackend):
                     for z in range(vd):
                         read.append(((bi,hi,i,z),coeff,u[bi,hi,:i+1,z]))
             for tag,val in zip((p[0] for p in read),self.measure(layer,"delta-state-readout",read),strict=True): y[tag]=val
-        return torch.from_numpy(y).to(v.device)
+        observed=torch.from_numpy(y).to(v.device)
+        from .qwen35_hybrid import delta_scan
+        exact,_=delta_scan(q,k,v,g,beta)
+        self.compare(layer,"delta-state",observed,exact)
+        return observed
 
 
 def decoder_modules(model):
@@ -337,6 +366,7 @@ def parse_layers(s):
 
 
 def run(args):
+    import qiskit, qiskit_aer, transformers
     from .recurrent_mnist import provenance
     if args.seq_len<2 or min(args.shots,args.threads,args.batch_circuits,args.max_circuits)<1 or not 2<=args.max_qubits<=14:
         raise ValueError("Invalid resource limits")
@@ -406,7 +436,9 @@ def run(args):
     backend=ExtendedBackend(args,directory)
     report={"experiment":"qcenn24_extended_measured_operators","status":"RUNNING",
         "source":provenance(),"configuration":vars(args),"checkpoint_sha256":REFERENCE_SHA,
-        "revision":rev,"input_ids":ids[0].tolist(),"offset":offset,"planned":planned,"planned_circuits":need,
+        "revision":rev,"runtime":{"torch":torch.__version__,"qiskit":qiskit.__version__,
+        "aer":qiskit_aer.__version__,"transformers":transformers.__version__},
+        "input_ids":ids[0].tolist(),"offset":offset,"planned":planned,"planned_circuits":need,
         "delta_layers":delta,"operator_layers":ops,"vocabulary_ids":head_ids,
         "full_vocabulary":head_ids is None or len(head_ids)==head.weight.shape[0],
         "qsv_layers":qsv,"classical_attention":len(qsv)!=len(bank.full),
@@ -464,6 +496,10 @@ def run(args):
             else:
                 report["subset_logits"]={"native":native.cpu().tolist(),"reference":reference.cpu().tolist(),"measured":measured.cpu().tolist()}
                 report["metric_scope"]="fixed vocabulary subset only; no full-vocabulary perplexity"
+        for record in backend.stats["local_operator_errors"].values():
+            record["rmse"]=math.sqrt(record["sse"]/record["elements"])
+            record["mae"]=record["sae"]/record["elements"]
+            record["relative_rmse"]=math.sqrt(record["sse"]/record["reference_energy"]) if record["reference_energy"]>0 else None
         report["status"]="COMPLETE"
     except BaseException as e:
         report["status"]="FAILED"; report["error"]=str(e); raise

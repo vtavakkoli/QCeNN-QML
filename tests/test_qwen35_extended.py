@@ -65,3 +65,25 @@ def test_swiglu_shots():
     sim=AerSimulator(method="statevector")
     counts=sim.run(transpile(qc,sim),shots=65536,seed_simulator=42).result().get_counts()
     assert decode_swiglu(counts,65536,2.,2.)==pytest.approx(-2/(1+np.exp(1)),abs=.08)
+
+
+def test_measured_delta_hook_exact_oracle():
+    """Only this test supplies exact dots, to validate the backend orchestration."""
+    from qcenn_qml.qwen35_extended import ExtendedBackend
+    class TestBackend:
+        def __init__(self): self.calls={}
+        def hit(self,name): pass
+        def compare(self,*args): pass
+        def measure(self,layer,kind,pairs):
+            self.calls[kind]=self.calls.get(kind,0)+len(pairs)
+            return [float(np.dot(a,b)) for _,a,b in pairs]
+    torch.manual_seed(42)
+    q=unit(torch.randn(1,2,4,5))/5**.5
+    k=unit(torch.randn_like(q)); v=torch.randn(1,2,4,3)
+    g=-torch.rand(1,2,4); beta=torch.rand(1,2,4)
+    want,_=delta_scan(q,k,v,g,beta)
+    backend=TestBackend()
+    actual=ExtendedBackend.delta_state(backend,0,q,k,v,g,beta)
+    torch.testing.assert_close(actual,want,rtol=2e-5,atol=2e-6)
+    assert backend.calls=={"delta-qk":20,"delta-kk":12,
+        "delta-state-innovation":24,"delta-state-readout":24}
