@@ -110,9 +110,10 @@ most 11 qubits. All 24 mixers at length 4 require 5,088 overlap circuits plus
       > logs/qcenn24-qs-all-4tok.log 2>&1 &
 
 Use allocated resources and a fresh output directory. Compare matched input
-and checkpoint with previous overlap-only run; RNG streams differ because
-extra circuits are interleaved. This is not a controlled isolated softmax
-ablation unless the overlap samples are replayed. It is not a fully quantum
+and checkpoint with previous overlap-only run. The overlap RNG sequence is
+preserved, and softmax uses a separate seed stream. Later hidden states and
+therefore overlap inputs can differ. This is not an isolated same-logits
+softmax ablation. Each measurement record includes its sample ID. It is not a fully quantum
 LLM: measured scores are classical between circuits, input encoding,
 normalization, value sums, adapters, MLPs, recurrent memory and output
 probability metrics remain classical. Physical QPU and circuit-speedup claims

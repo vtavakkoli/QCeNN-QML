@@ -1,7 +1,7 @@
 """Measured signed-overlap backend for the frozen trained QCeNN-24.
 
-Separate hybrid research track: quantum circuits measure dot products, host
-prepares amplitudes and applies norms, softmax, value sums, and DeltaNet's
+Separate hybrid research track: quantum circuits measure dot products and optionally
+attention softmax. Host prepares inputs and applies norms, value sums, and DeltaNet's
 temporal recurrence. No quantum-persistent state, quantum training, physical
 QPU, or speedup claim. No classical dot-product fallback for targeted pairs.
 """
@@ -115,6 +115,7 @@ class MeasuredBackend:
                     "softmax":{"circuits":0,"shots":0,"accepted_shots":0,"clipped_gaps":0,
                                "max_qubits":0,"max_encoding_error":0.,"max_depth":0,"cx_total":0}}
         self.audit=directory/"measurements.jsonl"
+        self.sample=0
 
     def measure(self,layer,kind,pairs):
         from qiskit import transpile
@@ -125,7 +126,9 @@ class MeasuredBackend:
         values=[]
         for start in range(0,len(pairs),self.args.batch_circuits):
             batch=pairs[start:start+self.args.batch_circuits]
-            seed=int(np.random.SeedSequence([self.args.seed,self.stats["circuits"]]).generate_state(1)[0]) & 0x7fffffff
+            # Preserve the original overlap seed sequence when adding softmax circuits.
+            overlap_index=self.stats["circuits"]-self.stats["softmax"]["circuits"]
+            seed=int(np.random.SeedSequence([self.args.seed,overlap_index]).generate_state(1)[0]) & 0x7fffffff
             build=perf_counter()
             encoded=[overlap_circuit(a,b,self.args.max_qubits) for _,a,b in batch]
             circuits=[x[0] for x in encoded]
@@ -161,7 +164,7 @@ class MeasuredBackend:
                     record["shots"]+=self.args.shots
                     kind_record["circuits"]+=1
                     kind_record["shots"]+=self.args.shots
-                    log.write(json.dumps({"layer":layer,"kind":kind,"pair":tag,"seed":seed,
+                    log.write(json.dumps({"sample":self.sample,"layer":layer,"kind":kind,"pair":tag,"seed":seed,
                         "batch_index":i,"counts":counts,"norm_product":norm,"dot":value,
                         "qubits":width,"depth":depth,"cx":cx},allow_nan=False)+"\n")
                     values.append(value)
@@ -181,7 +184,7 @@ class MeasuredBackend:
         kind="attention-softmax"
         for start in range(0,len(tags),self.args.batch_circuits):
             batch=tags[start:start+self.args.batch_circuits]
-            seed=int(np.random.SeedSequence([self.args.seed,self.stats["circuits"]]).generate_state(1)[0]) & 0x7fffffff
+            seed=int(np.random.SeedSequence([self.args.seed,0x534d,ss["circuits"]]).generate_state(1)[0]) & 0x7fffffff
             tick=perf_counter()
             keys=[np.flatnonzero(mask[tag]) for tag in batch]
             circuits=[softmax_circuit(z[tag][ix],self.args.softmax_bits,
@@ -217,7 +220,7 @@ class MeasuredBackend:
                     ss["accepted_shots"]+=accepted
                     ss["clipped_gaps"]+=meta["clipped_gaps"]
                     ss["max_encoding_error"]=max(ss["max_encoding_error"],meta["max_encoding_error"])
-                    log.write(json.dumps({"layer":layer,"kind":kind,"row":tag,
+                    log.write(json.dumps({"sample":self.sample,"layer":layer,"kind":kind,"row":tag,
                         "keys":ix.tolist(),"seed":seed,"batch_index":i,"counts":counts,
                         "accepted_shots":accepted,"weights":w.tolist(),"qubits":width,
                         "depth":depth,"cx":cx,**meta},allow_nan=False)+"\n")
@@ -306,13 +309,14 @@ def evaluate(args):
     offsets=random.Random(args.seed).sample(starts,args.samples)
     windows=[token_ids[i:i+args.seq_len] for i in offsets]
     backend=MeasuredBackend(args,directory)
-    report={"experiment":"qcenn24_measured_overlap_reference","status":"RUNNING",
+    report={"experiment":"qcenn24_measured_quantum_softmax" if quantum_softmax else "qcenn24_measured_overlap_reference","status":"RUNNING",
         "model":args.model,"revision":rev,"checkpoint_sha256":args.checkpoint_sha,
         "source":provenance(),"runtime":{"torch":torch.__version__,"transformers":transformers.__version__,
             "qiskit":qiskit.__version__,"aer":qiskit_aer.__version__},
         "configuration":vars(args),"checkpoint_options":ck["options"],"layers":selected,
         "classical_other_mixers":sorted(set(all_layers)-set(selected)),
         "additional_training_steps":0,"physical_qpu":False,"classical_input_encoding":True,
+        "classical_attention_softmax":not quantum_softmax or len(measured_full)!=len(bank.full),
         "classical_softmax_value_aggregation":not quantum_softmax or len(measured_full)!=len(bank.full),
         "quantum_softmax":quantum_softmax,"quantum_softmax_layers":sorted(measured_full) if quantum_softmax else [],
         "classical_attention_value_aggregation":True,"classical_score_scaling_clipping":True,
@@ -325,6 +329,7 @@ def evaluate(args):
     try:
         with torch.inference_mode():
             for sample,window in enumerate(windows):
+                backend.sample=sample
                 ids=torch.tensor([window],device=args.device)
                 targets=ids[0,1:,None]
                 tick=perf_counter()
