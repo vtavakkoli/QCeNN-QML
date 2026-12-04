@@ -376,8 +376,20 @@ def measure(args):
     from qcenn_qml.qwen35_attention import DEMO
     import qiskit,qiskit_aer
     root=Path(args.run_dir); out=fresh(root/args.measure_name)
-    tok,model=base(args)
-    bank,cal,conf=checked_state(model,root/"training"/"final",args.device)
+    if args.bundle:
+        from transformers import AutoModelForImageTextToText,AutoTokenizer
+        bundle=Path(args.bundle)
+        torch.set_num_threads(args.threads)
+        tok=AutoTokenizer.from_pretrained(bundle/"backbone",local_files_only=True)
+        dtype=torch.bfloat16 if args.device.startswith("cuda") and torch.cuda.is_bf16_supported() else torch.float32
+        model=AutoModelForImageTextToText.from_pretrained(bundle/"backbone",local_files_only=True,
+            attn_implementation="eager",dtype=dtype).to(args.device).eval().requires_grad_(False)
+        candidate=bundle/"candidate"
+        if not (args.token_ids or args.text_file): raise ValueError("Offline bundle measurement requires --token-ids or --text-file")
+    else:
+        tok,model=base(args)
+        candidate=root/"training"/"final"
+    bank,cal,conf=checked_state(model,candidate,args.device)
     bank.requires_grad_(False); cal.requires_grad_(False)
     full=parse_ids(args.full_layers,bank.full); delta=parse_ids(args.delta_layers,bank.delta)
     ops=parse_ids(args.operator_layers,range(24)); n=args.measure_seq_len
@@ -407,9 +419,20 @@ def measure(args):
     if args.mlp: widths.extend([11,max(1,(int(cfg.intermediate_size)-1).bit_length())+1,max(1,(int(cfg.hidden_size)-1).bit_length())+1])
     if max(widths,default=0)>args.max_qubits or not 2<=args.max_qubits<=14: raise RuntimeError("Explicit width budget exceeded")
     # Use held-out WikiText independent nonoverlapping windows by default.
-    paths,manifest=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",".parquet",WIKITEXT_REVISION)
-    tokens=tok.encode("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()),add_special_tokens=False)
-    offsets=random.Random(args.seed+733).sample(list(range(8192,len(tokens)-n+1,n)),args.measure_samples)
+    if args.token_ids:
+        tokens=[int(x) for x in args.token_ids.split(",")]
+        if len(tokens)!=n or args.measure_samples!=1 or any(not 0<=i<vocab for i in tokens):
+            raise ValueError("Explicit token IDs must match one declared sequence and vocabulary")
+        manifest={"source":"explicit token IDs; diagnostic, not benchmark"}; offsets=[0]
+    elif args.text_file:
+        path=Path(args.text_file)
+        tokens=tok.encode(path.read_text(encoding="utf-8"),add_special_tokens=False)
+        manifest={"source":"local text","sha256":sha256(path)}
+        offsets=random.Random(args.seed+733).sample(list(range(0,len(tokens)-n+1,n)),args.measure_samples)
+    else:
+        paths,manifest=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",".parquet",WIKITEXT_REVISION)
+        tokens=tok.encode("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()),add_special_tokens=False)
+        offsets=random.Random(args.seed+733).sample(list(range(8192,len(tokens)-n+1,n)),args.measure_samples)
     backend=ExtendedBackend(args,out)
     class Dispatch:
         """All unmeasured operators keep final candidate emulation and gains."""
@@ -517,6 +540,9 @@ def main():
             s.add_argument("--prompt-count",type=int,default=10)
         elif cmd=="measure":
             s.add_argument("--measure-name",default="measured")
+            s.add_argument("--bundle",help="Offline standalone model directory")
+            s.add_argument("--token-ids",help="One explicit comma-separated input sequence")
+            s.add_argument("--text-file",help="Local diagnostic text")
             s.add_argument("--full-layers",default="3")
             s.add_argument("--delta-layers",default="0")
             s.add_argument("--operator-layers",default="3")
@@ -534,6 +560,7 @@ def main():
             s.add_argument("--hf-repo")
             s.add_argument("--public",action="store_true")
             s.add_argument("--allow-partial-evaluation",action="store_true")
+            s.add_argument("--allow-unmeasured-release",action="store_true")
     args=p.parse_args()
     if args.command=="train":
         if min(args.shots,args.seq_len,args.train_windows,args.val_windows,args.eval_every,args.log_every,args.threads)<1 or args.seq_len<2 or not 0<args.lr_end<=args.lr or args.kl_weight<0 or args.gain_reg<0: p.error("Invalid training budget")

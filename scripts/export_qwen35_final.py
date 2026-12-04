@@ -48,6 +48,10 @@ def card(train,evaluation,measured,config):
         "Download the entire repository (including backbone/ and candidate/). No original Qwen model download, adapter merge, or remote code trust is required.",
         "Use the supplied inference.py: loading backbone/ alone with AutoModel runs original Qwen, NOT the QCeNN candidate.",
         "Text-only, one unpadded sequence at a time; cache disabled; bounded greedy generation. CPU uses FP32 and may be slow. CUDA BF16 recommended.",
+        "", "### Offline measured diagnostic",
+        "Install requirements-quantum.txt and use the explicit measured backend on a short token sequence:",
+        "\x60\x60\x60bash","PYTHONPATH=src python scripts/run_qwen35_final.py measure --bundle . --run-dir local-measure --token-ids 100,200 --measure-seq-len 2 --full-layers '' --delta-layers '' --operator-layers 3 --norm --final-norm --head-size 0 --max-circuits 6","\x60\x60\x60",
+        "This measures six RMS moments; all remaining final-model operators run in expectation emulation. Larger scopes require explicit resource budgets.",
         "", "## Evaluation",
         f"Training status: {train['status']}; evaluation status: {evaluation['status']}.",
         f"Completed training steps: {sum(train['completed_steps'].values()):,}.",
@@ -121,12 +125,14 @@ def export(args):
         path=hf_hub_download(MODEL,remote,revision=REFERENCE_REV)
         shutil.copyfile(path,bundle/local)
     shutil.copyfile(ROOT/"scripts"/"inference_qwen35_final.py",bundle/"inference.py")
+    (bundle/"scripts").mkdir()
+    shutil.copyfile(ROOT/"scripts"/"run_qwen35_final.py",bundle/"scripts"/"run_qwen35_final.py")
     dump(bundle/"training-report.json",tr); dump(bundle/"evaluation-summary.json",summary(ev))
     (bundle/"measured").mkdir()
     for name,r in measured.items(): dump(bundle/"measured"/(name+".json"),r)
     # Exact tested Transformers major/minor; torch can use platform-specific
     # CUDA wheels. Optional circuit tooling shipped separately.
-    (bundle/"requirements.txt").write_text(f"torch>=2.2\ntransformers=={transformers.__version__}\nhuggingface_hub>=0.34\nnumpy>=1.26,<3\nsafetensors>=0.4\n",encoding="utf-8")
+    (bundle/"requirements.txt").write_text(f"torch>=2.2\ntransformers=={transformers.__version__}\nhuggingface_hub>=0.34\nnumpy>=1.26,<3\nsafetensors>=0.4\npillow>=10\n",encoding="utf-8")
     (bundle/"requirements-quantum.txt").write_text("-r requirements.txt\nqiskit>=2.0,<3\nqiskit-aer>=0.17,<1\npyarrow>=16\npillow>=10\n",encoding="utf-8")
     (bundle/"README.md").write_text(card(tr,ev,measured,conf),encoding="utf-8")
     # Recompute logits for a real prompt before freeing the original model;
@@ -184,6 +190,8 @@ def upload(args):
     status=read(root/"export-status.json")
     if status["status"]!="COMPLETE": raise RuntimeError("Standalone offline validation required")
     m=verify_manifest(bundle)
+    if not m.get("measured_reports") and not args.allow_unmeasured_release:
+        raise RuntimeError("No completed measured report on final checkpoint; measure first or explicitly allow an unmeasured release")
     if m["evaluation_status"]!="COMPLETE" and not args.allow_partial_evaluation:
         raise RuntimeError("Partial evaluation; inspect failures and explicitly allow partial release if appropriate")
     api=HfApi()
@@ -191,6 +199,7 @@ def upload(args):
     api.create_repo(repo,repo_type="model",private=not args.public,exist_ok=True)
     info=api.model_info(repo)
     if not args.public and not info.private: raise RuntimeError("Existing repository public; explicit --public required")
+    if args.public and info.private: raise RuntimeError("Existing repository is private; change visibility explicitly in HF settings or choose a new repo ID")
     names={x.rfilename for x in info.siblings}
     if "release-manifest.json" in names:
         old=read(Path(hf_hub_download(repo,"release-manifest.json",repo_type="model")))
