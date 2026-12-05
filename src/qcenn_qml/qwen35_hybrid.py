@@ -175,8 +175,8 @@ def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),atte
         else:
             q,k=m.q(query),m.k(k)
             dots=attention_backend(i,q,k,allowed) if i in measured else q@k.transpose(-1,-2)
-            factor=scaling/m.log_temp.clamp(-3,3).exp()[None,:,None,None]
-            scores=((dots*scaling/m.log_temp.clamp(-3,3).exp()[None,:,None,None]) if arithmetic is None else arithmetic.score_scale(i,dots,factor)).clamp(max=bank.cap)
+            temp=m.log_temp.clamp(-3,3).exp()[None,:,None,None]
+            scores=((dots*scaling/temp) if arithmetic is None else arithmetic.score_scale(i,dots,scaling,temp)).clamp(max=bank.cap)
         if i in measured and value_backend is not None:
             out,w=value_backend(i,scores,v,allowed)
             out,w=out.to(v.dtype),w.to(v.dtype)

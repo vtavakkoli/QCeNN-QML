@@ -144,8 +144,9 @@ def training(args):
     def calculate(example,families,noise,seed):
         x=torch.tensor([example["ids"]],device=args.device)
         start=example["start"]; targets=x[0,start+1:,None]
-        with torch.no_grad(): teacher=forward(model,x)[start:-1]
-        z=forward(model,x,bank,cal,families,shots=args.shots,noise=noise,seed=seed,block=args.block)[start:-1]
+        keep=x.shape[1]-start
+        with torch.no_grad(): teacher=forward(model,x,keep=keep)[:-1]
+        z=forward(model,x,bank,cal,families,shots=args.shots,noise=noise,seed=seed,block=args.block,keep=keep)[:-1]
         return loss(z,teacher,targets,example["chat"])
     @torch.no_grad()
     def validate(stage,step,families):
@@ -188,7 +189,7 @@ def training(args):
             for step in range(1,count+1):
                 # Alternating corpus ensures chat/EOS supervision cannot
                 # disappear inside a long run of domain-only text training.
-                pool=chat["train"] if step%2==0 else text["train"]
+                pool=chat["train"] if (step+step//args.noise_every)%2==0 else text["train"]
                 example=rng.choice(pool)
                 noise=float(step%args.noise_every==0)*min(1.,step/max(1,count*.2))
                 lr=args.lr_end+(args.lr-args.lr_end)*.5*(1+math.cos(math.pi*(step-1)/max(1,count-1)))
@@ -435,6 +436,13 @@ def measure(args):
         for k,v in p.items(): detail[k]=detail.get(k,0)+v
     print("PLAN",json.dumps({"total":needed,"shots":needed*shots,"by_operator":detail},indent=2),flush=True)
     if not needed: raise RuntimeError("Requested scope has no operator calls")
+    seen_families={key.split(":",2)[1] for key in detail}
+    seen_kinds={key.split(":",2)[2] for key in detail}
+    if set(families)-seen_families or set(kinds)-seen_kinds:
+        raise RuntimeError(f"Unmatched measured scope: families={set(families)-seen_families}, kinds={set(kinds)-seen_kinds}")
+    parity=[float(((a-b).square().sum()/b.square().sum().clamp_min(1e-20)).sqrt()) for a,b in zip(optimized_means,means,strict=True)]
+    print("PREFLIGHT_PARITY",parity,flush=True)
+    if max(parity)>args.max_parity_rmse: raise RuntimeError("Optimized and explicit emulators differ; inspect before measuring")
     if args.plan_only: return
     if needed>args.max_circuits: raise RuntimeError(f"Requires {needed} circuits; budget {args.max_circuits}. Narrow scope or explicitly increase.")
     if args.max_qubits<max(11,1+args.block.bit_length()-1): raise RuntimeError("Width budget too small")
@@ -450,7 +458,8 @@ def measure(args):
             "structural masks and reshapes","quantization round/clip","block reduction and readout rescaling",
             "measured innovation history storage","logits/metric processing"],
         "no_classical_target_fallback":True,"dataset":meta,"shots_per_circuit":shots,
-        "planned_circuits":needed,"planned_by_operator":detail,"rows":[],"resources":measured.stats}
+        "planned_circuits":needed,"planned_by_operator":detail,"preflight_relative_logit_rmse":parity,
+        "rows":[],"resources":measured.stats}
     save_report(out,report)
     try:
         with torch.inference_mode():
@@ -476,6 +485,10 @@ def measure(args):
                 else: row["metric_scope"]="fixed uniform vocabulary subset only; no full-vocabulary perplexity"
                 report["rows"].append(row); save_report(out,report)
         if measured.stats["circuits"]!=needed or measured.stats["shots"]!=needed*shots: raise RuntimeError("Final shot/coverage mismatch")
+        for r in measured.stats["local_operator_errors"].values():
+            r["rmse"]=math.sqrt(r["sse"]/r["elements"])
+            r["mae"]=r["sae"]/r["elements"]
+            r["relative_rmse"]=math.sqrt(r["sse"]/r["reference_energy"]) if r["reference_energy"] else None
         report["status"]="COMPLETE"
     except BaseException as e:
         report["status"]="FAILED"; report["error"]=str(e); raise
@@ -491,13 +504,19 @@ def measure(args):
 
 
 def archive(root):
-    with zipfile.ZipFile(root/"research-results.zip","w",compression=zipfile.ZIP_DEFLATED) as z:
+    import os
+    target=root/"research-results.zip"
+    tmp=root/f"research-results-{os.getpid()}.tmp"
+    with zipfile.ZipFile(tmp,"w",compression=zipfile.ZIP_DEFLATED) as z:
         for path in sorted(root.glob("*/report.json")):
             z.write(path,str(path.relative_to(root)))
         for path in (root/"training").glob("*/candidate.json"):
             z.write(path,str(path.relative_to(root)))
-    with zipfile.ZipFile(root/"research-results.zip") as z:
+        for name in ("export-status.json","hf-upload.json"):
+            if (root/name).exists(): z.write(root/name,name)
+    with zipfile.ZipFile(tmp) as z:
         if z.testzip() is not None: raise RuntimeError("CRC failure")
+    tmp.replace(target)
 
 
 def main():
@@ -564,6 +583,7 @@ def main():
             s.add_argument("--max-circuits",type=int,default=30000)
             s.add_argument("--batch-circuits",type=int,default=32)
             s.add_argument("--plan-only",action="store_true")
+            s.add_argument("--max-parity-rmse",type=float,default=.02)
     args=p.parse_args()
     if args.threads<1 or args.shots<1 or args.block<2 or args.block>256 or args.block&(args.block-1): p.error("Invalid common settings")
     if args.command=="train":

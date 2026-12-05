@@ -216,7 +216,9 @@ class QFullBackend(ExpectationBackend):
                     jobs=[((call,r,off),an[r,off:off+self.block],bn[r,off:off+self.block])
                           for r in range(start,min(rows,start+self.measured.args.batch_circuits))]
                     result[start:start+len(jobs)]+=np.asarray(self.measured.measure(i,kind,jobs),np.float32)
-            return torch.from_numpy(result).to(a.device).reshape(shape)
+            y=torch.from_numpy(result).to(a.device).reshape(shape)
+            self.measured.compare(i,kind,y,(a*b).sum(-1))
+            return y
         if not self.noise: return (a*b).sum(-1)
         y=0.
         for aa,bb in zip(a.split(self.block,-1),b.split(self.block,-1),strict=True):
@@ -235,10 +237,20 @@ class QFullBackend(ExpectationBackend):
         if not actual and not self.noise: return a*b
         # Scale the entire last-axis row, never use |a_j*b_j| as per-element
         # encoding scale. This preserves a nontrivial measured Z parity.
-        sa=a.detach().abs().amax(-1,keepdim=True).expand_as(a)
-        sb=b.detach().abs().amax(-1,keepdim=True).expand_as(b)
+        def scale(x):
+            s=x.detach().abs().amax(-1,keepdim=True)
+            # If a row has only one coordinate, use a power-of-two bound
+            # instead of classically computing the exact scalar magnitude
+            # product in the readout scaling.
+            if x.shape[-1]==1:
+                _,exponent=torch.frexp(s)
+                s=torch.where(s>0,torch.exp2(exponent.float()),s)
+            return s.expand_as(x)
+        sa=scale(a); sb=scale(b)
         if actual:
-            return self.measured.products(i,kind,a,b,sa,sb,self.call_id).to(a.device)
+            y=self.measured.products(i,kind,a,b,sa,sb,self.call_id).to(a.device)
+            self.measured.compare(i,kind,y,a*b)
+            return y
         mean=a*b; limit=sa*sb
         return self.perturb(mean,limit.square()-mean.square(),-limit,limit)
 
@@ -255,12 +267,17 @@ class QFullBackend(ExpectationBackend):
         codes=((z-lo)*(LEVELS/(hi-lo))).round().clamp(0,LEVELS).to(torch.int64)
         # Record clipping in evaluation/planning, without GPU synchronization
         # on every differentiable training operator.
-        if not torch.is_grad_enabled():
+        if self.planning or self.measured is not None:
             self.clipping[kind]=self.clipping.get(kind,0)+int(((z<lo)|(z>hi)).sum())
         actual=self.route(i,family,kind,x.numel())
         if actual:
             y=self.measured.function(i,kind,name,codes,self.call_id)
-            return y if multiplier is None else y*multiplier
+            if multiplier is not None: y=y*multiplier
+            hard=table_value(name,lo+codes.float()*((hi-lo)/LEVELS))
+            if multiplier is not None: hard=hard*multiplier
+            self.measured.compare(i,kind+"-vs-encoded",y,hard)
+            self.measured.compare(i,kind+"-vs-native",y,table_value(name,x))
+            return y
         encoded=lo+codes.float()*((hi-lo)/LEVELS)
         hard=table_value(name,encoded)
         if multiplier is not None: hard=hard*multiplier
@@ -278,7 +295,10 @@ class QFullBackend(ExpectationBackend):
 
     def moments(self,i,family,kind,x):
         x=x.float(); actual=self.route(i,family,kind,x.numel()//x.shape[-1])
-        if actual: return self.measured.moments(i,kind,x,self.call_id)
+        if actual:
+            y=self.measured.moments(i,kind,x,self.call_id)
+            self.measured.compare(i,kind,y,x.square().mean(-1,keepdim=True))
+            return y
         ms=x.square().mean(-1,keepdim=True)
         if not self.noise: return ms
         scale=x.detach().abs().amax(-1,keepdim=True).square()
@@ -311,7 +331,10 @@ class QFullBackend(ExpectationBackend):
                         r,c=divmod(index,cols)
                         jobs.append(((call,r,c,off),an[r,off:off+self.block],wn[c,off:off+self.block]))
                     flat[start:start+len(jobs)]+=np.asarray(self.measured.measure(i,kind,jobs),np.float32)
-            return torch.from_numpy(out).to(x.device).reshape(*x.shape[:-1],cols).to(x.dtype)
+            y=torch.from_numpy(out).to(x.device).reshape(*x.shape[:-1],cols).to(x.dtype)
+            exact=F.linear(x.float(),weight.float(),None if bias is None else bias.float()).to(x.dtype)
+            self.measured.compare(i,kind,y,exact)
+            return y
         if not self.noise: return F.linear(x,weight,bias)
         # Keep GEMMs in native dtype; approximate independent block variance.
         # Chunk output vocab to cap memory. No full FP32 weight copy.
@@ -345,19 +368,26 @@ class QFullBackend(ExpectationBackend):
         return super().swiglu(i,gate,up)
 
     def attention(self,i,q,k,allowed):
-        if self.route(i,"attention","attention-qk",int(allowed.sum())):
-            return self.measured.attention(i,q,k,allowed)
+        n=int(allowed.sum()) if self.planning or self.measured is not None else math.prod(allowed.shape[:-2])*q.shape[-2]*(q.shape[-2]+1)//2
+        if self.route(i,"attention","attention-qk",n):
+            y=self.measured.attention(i,q,k,allowed)
+            self.measured.compare(i,"attention-qk",y[allowed],super().attention(i,q,k,allowed)[allowed])
+            return y
         return super().attention(i,q,k,allowed)
 
     def quantum_values(self,i,scores,values,allowed):
         n=math.prod(allowed.shape[:-1])*math.ceil(values.shape[-1]/8)
         if self.route(i,"attention","attention-softmax-value",n):
-            return self.measured.quantum_values(i,scores,values,allowed)
+            y,w=self.measured.quantum_values(i,scores,values,allowed)
+            ref,p=super().quantum_values(i,scores,values,allowed)
+            self.measured.compare(i,"attention-softmax-value",y,ref)
+            self.measured.compare(i,"attention-softmax-weights",w[allowed],p[allowed])
+            return y,w
         return super().quantum_values(i,scores,values,allowed)
 
-    def score_scale(self,i,dots,factor):
-        if not self.enabled("gates"): return dots*factor
-        return self.mul(i,"gates","attention-score-scale",dots,factor)
+    def score_scale(self,i,dots,scaling,temp):
+        if not self.enabled("gates"): return dots*scaling/temp
+        return self.mul(i,"gates","attention-score-scale",dots,scaling/temp)
 
     def delta_conv(self,i,module,qkv,t):
         if self.enabled("conv"):
@@ -565,7 +595,7 @@ def qfull(model,bank,cal,backend,*,head_ids=None):
                     h=m.mlp(m.post_attention_layernorm(x))
                     return backend.add(_i,"residual","mlp-residual",x,h).to(x.dtype)
                 patch(m,"forward",decoder)
-        with converted(model,bank,cal,backend,FAMILIES,head_ids=head_ids,arithmetic=backend):
+        with converted(model,bank,cal,backend,FAMILIES,head_ids=head_ids,arithmetic=backend if backend.families else None):
             yield
     finally:
         for module,name,fn in reversed(saved): setattr(module,name,fn)
