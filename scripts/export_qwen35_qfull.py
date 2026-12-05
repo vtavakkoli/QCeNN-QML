@@ -11,6 +11,7 @@ import torch
 from safetensors.torch import save_file
 from qcenn_qml.qwen35_fast_eval import sha256
 from qcenn_qml.qwen35_qfull import NEW
+from qcenn_qml.qwen35_qmemory import MEMORY_VERSION
 from run_qwen35_final import ROOT,MODEL,REFERENCE_REV,base,dump,read,fresh
 from run_qwen35_qfull import load_qfull,forward
 
@@ -73,6 +74,30 @@ def card(train,evaluation,measured,config):
     lines+=["","## License and attribution",
         "Upstream weights remain under their upstream license; see UPSTREAM_LICENSE and UPSTREAM_README.md. QCeNN code/modifications retain LICENSE, NOTICE.md and CITATION.cff. Respect both licenses.",
         "Training and evaluation reports, offline parity and file hashes are included; no restricted training/benchmark text or secrets are published."]
+    if config.get("memory_version"):
+        lines=[s.replace("QCeNN-24-QFull — Qwen3.5-0.8B","QCeNN-24-QMemory V3 — Qwen3.5-0.8B")
+                 .replace("No physical QPU, coherent persistent memory, or quantum advantage is claimed.",
+                          "No physical QPU, end-to-end coherent generation, or quantum advantage is claimed.")
+                 for s in lines]
+        ix=lines.index("## Architecture and execution")+1
+        lines[ix:ix]=[
+            "V3 adds persistent heralded amplitude registers for Gated DeltaNet.",
+            f"V2 parent SHA256: {config['parent_v2_candidate_sha256']}.",
+            "The default loader uses classical exact affine recurrence expectations; noisy mode does not model memory postselection or shot noise.",
+            "The measured V3 path implements each update through a 2x2 SVD-derived block dilation, retaining the memory register between steps within a circuit. Only herald ancillas may be reset; the memory is measured at final readout.",
+            "Each output prefix/column requires separate X and Z readout circuits. Prefix replay and host communication remain; this is not persistent coherent generation across model calls or an entirely quantum LLM.",
+            "V3 replaces the V2 clipped interval exponential with exact per-step exp(g) encoded in gate coefficients."]
+        # Replace V2-only measured command and add direct comparison to V2.
+        lines=[s if not s.startswith("PYTHONPATH=src python scripts/run_qwen35_qfull.py measure") else
+            "PYTHONPATH=src python scripts/run_qwen35_qmemory.py measure --bundle . --run-dir local-measure --token-ids 264,3177,198 --plan-only" for s in lines]
+        lines+=["","## V3 comparison with V2",
+                "| Variant | NLL | Perplexity | Delta NLL vs V2 |","|---|---:|---:|---:|"]
+        for name,r in evaluation["wiki"]["summary"].items():
+            lines.append(f"| {name} | {r['nll']:.5f} | {r['perplexity']:.4f} | {r['delta_nll_vs_v2']:+.5f} |")
+        lines+=["","| Task | V2 | V3 | N |","|---|---:|---:|---:|"]
+        for task,r in evaluation["tasks"].items():
+            s=r.get("summary",{})
+            if s: lines.append(f"| {task} | {s['v2']['accuracy']:.2%} | {s['final']['accuracy']:.2%} | {s['final']['n']} |")
     return "\n".join(lines)+"\n"
 
 
@@ -97,6 +122,8 @@ def export(args):
     bank,cal,conf=load_qfull(model,root/"training"/"final",args)
     if tr["candidate_sha256"]!=conf["candidate_sha256"] or ev["candidate_sha256"]!=conf["candidate_sha256"]:
         raise RuntimeError("Training/evaluation checkpoint mismatch")
+    if tr.get("memory_version")!=conf.get("memory_version") or ev.get("memory_version")!=conf.get("memory_version"):
+        raise RuntimeError("Training/evaluation memory architecture mismatch")
     # Keep any earlier exports immutable. Explicitly delete or rename a failed
     # export locally before retrying; never overwrite another published model.
     bundle=fresh(root/"standalone")
@@ -104,7 +131,7 @@ def export(args):
     for path in root.glob("*/report.json"):
         if path.parent.name in ("training","evaluation"): continue
         r=read(path)
-        if r.get("candidate_sha256")==conf["candidate_sha256"] and r.get("status")=="COMPLETE" and "resources" in r:
+        if r.get("candidate_sha256")==conf["candidate_sha256"] and r.get("status")=="COMPLETE" and "resources" in r and r.get("memory_version")==conf.get("memory_version"):
             measured[path.parent.name]=r
     # Base frozen weights are really included, not an upstream adapter alias.
     model.save_pretrained(bundle/"backbone",safe_serialization=True,max_shard_size="2GB")
@@ -121,7 +148,7 @@ def export(args):
         shutil.copyfile(path,bundle/local)
     shutil.copyfile(ROOT/"scripts"/"inference_qwen35_qfull.py",bundle/"inference.py")
     (bundle/"scripts").mkdir()
-    for name in ("run_qwen35_final.py","run_qwen35_qfull.py"):
+    for name in ("run_qwen35_final.py","run_qwen35_qfull.py","run_qwen35_qmemory.py"):
         shutil.copyfile(ROOT/"scripts"/name,bundle/"scripts"/name)
     dump(bundle/"training-report.json",tr); dump(bundle/"evaluation-summary.json",summary(ev))
     (bundle/"measured").mkdir()
@@ -136,13 +163,16 @@ def export(args):
     text=tok.apply_chat_template([{"role":"user","content":"Explain the difference between a bit and a qubit."}],tokenize=False,add_generation_prompt=True,enable_thinking=False)
     ids=torch.tensor([tok.encode(text,add_special_tokens=False)],device=args.device)
     with torch.inference_mode():
-        z=forward(model,ids,bank,cal,NEW,shots=conf["training_shots"],noise=0.,seed=args.seed,block=conf["block"],keep=1)[-1].cpu()
+        z=forward(model,ids,bank,cal,NEW,shots=conf["training_shots"],noise=0.,seed=args.seed,block=conf["block"],keep=1,persistent=bool(conf.get("memory_version")))[-1].cpu()
     save_file({"input_ids":ids.cpu().contiguous(),"logits":z.contiguous()},str(bundle/"smoke-reference.safetensors"))
     dump(bundle/"smoke-reference.json",{"dtype":str(next(model.parameters()).dtype),"device":args.device})
     manifest={"format":1,"base_model":MODEL,"base_revision":REFERENCE_REV,"candidate_sha256":conf["candidate_sha256"],
         "standalone":True,"qfull":True,"parent_candidate_sha256":conf["parent_candidate_sha256"],"quality_gate_passed":tr["quality_gate_passed"],"inference_backend":"classical_expectation_emulator","physical_qpu":False,
         "training_status":tr["status"],"evaluation_status":ev["status"],"measured_reports":list(measured),
         "files":{}}
+    if conf.get("memory_version"):
+        manifest.update(memory_version=MEMORY_VERSION,parent_v2_candidate_sha256=conf["parent_v2_candidate_sha256"],
+                        fully_coherent_inference=False,memory_noise_surrogate=False)
     dump(bundle/"release-manifest.json",manifest)
     del model,bank,cal,ids,z
     import gc
@@ -187,6 +217,8 @@ def upload(args):
     if status["status"]!="COMPLETE": raise RuntimeError("Standalone offline validation required")
     m=verify_manifest(bundle)
     if not m.get("qfull"): raise RuntimeError("Not a QFull export")
+    if bool(m.get("memory_version"))!=bool(getattr(args,"persistent_memory",False)):
+        raise RuntimeError("V3 requires --persistent-memory; do not mislabel model")
     if not m["quality_gate_passed"] and not args.allow_failed_quality_gate:
         raise RuntimeError("Validation capability gate failed; research-only release requires explicit override")
     if not m.get("measured_reports") and not args.allow_unmeasured_release:
@@ -194,7 +226,8 @@ def upload(args):
     if m["evaluation_status"]!="COMPLETE" and not args.allow_partial_evaluation:
         raise RuntimeError("Partial evaluation; inspect failures and explicitly allow partial release if appropriate")
     api=HfApi()
-    repo=args.hf_repo or api.whoami()["name"]+"/QCeNN-24-QFull-Qwen3.5-0.8B-"+m["candidate_sha256"][:12]
+    prefix="QCeNN-24-QMemory-V3-Qwen3.5-0.8B-" if m.get("memory_version") else "QCeNN-24-QFull-Qwen3.5-0.8B-"
+    repo=args.hf_repo or api.whoami()["name"]+"/"+prefix+m["candidate_sha256"][:12]
     api.create_repo(repo,repo_type="model",private=not args.public,exist_ok=True)
     info=api.model_info(repo)
     if not args.public and not info.private: raise RuntimeError("Existing repository public; explicit --public required")
@@ -202,7 +235,8 @@ def upload(args):
     names={x.rfilename for x in info.siblings}
     if "release-manifest.json" in names:
         old=read(Path(hf_hub_download(repo,"release-manifest.json",repo_type="model")))
-        if old["candidate_sha256"]!=m["candidate_sha256"]: raise RuntimeError("Refusing to overwrite different checkpoint")
+        if old["candidate_sha256"]!=m["candidate_sha256"] or old.get("memory_version")!=m.get("memory_version"):
+            raise RuntimeError("Refusing to overwrite different checkpoint or memory architecture")
     elif names- {".gitattributes","README.md"}:
         raise RuntimeError("Refusing to overwrite unrelated repository")
     try:
