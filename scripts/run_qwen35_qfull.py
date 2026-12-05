@@ -189,9 +189,11 @@ def training(args):
             for step in range(1,count+1):
                 # Alternating corpus ensures chat/EOS supervision cannot
                 # disappear inside a long run of domain-only text training.
-                pool=chat["train"] if (step+step//args.noise_every)%2==0 else text["train"]
+                pool=chat["train"] if step%2==0 else text["train"]
                 example=rng.choice(pool)
-                noise=float(step%args.noise_every==0)*min(1.,step/max(1,count*.2))
+                # Alternate the noisy-step parity across cumulative stages
+                # so an even noise interval does not always select chat.
+                noise=float((step+index%2)%args.noise_every==0)*min(1.,step/max(1,count*.2))
                 lr=args.lr_end+(args.lr-args.lr_end)*.5*(1+math.cos(math.pi*(step-1)/max(1,count-1)))
                 for group in opt.param_groups: group["lr"]=lr
                 opt.zero_grad(set_to_none=True)
