@@ -132,7 +132,7 @@ class NarrowMeasured(ExtendedBackend):
 
     def products(self,layer,kind,a,b,sa,sb,call):
         from qiskit import QuantumCircuit
-        shape=a.shape
+        shape=a.shape; device=a.device
         a,b,sa,sb=[x.detach().float().reshape(-1).cpu().numpy() for x in (a,b,sa,sb)]
         def build(job):
             _,i=job; x=float(a[i]); y=float(b[i]); sx=float(sa[i]); sy=float(sb[i])
@@ -145,7 +145,7 @@ class NarrowMeasured(ExtendedBackend):
             if set(c)-{"00","01","10","11"}: raise RuntimeError("Invalid product counts")
             return m["scale_a"]*m["scale_b"]*(c.get("00",0)+c.get("11",0)-c.get("01",0)-c.get("10",0))/self.args.shots
         jobs=[((call,i),i) for i in range(len(a))]
-        return torch.tensor(self.run_jobs(layer,kind,jobs,build,decode),device=shape.device if hasattr(shape,"device") else "cpu",dtype=torch.float32).reshape(shape)
+        return torch.tensor(self.run_jobs(layer,kind,jobs,build,decode),device=device,dtype=torch.float32).reshape(shape)
 
     def function(self,layer,kind,name,codes,call):
         from qiskit import QuantumCircuit
@@ -181,12 +181,12 @@ class NarrowMeasured(ExtendedBackend):
 
 class QFullBackend(ExpectationBackend):
     def __init__(self,shots=1048576,noise=0.,seed=42,device="cpu",*,families=NEW,block=128,
-                 measured=None,measure_families=(),measure_layers=(),planning=False):
+                 measured=None,measure_families=(),measure_layers=(),measure_kinds=(),planning=False):
         super().__init__(shots,noise,seed,device)
         if block<2 or block>256 or block&(block-1): raise ValueError("Block must be a power of two in 2..256")
         self.families=set(families); self.block=block
         self.measured=measured; self.measure_families=set(measure_families)
-        self.measure_layers=set(measure_layers); self.planning=planning
+        self.measure_layers=set(measure_layers); self.measure_kinds=set(measure_kinds); self.planning=planning
         if not self.families<=set(NEW) or not self.measure_families<=set(ALL):
             raise ValueError("Unknown operator family")
         self.coverage={}; self.planned={}; self.clipping={}; self.call_id=0
@@ -198,7 +198,7 @@ class QFullBackend(ExpectationBackend):
         key=f"{i}:{family}:{kind}"
         r=self.coverage.setdefault(key,{"calls":0,"logical_circuits":0})
         r["calls"]+=1; r["logical_circuits"]+=int(n)
-        selected=family in self.measure_families and i in self.measure_layers
+        selected=family in self.measure_families and i in self.measure_layers and (not self.measure_kinds or kind in self.measure_kinds)
         if selected: self.planned[key]=self.planned.get(key,0)+int(n)
         return selected and self.measured is not None and not self.planning
 
@@ -253,7 +253,10 @@ class QFullBackend(ExpectationBackend):
         else: z=x
         lo,hi,scale=FUNCTIONS[name]
         codes=((z-lo)*(LEVELS/(hi-lo))).round().clamp(0,LEVELS).to(torch.int64)
-        self.clipping[kind]=self.clipping.get(kind,0)+int(((z<lo)|(z>hi)).sum())
+        # Record clipping in evaluation/planning, without GPU synchronization
+        # on every differentiable training operator.
+        if not torch.is_grad_enabled():
+            self.clipping[kind]=self.clipping.get(kind,0)+int(((z<lo)|(z>hi)).sum())
         actual=self.route(i,family,kind,x.numel())
         if actual:
             y=self.measured.function(i,kind,name,codes,self.call_id)
@@ -398,20 +401,37 @@ class QFullBackend(ExpectationBackend):
             if self.route(i,"delta","delta-state",n): return self.measured.delta_state(i,q,k,v,g,beta)
             return super().delta_state(i,q,k,v,g,beta)
         b,h,t,d=q.shape
+        # Fast deterministic expectation path: same fixed-point decay table,
+        # batched triangular algebra, not measured execution. Planning and
+        # measured/noisy mode use the explicit causal recurrence below.
+        if not self.noise and self.measured is None and not self.planning:
+            qf,kf,vf=q.float(),k.float(),v.float()
+            c=g.float().cumsum(-1)
+            lower=torch.ones(t,t,dtype=torch.bool,device=q.device).tril()
+            gaps=(c[...,None,:]-c[..., :,None]).clamp_min(0.)
+            decay=self.function(i,"recurrence","recurrent-exponential","expneg",gaps).masked_fill(~lower,0.)
+            qk=qf@kf.transpose(-1,-2); kk=kf@kf.transpose(-1,-2)
+            system=(kk*decay*beta[..., :,None]).tril(-1)+torch.eye(t,device=q.device,dtype=torch.float32)
+            rhs=vf*beta[..., :,None]
+            u=torch.linalg.solve_triangular(system,rhs,upper=False,unitriangular=True)
+            self.route(i,"recurrence","recurrent-qk",b*h*t*(t+1)//2*math.ceil(d/self.block))
+            self.route(i,"recurrence","recurrent-kk",b*h*t*(t-1)//2*math.ceil(d/self.block))
+            return (qk*decay)@u
         # Causal qk and strictly causal kk: one aligned dot per needed pair.
         qk=[]; kk=[]; u=[]; y=[]
         for j in range(t):
             qk.append(self.pair(i,"recurrence","recurrent-qk",q[...,j:j+1,:],k[...,:j+1,:]))
             if j: kk.append(self.pair(i,"recurrence","recurrent-kk",k[...,j:j+1,:],k[...,:j,:]))
             else: kk.append(g[...,:0])
-        # Each prefix sum is a measured dot against ones, rather than a host
-        # cumulative sum. Measured innovations/history still reside on host.
-        c=torch.stack([self.pair(i,"recurrence","recurrent-prefix",g[...,:j+1],torch.ones_like(g[...,:j+1])) for j in range(t)],-1)
+        # Direct interval sums avoid subtracting two large noisy prefixes.
+        # The structural diagonal exp(0)=1 is exact, with no dynamic input.
         for j in range(t):
-            # All decay coefficients, products and recurrent write/read sums
-            # use the same primitive family. Enforce causal contraction.
-            dif=self.add(i,"recurrence","recurrent-decay-gap",c[...,:j+1],-c[...,j,None]).clamp_min(0.)
-            decay=self.function(i,"recurrence","recurrent-exponential","expneg",dif)
+            if j:
+                mask=torch.ones(j,j,device=g.device,dtype=torch.float32).triu()
+                dif=self.pair(i,"recurrence","recurrent-decay-gap",-g[...,None,1:j+1],mask).clamp_min(0.)
+                past=self.function(i,"recurrence","recurrent-exponential","expneg",dif)
+                decay=torch.cat((past,torch.ones_like(g[...,j:j+1])),-1)
+            else: decay=torch.ones_like(g[...,j:j+1])
             if j:
                 coef=self.mul(i,"recurrence","recurrent-write-decay",decay[...,:j],kk[j])
                 coef=-self.mul(i,"recurrence","recurrent-write-beta",coef,beta[...,j,None])
