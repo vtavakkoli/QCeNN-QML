@@ -16,10 +16,20 @@ from qcenn_qml.qwen35_attention import save_report
 from qcenn_qml.qwen35_fast_eval import calibration_windows, dataset_files, read_rows, WIKITEXT_REVISION, sha256
 from qcenn_qml.qwen35_final import converted, ExpectationBackend, FAMILIES, Calibration
 from qcenn_qml.qwen35_qfull import QFullBackend, NarrowMeasured, qfull, NEW, ALL
+from qcenn_qml.qwen35_qmemory import QMemoryBackend, MEMORY_VERSION
 from run_qwen35_final import base, reference, checked_state, save_candidate, fresh, dump, read, source, paired, bootstrap, REFERENCE_REV
 
 PARENT_SHA="282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13"
+V2_SHA="1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f"
 STAGES=tuple((name,NEW[:i+1]) for i,name in enumerate(NEW))+(("joint",NEW),)
+
+
+def parent_v2(model,args):
+    path=Path(args.v2_dir)/"training"/"final"
+    bank,cal,conf=checked_state(model,path,args.device)
+    if not conf.get("qfull") or conf.get("memory_version") or conf["candidate_sha256"]!=args.v2_sha or conf["block"]!=args.block or tuple(conf["qfull_families"])!=NEW or conf["parent_candidate_sha256"]!=args.v1_sha:
+        raise RuntimeError("Unexpected V2 checkpoint or operator configuration")
+    return bank,cal,conf
 ACTIVE=tuple(x for x in ALL if x not in ("norm","delta"))
 
 
@@ -36,6 +46,11 @@ def save_qfull(path,bank,cal,args,families,metrics):
     conf.update(qfull=True,qfull_families=list(families),block=args.block,
                 parent_candidate_sha256=args.v1_sha,embedding_lookup_classical=True,
                 persistent_coherent_state=False,training_backend="classical expectation and finite-shot surrogate")
+    if getattr(args,"persistent_memory",False):
+        conf.update(memory_version=MEMORY_VERSION,parent_v2_candidate_sha256=args.v2_sha,
+                    memory_scope="persistent heralded register within each measured prefix",
+                    memory_training_backend="exact classical affine expectation",
+                    memory_noise_surrogate=False,fully_coherent_inference=False)
     dump(path/"candidate.json",conf)
 
 
@@ -44,13 +59,20 @@ def load_qfull(model,path,args):
     if not conf.get("qfull") or conf["parent_candidate_sha256"]!=args.v1_sha:
         raise RuntimeError("Unexpected QFull checkpoint")
     if conf["block"]!=args.block: raise RuntimeError("Block configuration mismatch")
+    if getattr(args,"persistent_memory",False):
+        if conf.get("memory_version")!=MEMORY_VERSION or conf.get("parent_v2_candidate_sha256")!=args.v2_sha:
+            raise RuntimeError("Unexpected V3 memory architecture or V2 parent")
+    elif conf.get("memory_version"):
+        raise RuntimeError("V3 requires --persistent-memory")
     return bank,cal,conf
 
 
-def forward(model,ids,bank=None,cal=None,families=None,*,shots=1048576,noise=0.,seed=42,block=128,keep=0):
+def forward(model,ids,bank=None,cal=None,families=None,*,shots=1048576,noise=0.,seed=42,block=128,keep=0,persistent=False):
     if bank is None: ctx=contextlib.nullcontext()
     elif families is None: ctx=converted(model,bank,cal,ExpectationBackend(shots,noise,seed,str(ids.device)),FAMILIES)
-    else: ctx=qfull(model,bank,cal,QFullBackend(shots,noise,seed,str(ids.device),families=families,block=block))
+    else:
+        backend=QMemoryBackend if persistent else QFullBackend
+        ctx=qfull(model,bank,cal,backend(shots,noise,seed,str(ids.device),families=families,block=block))
     with ctx:
         return model(input_ids=ids,use_cache=False,logits_to_keep=keep).logits[0].float()
 
@@ -122,7 +144,10 @@ def loss(student,teacher,targets,chat):
 
 def training(args):
     out=fresh(Path(args.run_dir)/"training")
-    tok,model=base(args); bank,cal,parent_conf=parent(model,args)
+    tok,model=base(args)
+    persistent=getattr(args,"persistent_memory",False)
+    bank,cal,parent_conf=parent_v2(model,args) if persistent else parent(model,args)
+    stages=(("joint",NEW),) if persistent else STAGES
     if args.start_from=="reference":
         bank=reference(model,args); cal=Calibration(model).to(args.device)
     text,tm=calibration_windows(tok,args)
@@ -132,12 +157,16 @@ def training(args):
     initial={k:p.detach().clone() for k,p in enumerate(params)}
     bank.requires_grad_(True); cal.requires_grad_(True)
     steps=[int(x) for x in args.steps.split(",")]
-    if len(steps)!=len(STAGES) or min(steps)<1: raise ValueError("Nine positive stage budgets required")
+    if len(steps)!=len(stages) or min(steps)<1: raise ValueError(f"{len(stages)} positive stage budgets required")
     report={"status":"RUNNING",**source(),"parent_candidate_sha256":args.v1_sha,"base_revision":REFERENCE_REV,
         "configuration":{k:v for k,v in vars(args).items() if k not in ("checkpoint","chat_file")},
         "datasets":{"text":tm,"chat":cm},"trainable_parameters":sum(p.numel() for p in params),
         "measured_circuits":0,"backbone_frozen":True,"history":[],"stage_best":{},
         "selection":"validation-only; gate chat agreement/KL/NLL then minimize balanced NLL+KL+EOS objective"}
+    if persistent:
+        report.update(memory_version=MEMORY_VERSION,parent_v2_candidate_sha256=args.v2_sha,
+                      scope="Classical exact affine memory expectation; noise surrogate on non-memory operators only",
+                      memory_noise_surrogate=False)
     save_report(out,report)
     save_qfull(out/"initial",bank,cal,args,NEW,{"stage":"initial"})
     rng=random.Random(args.seed)
@@ -146,7 +175,7 @@ def training(args):
         start=example["start"]; targets=x[0,start+1:,None]
         keep=x.shape[1]-start
         with torch.no_grad(): teacher=forward(model,x,keep=keep)[:-1]
-        z=forward(model,x,bank,cal,families,shots=args.shots,noise=noise,seed=seed,block=args.block,keep=keep)[:-1]
+        z=forward(model,x,bank,cal,families,shots=args.shots,noise=noise,seed=seed,block=args.block,keep=keep,persistent=persistent)[:-1]
         return loss(z,teacher,targets,example["chat"])
     @torch.no_grad()
     def validate(stage,step,families):
@@ -181,7 +210,7 @@ def training(args):
         # V1 held-out comparison is kept for interpretation; all decisions use
         # the independent text/chat validation split, never the existing test.
         report["initial_full"]=validate("initial-full",0,NEW)
-        for index,((stage,families),count) in enumerate(zip(STAGES,steps,strict=True)):
+        for index,((stage,families),count) in enumerate(zip(stages,steps,strict=True)):
             best=validate(stage,0,families); target=out/stage
             save_qfull(target,bank,cal,args,families,best)
             opt=torch.optim.AdamW(params,lr=args.lr,weight_decay=0.)
@@ -238,6 +267,9 @@ def evaluate(args):
     tr=read(root/"training"/"report.json")
     if tr["status"]!="COMPLETE": raise RuntimeError("Training must complete")
     tok,model=base(args); v1,vc,vconf=parent(model,args)
+    persistent=getattr(args,"persistent_memory",False)
+    if persistent:
+        v2,v2c,v2conf=parent_v2(model,args)
     bank,cal,conf=load_qfull(model,root/"training"/"final",args)
     init,ic,_=load_qfull(model,root/"training"/"initial",args)
     if conf["candidate_sha256"]!=tr["candidate_sha256"]: raise RuntimeError("Training checkpoint mismatch")
@@ -248,6 +280,10 @@ def evaluate(args):
         "quality_gate_passed":tr["quality_gate_passed"],"measured_circuits":0,
         "scope":"Actual pinned Qwen weights; QFull expectation/noise emulation, no measured circuits",
         "wiki":{},"tasks":{},"prompts":[]}
+    if persistent:
+        report.update(memory_version=MEMORY_VERSION,parent_v2_candidate_sha256=args.v2_sha,
+                      scope="Classical expectation of persistent affine memory; noise surrogate on non-memory operators only",
+                      memory_noise_surrogate=False)
     save_report(out,report)
     staged={}
     if args.include_stages:
@@ -267,17 +303,20 @@ def evaluate(args):
         kw=dict(shots=shots,seed=seed,block=args.block,keep=keep)
         if name=="native": return forward(model,ids,keep=keep)
         if name=="v1": return forward(model,ids,v1,vc,**kw)
-        if name=="initial": return forward(model,ids,init,ic,NEW,**kw)
-        if name=="final": return forward(model,ids,bank,cal,NEW,**kw)
-        if name=="final-noisy": return forward(model,ids,bank,cal,NEW,noise=1.,**kw)
+        if name=="v2" and persistent: return forward(model,ids,v2,v2c,NEW,**kw)
+        if name=="without:persistent-memory" and persistent: return forward(model,ids,bank,cal,NEW,**kw)
+        if name=="initial": return forward(model,ids,init,ic,NEW,persistent=persistent,**kw)
+        if name=="final": return forward(model,ids,bank,cal,NEW,persistent=persistent,**kw)
+        if name=="final-noisy": return forward(model,ids,bank,cal,NEW,noise=1.,persistent=persistent,**kw)
         if name.startswith("without:"): return forward(model,ids,bank,cal,[x for x in NEW if x!=name[8:]],**kw)
         if name.startswith("only:"): return forward(model,ids,init,ic,[name[5:]],**kw)
         if name in staged:
             b,c,fam=staged[name]; return forward(model,ids,b,c,fam,**kw)
         raise ValueError(name)
-    variants=["native","v1","initial","final"]+list(staged)+["without:"+x for x in NEW]+["only:"+x for x in NEW]
+    variants=(["native","v1","v2","initial","final","without:persistent-memory"] if persistent else
+              ["native","v1","initial","final"]+list(staged)+["without:"+x for x in NEW]+["only:"+x for x in NEW])
     if args.noise_seeds: variants.append("final-noisy")
-    names=["native","v1","final"]
+    names=["native","v1","v2","final"] if persistent else ["native","v1","final"]
     def score_cont(name,prefix,continuation):
         end=tok.encode(continuation,add_special_tokens=False)
         if not end or len(prefix)+len(end)>args.max_context: raise ValueError("Invalid option context")
@@ -319,6 +358,10 @@ def evaluate(args):
                     raise RuntimeError("Matched evaluation requires same windows/length")
             else:
                 offsets=random.Random(args.seed).sample(list(range(8192,len(tokens)-n+1,n)),args.wiki_windows)
+            if persistent and args.match_v1:
+                previous_v2=read(Path(args.v2_dir)/"evaluation"/"report.json")
+                if previous_v2["candidate_sha256"]!=args.v2_sha or previous_v2["wiki"]["manifest"]!=manifest or [r["offset"] for r in previous_v2["wiki"]["rows"]]!=offsets or any(r["tokens"]!=n-1 for r in previous_v2["wiki"]["rows"]):
+                    raise RuntimeError("V2 evaluation identity/data mismatch")
             rows=[]; sums={name:[] for name in variants}; timing={name:0. for name in variants}
             for j,start in enumerate(offsets):
                 seq=tokens[start:start+n]; target=torch.tensor(seq[1:],device=args.device)[:,None]
@@ -342,6 +385,9 @@ def evaluate(args):
                 summary[name]={"nll":avg,"perplexity":math.exp(avg),"seconds":timing[name],
                     "delta_nll_vs_v1":sum(dv)/len(dv),"delta_nll_vs_native":sum(dn)/len(dn),
                     "paired_vs_v1_bootstrap_95ci":bootstrap(dv,args.seed),"paired_vs_native_bootstrap_95ci":bootstrap(dn,args.seed)}
+                if persistent:
+                    d2=[a-b for a,b in zip(vals,sums["v2"],strict=True)]
+                    summary[name].update(delta_nll_vs_v2=sum(d2)/len(d2),paired_vs_v2_bootstrap_95ci=bootstrap(d2,args.seed))
             report["wiki"]={"manifest":manifest,"rows":rows,"tokens":len(rows)*(n-1),"summary":summary,
                 "matched_v1":args.match_v1,"noise_seeds_per_window":args.noise_seeds}
             save_report(out,report)
@@ -358,6 +404,10 @@ def evaluate(args):
                         previous_section=previous["tasks"].get(task,{})
                         if previous_section.get("status")=="COMPLETE" and meta!=previous_section.get("manifest"):
                             raise RuntimeError("V1 benchmark manifest mismatch; do not compare mismatched samples")
+                        if persistent:
+                            previous_section=previous_v2["tasks"].get(task,{})
+                            if previous_section.get("status")=="COMPLETE" and meta!=previous_section.get("manifest"):
+                                raise RuntimeError("V2 benchmark manifest mismatch")
                     for j,item in enumerate(questions):
                         row={"id":item["id"],"models":{}}
                         for name in names:
@@ -384,7 +434,7 @@ def evaluate(args):
                     section["summary"]={name:{"correct":sum(r["models"][name]["correct"] for r in section["rows"]),
                         "n":len(section["rows"]),"accuracy":sum(r["models"][name]["correct"] for r in section["rows"])/len(section["rows"]),
                         "seconds":sum(r["models"][name]["seconds"] for r in section["rows"])} for name in names}
-                    for baseline in ("native","v1"):
+                    for baseline in (("native","v1","v2") if persistent else ("native","v1")):
                         section["paired_vs_"+baseline]=paired([r["models"][baseline]["correct"] for r in section["rows"]],
                             [r["models"]["final"]["correct"] for r in section["rows"]])
                     section["status"]="COMPLETE"
@@ -549,6 +599,9 @@ def main():
         s.add_argument("--run-dir",required=True)
         s.add_argument("--v1-dir",default="results/qcenn24-final-v1")
         s.add_argument("--v1-sha",default=PARENT_SHA)
+        s.add_argument("--persistent-memory",action="store_true")
+        s.add_argument("--v2-dir",default="results/qcenn24-qfull-v2")
+        s.add_argument("--v2-sha",default=V2_SHA)
         s.add_argument("--device",default="cuda")
         s.add_argument("--threads",type=int,default=32)
         s.add_argument("--seed",type=int,default=20261204)
@@ -564,7 +617,7 @@ def main():
             pass
         elif cmd=="train":
             s.add_argument("--checkpoint",default="results/qwen35-hybrid-20261203-211247/training/trained.pt")
-            s.add_argument("--start-from",choices=["v1","reference"],default="v1")
+            s.add_argument("--start-from",choices=["v1","v2","reference"],default="v1")
             s.add_argument("--steps",default="150,150,200,100,150,200,100,200,400")
             s.add_argument("--seq-len",type=int,default=64)
             s.add_argument("--train-windows",type=int,default=2048)
@@ -617,7 +670,13 @@ def main():
             s.add_argument("--max-parity-rmse",type=float,default=.02)
     args=p.parse_args()
     if args.threads<1 or args.shots<1 or args.block<2 or args.block>256 or args.block&(args.block-1): p.error("Invalid common settings")
+    if args.persistent_memory and args.command=="measure":
+        p.error("Use scripts/run_qwen35_qmemory.py measure for V3 circuit validation")
+    if args.persistent_memory and args.command=="evaluate" and args.include_stages:
+        p.error("V3 uses a single joint stage; omit --include-stages")
     if args.command=="train":
+        if args.persistent_memory != (args.start_from=="v2"):
+            p.error("V3 requires --persistent-memory --start-from v2; V2 uses v1/reference")
         if min(args.seq_len,args.train_windows,args.val_windows,args.chat_seq_len,args.chat_train_windows,args.chat_val_windows,args.noise_every,args.noise_val_windows,args.eval_every,args.log_every)<1 or args.seq_len<2 or args.chat_seq_len<3 or not 0<args.lr_end<=args.lr or args.patience<0: p.error("Invalid training settings")
         training(args)
     elif args.command=="evaluate":
