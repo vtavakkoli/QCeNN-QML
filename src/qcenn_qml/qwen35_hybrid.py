@@ -136,7 +136,7 @@ class Bank(nn.Module):
 
 
 @contextlib.contextmanager
-def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),attention_backend=None,delta_backend=None,softmax_backend=None,value_backend=None):
+def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),attention_backend=None,delta_backend=None,softmax_backend=None,value_backend=None,arithmetic=None):
     """Patch the targeted token mixers, with no native fallback for them.
 
     Control bypasses quantization and adapters but uses the independent delta
@@ -175,7 +175,8 @@ def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),atte
         else:
             q,k=m.q(query),m.k(k)
             dots=attention_backend(i,q,k,allowed) if i in measured else q@k.transpose(-1,-2)
-            scores=(dots*scaling/m.log_temp.clamp(-3,3).exp()[None,:,None,None]).clamp(max=bank.cap)
+            temp=m.log_temp.clamp(-3,3).exp()[None,:,None,None]
+            scores=((dots*scaling/temp) if arithmetic is None else arithmetic.score_scale(i,dots,scaling,temp)).clamp(max=bank.cap)
         if i in measured and value_backend is not None:
             out,w=value_backend(i,scores,v,allowed)
             out,w=out.to(v.dtype),w.to(v.dtype)
@@ -202,7 +203,7 @@ def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),atte
         b,t,_=hidden_states.shape
         # Keep pretrained input projections, causal convolution, and gates.
         qkv=module.in_proj_qkv(hidden_states).transpose(1,2)
-        qkv=F.silu(module.conv1d(qkv)[...,:t]).transpose(1,2)
+        qkv=(F.silu(module.conv1d(qkv)[...,:t]) if arithmetic is None else arithmetic.delta_conv(i,module.conv1d,qkv,t)).transpose(1,2)
         q,k,v=torch.split(qkv,[module.key_dim,module.key_dim,module.value_dim],dim=-1)
         q=q.reshape(b,t,module.num_k_heads,module.head_k_dim).transpose(1,2)
         k=k.reshape(b,t,module.num_k_heads,module.head_k_dim).transpose(1,2)
@@ -213,19 +214,29 @@ def hybrid_kernel(model,bank,layers,calls,control=False,*,quantum_layers=(),atte
         q,k=q.repeat_interleave(groups,dim=1),k.repeat_interleave(groups,dim=1)
         beta=module.in_proj_b(hidden_states).float().transpose(1,2)
         a=module.in_proj_a(hidden_states).float()
-        g=(-module.A_log.float().exp()*F.softplus(a+module.dt_bias.float())).transpose(1,2)
+        g=((-module.A_log.float().exp()*F.softplus(a+module.dt_bias.float())) if arithmetic is None else arithmetic.delta_decay(i,a,module.A_log,module.dt_bias)).transpose(1,2)
         if not control:
             q,k=m.q(q),m.k(k)
-            beta=beta+m.beta_bias[None,:,None]
-            g=g*m.log_decay.clamp(-3,3).exp()[None,:,None]
+            if arithmetic is None:
+                beta=beta+m.beta_bias[None,:,None]
+                g=g*m.log_decay.clamp(-3,3).exp()[None,:,None]
+            else:
+                beta=arithmetic.delta_beta_bias(i,beta,m.beta_bias[None,:,None])
+                g=arithmetic.delta_decay_scale(i,g,m.log_decay.clamp(-3,3).exp()[None,:,None])
         # Normalize the quantized direction; keeps rank-one update contractive
         # for beta in [0,1] and decay <=1, avoiding uncontrolled state growth.
-        q=unit(q.float())/math.sqrt(module.head_k_dim)
-        k=unit(k.float())
-        if i in measured:
-            out=delta_backend(i,q,k,v,g,beta.sigmoid())
+        if arithmetic is None:
+            q=unit(q.float())/math.sqrt(module.head_k_dim)
+            k=unit(k.float())
+            beta=beta.sigmoid()
         else:
-            out,_=delta_scan(q,k,v,g,beta.sigmoid(),bank.chunk)
+            q=arithmetic.unit(i,"query",q.float(),1/math.sqrt(module.head_k_dim))
+            k=arithmetic.unit(i,"key",k.float(),1.)
+            beta=arithmetic.delta_beta(i,beta)
+        if i in measured:
+            out=delta_backend(i,q,k,v,g,beta)
+        else:
+            out,_=delta_scan(q,k,v,g,beta,bank.chunk)
         if not control:
             out=m.out(out)
         out=out.to(hidden_states.dtype).transpose(1,2).contiguous()
