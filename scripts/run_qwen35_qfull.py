@@ -397,7 +397,19 @@ def evaluate(args):
 def measure(args):
     import qiskit,qiskit_aer
     root=Path(args.run_dir)
-    tok,model=base(args); bank,cal,conf=load_qfull(model,root/"training"/"final",args)
+    if args.bundle:
+        from transformers import AutoModelForImageTextToText,AutoTokenizer
+        bundle=Path(args.bundle)
+        if not args.token_ids: raise ValueError("Offline bundle measurement requires explicit --token-ids")
+        torch.set_num_threads(args.threads)
+        tok=AutoTokenizer.from_pretrained(bundle/"backbone",local_files_only=True)
+        dtype=torch.bfloat16 if args.device.startswith("cuda") and torch.cuda.is_bf16_supported() else torch.float32
+        model=AutoModelForImageTextToText.from_pretrained(bundle/"backbone",local_files_only=True,
+            attn_implementation="eager",dtype=dtype).to(args.device).eval().requires_grad_(False)
+        candidate=bundle/"candidate"
+    else:
+        tok,model=base(args); candidate=root/"training"/"final"
+    bank,cal,conf=load_qfull(model,candidate,args)
     shots=args.shots
     families=ACTIVE if args.measure_families=="all" else tuple(x for x in args.measure_families.split(",") if x)
     if not families or not set(families)<=set(ACTIVE): raise ValueError("Select active QFull measured families: "+",".join(ACTIVE))
@@ -522,7 +534,7 @@ def archive(root):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     subs=p.add_subparsers(dest="command",required=True)
-    for cmd in ("train","evaluate","measure"):
+    for cmd in ("train","evaluate","measure","export","upload"):
         s=subs.add_parser(cmd)
         s.add_argument("--run-dir",required=True)
         s.add_argument("--v1-dir",default="results/qcenn24-final-v1")
@@ -532,7 +544,15 @@ def main():
         s.add_argument("--seed",type=int,default=20261204)
         s.add_argument("--block",type=int,default=128)
         s.add_argument("--shots",type=int,default=1048576)
-        if cmd=="train":
+        if cmd=="upload":
+            s.add_argument("--hf-repo")
+            s.add_argument("--public",action="store_true")
+            s.add_argument("--allow-partial-evaluation",action="store_true")
+            s.add_argument("--allow-unmeasured-release",action="store_true")
+            s.add_argument("--allow-failed-quality-gate",action="store_true")
+        elif cmd=="export":
+            pass
+        elif cmd=="train":
             s.add_argument("--checkpoint",default="results/qwen35-hybrid-20261203-211247/training/trained.pt")
             s.add_argument("--start-from",choices=["v1","reference"],default="v1")
             s.add_argument("--steps",default="150,150,200,100,150,200,100,200,400")
@@ -572,6 +592,7 @@ def main():
             s.add_argument("--prompt-count",type=int,default=10)
         else:
             s.add_argument("--measure-name",default="measured-qfull")
+            s.add_argument("--bundle")
             s.add_argument("--measure-families",default="rope")
             s.add_argument("--measure-layers",default="3")
             s.add_argument("--measure-kinds",default="")
@@ -592,10 +613,13 @@ def main():
     elif args.command=="evaluate":
         if min(args.wiki_windows,args.limit,args.generate,args.max_context)<1 or args.wiki_seq_len<2 or args.noise_seeds<0 or args.prompt_count<0: p.error("Invalid evaluation settings")
         evaluate(args)
-    else:
+    elif args.command=="measure":
         if min(args.measure_samples,args.max_circuits,args.batch_circuits)<1 or args.measure_seq_len<2 or not 11<=args.max_qubits<=14: p.error("Invalid measurement settings")
         if Path(args.measure_name).name!=args.measure_name or args.measure_name in (".",".."): p.error("Invalid measure name")
         measure(args)
+    else:
+        from export_qwen35_qfull import export,upload
+        (export if args.command=="export" else upload)(args)
 
 
 if __name__=="__main__":
