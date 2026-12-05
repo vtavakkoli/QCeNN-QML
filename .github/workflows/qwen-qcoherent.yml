@@ -1,0 +1,31 @@
+name: QCoherent V4 reversible decoder
+on:
+  push:
+    paths:
+      - 'src/qcenn_qml/qwen35_qcoherent*.py'
+      - 'scripts/run_qwen35_qcoherent.py'
+      - 'tests/test_qwen35_qcoherent.py'
+      - '.github/workflows/qwen-qcoherent.yml'
+  pull_request:
+    paths:
+      - 'src/qcenn_qml/qwen35_qcoherent*.py'
+      - 'scripts/run_qwen35_qcoherent.py'
+      - 'tests/test_qwen35_qcoherent.py'
+      - '.github/workflows/qwen-qcoherent.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[test]'
+      - run: python -m compileall -q src/qcenn_qml/qwen35_qcoherent.py src/qcenn_qml/qwen35_qcoherent_weights.py src/qcenn_qml/qwen35_qcoherent_reference.py scripts/run_qwen35_qcoherent.py
+      - run: PYTHONPATH=src python -m pytest -q tests/test_qwen35_qcoherent.py
+      - run: PYTHONPATH=src python scripts/run_qwen35_qcoherent.py --engine basis --generate 2 --token-only --output-dir results/v4-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v4-coherent-basis-verification
+          path: results/v4-ci/research-results.zip

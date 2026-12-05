@@ -83,6 +83,10 @@ The default 4-bit/rank-8 design uses AdamW and teacher-student distillation with
 
 A separate experimental backend uses signed amplitude-interference circuits for all selected full-attention Q/K and DeltaNet causal Q/K and K/K dot products, keeping the trained 4-bit adapter checkpoint frozen. Host normalization, softmax, value aggregation and recurrence remain classical. Circuit widths are bounded to 10 qubits, actual sampled counts are required, and no measured quality or acceleration claim is made before execution. See [measured reference experiment](docs/QWEN35_MEASURED.md).
 
+## QCeNN-24-QCoherent V4 — coherent autoregressive proof of concept
+
+A bounded reversible hybrid decoder with DeltaNet, causal attention, MLPs, quantum token selection and in-circuit generation. No intermediate activation measurement or classical hidden-state reconstruction. Synthetic and exact-checkpoint-verified V3 weight-slice experiments are supported; the full pretrained 0.8B decoder is not yet converted. See [V4 documentation](docs/QWEN35_QCOHERENT.md).
+
 ## QCeNN-24-QMemory V3 — persistent heralded recurrent registers
 
 V3 extends QFull with a signed amplitude memory representation and one-ancilla block dilation of the Gated DeltaNet affine update. The actual memory remains in the quantum register throughout each measured prefix; readout requires prefix replay and host communication. Classical exact-memory training and matched V1/V2/V3 evaluation, bounded measured memory and optional operator circuits, and standalone export are provided. No claim of fully coherent end-to-end inference or measured results until validation. See [V3 documentation](docs/QWEN35_QMEMORY.md).
