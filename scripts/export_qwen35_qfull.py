@@ -76,6 +76,8 @@ def card(train,evaluation,measured,config):
         "Training and evaluation reports, offline parity and file hashes are included; no restricted training/benchmark text or secrets are published."]
     if config.get("memory_version"):
         lines=[s.replace("QCeNN-24-QFull — Qwen3.5-0.8B","QCeNN-24-QMemory V3 — Qwen3.5-0.8B")
+                 .replace("No physical QPU, coherent persistent memory, or quantum advantage is claimed.",
+                          "No physical QPU, end-to-end coherent generation, or quantum advantage is claimed.")
                  for s in lines]
         ix=lines.index("## Architecture and execution")+1
         lines[ix:ix]=[
@@ -120,6 +122,8 @@ def export(args):
     bank,cal,conf=load_qfull(model,root/"training"/"final",args)
     if tr["candidate_sha256"]!=conf["candidate_sha256"] or ev["candidate_sha256"]!=conf["candidate_sha256"]:
         raise RuntimeError("Training/evaluation checkpoint mismatch")
+    if tr.get("memory_version")!=conf.get("memory_version") or ev.get("memory_version")!=conf.get("memory_version"):
+        raise RuntimeError("Training/evaluation memory architecture mismatch")
     # Keep any earlier exports immutable. Explicitly delete or rename a failed
     # export locally before retrying; never overwrite another published model.
     bundle=fresh(root/"standalone")

@@ -103,6 +103,7 @@ def main():
         with qfull(model,bank,cal,b,head_ids=head_ids):
             expected=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
     if set(plan)!=set(map(str,layers)): raise RuntimeError("Requested memory layer not called")
+    if not torch.isfinite(expected).all(): raise RuntimeError("Nonfinite mean logits")
     if op_fams and (set(op_fams)-{k.split(":",2)[1] for k in b.planned} or set(op_kinds)-{k.split(":",2)[2] for k in b.planned}):
         raise RuntimeError("Requested operator family/kind not called")
     mem_n=sum(x["circuits"] for x in plan.values()); op_n=sum(b.planned.values()); n=mem_n+op_n
@@ -162,6 +163,11 @@ def main():
             target=ids[0,1:,None].cpu()
             report["logits"]["nll"]={name:float(-x[:-1].log_softmax(-1).gather(-1,target).mean()) for name,x in (("mean",expected),("measured",z))}
         else: report["logits"]["metric_scope"]="Fixed vocabulary subset; no full-vocabulary NLL"
+        if op:
+            for r in op.stats["local_operator_errors"].values():
+                r["rmse"]=math.sqrt(r["sse"]/r["elements"])
+                r["mae"]=r["sae"]/r["elements"]
+                r["relative_rmse"]=math.sqrt(r["sse"]/r["reference_energy"]) if r["reference_energy"] else None
         report["status"]="COMPLETE"
     except BaseException as exc:
         report["status"]="FAILED"; report["error"]=str(exc); raise
