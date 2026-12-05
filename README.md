@@ -83,6 +83,10 @@ The default 4-bit/rank-8 design uses AdamW and teacher-student distillation with
 
 A separate experimental backend uses signed amplitude-interference circuits for all selected full-attention Q/K and DeltaNet causal Q/K and K/K dot products, keeping the trained 4-bit adapter checkpoint frozen. Host normalization, softmax, value aggregation and recurrence remain classical. Circuit widths are bounded to 10 qubits, actual sampled counts are required, and no measured quality or acceleration claim is made before execution. See [measured reference experiment](docs/QWEN35_MEASURED.md).
 
+## QCeNN-24-QMemory V3 — persistent heralded recurrent registers
+
+V3 extends QFull with a signed amplitude memory representation and one-ancilla block dilation of the Gated DeltaNet affine update. The actual memory remains in the quantum register throughout each measured prefix; readout requires prefix replay and host communication. Classical exact-memory training and matched V1/V2/V3 evaluation, bounded measured memory and optional operator circuits, and standalone export are provided. No claim of fully coherent end-to-end inference or measured results until validation. See [V3 documentation](docs/QWEN35_QMEMORY.md).
+
 ## QCeNN-24-QFull text decoder arithmetic conversion
 
 A new pipeline retains original embeddings and extends the actual 24-layer Qwen model with circuit implementations for remaining projections, Conv1D, gating, RoPE application, normalization arithmetic, adapters, residuals and recurrent coefficients. Includes classical instruction/EOS-aware training, matched V1 ablations, scoped measured-circuit validation and standalone export. Classical encoding, measurement aggregation and host recurrent history remain explicit. No completed QFull training/measurement results are claimed yet. See [QFull documentation](docs/QWEN35_QFULL.md).

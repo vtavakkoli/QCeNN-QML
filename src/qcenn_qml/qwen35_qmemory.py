@@ -256,9 +256,10 @@ class QMemoryBackend(QFullBackend):
             min_p=1.
             for head in self.memory_heads:
                 for col in self.memory_columns:
+                    log_alpha=0.
                     for j in range(t):
-                        p=reference_probability(kn[head,:j+1],vn[head,:j+1,col],gn[head,:j+1],bn[head,:j+1],self.memory_scale)
-                        min_p=min(min_p,p)
+                        log_alpha+=math.log(update_block(kn[head,j],float(vn[head,j,col]),float(gn[head,j]),float(bn[head,j]),self.memory_scale)[-1])
+                        min_p=min(min_p,math.exp(-2*log_alpha))
             self.memory_plan[str(i)]={"heads":list(self.memory_heads),"columns":list(self.memory_columns),
                 "head_count":h,"value_dim":dv,"key_dim":d,"tokens":t,"circuits":2*len(self.memory_heads)*len(self.memory_columns)*t,
                 "max_qubits":width,"minimum_reference_probability":min_p}

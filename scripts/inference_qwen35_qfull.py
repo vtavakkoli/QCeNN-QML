@@ -19,6 +19,7 @@ import torch
 from transformers import AutoModelForImageTextToText,AutoTokenizer
 from qcenn_qml.qwen35_final import load_state
 from qcenn_qml.qwen35_qfull import QFullBackend,qfull,NEW
+from qcenn_qml.qwen35_qmemory import QMemoryBackend,MEMORY_VERSION
 
 
 def load(device="auto",threads=8):
@@ -32,12 +33,15 @@ def load(device="auto",threads=8):
     bank,cal,config=load_state(model,ROOT/"candidate",device)
     bank.requires_grad_(False); cal.requires_grad_(False)
     if manifest["candidate_sha256"]!=config["candidate_sha256"] or not config.get("qfull") or tuple(config["qfull_families"])!=NEW: raise RuntimeError("Release candidate mismatch")
+    if manifest.get("memory_version")!=config.get("memory_version") or config.get("memory_version") not in (None,MEMORY_VERSION):
+        raise RuntimeError("Memory architecture mismatch")
     return tok,model,bank,cal,config,device
 
 
 @torch.inference_mode()
 def next_logits(model,bank,cal,config,ids,noise=0.,seed=42):
-    backend=QFullBackend(config["training_shots"],noise,seed,str(ids.device),families=NEW,block=config["block"])
+    cls=QMemoryBackend if config.get("memory_version") else QFullBackend
+    backend=cls(config["training_shots"],noise,seed,str(ids.device),families=NEW,block=config["block"])
     with qfull(model,bank,cal,backend):
         return model(input_ids=ids,use_cache=False,logits_to_keep=1).logits[0,-1].float()
 
@@ -97,7 +101,8 @@ def main():
             float(args.backend=="noisy"),args.seed,args.max_context)
         print(gen["text"])
         print(json.dumps({"backend":args.backend,"measured_quantum_circuits":0,"seconds":time.perf_counter()-tick,
-            "generated_tokens":gen["generated_tokens"],"finish":gen["finish"]}),file=sys.stderr)
+            "generated_tokens":gen["generated_tokens"],"finish":gen["finish"],
+            "memory_version":config.get("memory_version"),"memory_noise_surrogate":False if config.get("memory_version") else None}),file=sys.stderr)
 
 
 if __name__=="__main__":

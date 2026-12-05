@@ -37,6 +37,7 @@ def main():
     p.add_argument("--v2-sha",default=V2_SHA)
     p.add_argument("--v1-sha",default=PARENT_SHA)
     p.add_argument("--candidate",choices=["v2","initial","final"],default="final")
+    p.add_argument("--bundle",help="Local V3 standalone bundle; no upstream download")
     p.add_argument("--measure-name",default="measured-memory")
     p.add_argument("--memory-layers",default="0")
     p.add_argument("--memory-heads",default="0")
@@ -65,9 +66,20 @@ def main():
     if Path(args.measure_name).name!=args.measure_name or args.measure_name in (".",".."):
         p.error("Invalid output name")
     root=Path(args.run_dir)
-    tok,model=base(args)
-    if args.candidate=="v2": bank,cal,conf=parent_v2(model,args)
-    else: bank,cal,conf=load_qfull(model,root/"training"/args.candidate,args)
+    if args.bundle:
+        from transformers import AutoModelForImageTextToText,AutoTokenizer
+        bundle=Path(args.bundle)
+        if args.candidate!="final": raise ValueError("Bundle contains only final V3 candidate")
+        torch.set_num_threads(args.threads)
+        tok=AutoTokenizer.from_pretrained(bundle/"backbone",local_files_only=True)
+        dtype=torch.bfloat16 if args.device.startswith("cuda") and torch.cuda.is_bf16_supported() else torch.float32
+        model=AutoModelForImageTextToText.from_pretrained(bundle/"backbone",local_files_only=True,
+            attn_implementation="eager",dtype=dtype).to(args.device).eval().requires_grad_(False)
+        bank,cal,conf=load_qfull(model,bundle/"candidate",args)
+    else:
+        tok,model=base(args)
+        if args.candidate=="v2": bank,cal,conf=parent_v2(model,args)
+        else: bank,cal,conf=load_qfull(model,root/"training"/args.candidate,args)
     full,delta=module_map(model)
     layers=indices(args.memory_layers,sorted(delta))
     heads=indices(args.memory_heads,range(min(delta[i].num_v_heads for i in layers)))
