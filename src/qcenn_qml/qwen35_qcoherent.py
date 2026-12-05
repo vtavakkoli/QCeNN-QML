@@ -172,13 +172,14 @@ def _adapt(g,x,p,name,quantize=False):
     if not quantize or name+"_clip" not in p: return x
     # V3-inspired fake quantizer with an explicit representable RMS/step
     # floor. This is intentionally not numerical parity with V3.
-    eps=1/g.f.unit**2
+    eps=getattr(g,"epsilon",1/g.f.unit**2)
+    floor=getattr(g,"step_floor",1/g.f.unit)
     ms=g.sum(g.scale(g.mul(a,a),1/len(x)) for a in x)
-    step=g.unary("quantizer_step",ms,lambda a:max(1/g.f.unit,
+    step=g.unary("quantizer_step",ms,lambda a:max(floor,
                  math.sqrt(max(a,0.)+eps)*p[name+"_clip"]/p["levels"]))
     levels=p["levels"]
     return [g.binary("fake_quantize",a,step,
-                lambda x,s:max(-levels,min(levels,round(x/max(s,1/g.f.unit))))*max(s,1/g.f.unit)) for a in x]
+                lambda x,s:max(-levels,min(levels,round(x/max(s,floor))))*max(s,floor)) for a in x]
 
 
 def _delta_step(g,row,p,cache):
@@ -233,7 +234,7 @@ def _attention_step(g,row,p,cache,t):
     return _linear(g,[g.mul(a,g.sigmoid(b)) for a,b in zip(attended,_linear(g,row,p,"z"),strict=True)],p,"o")
 
 
-def decoder_graph(spec,fmt,generation_steps=1,token_only=False):
+def decoder_graph(spec,fmt,generation_steps=1,token_only=False,graph_factory=Graph):
     """Two-token prefix, bounded coherent autoregressive generation.
 
     The output token index controls a static vocabulary embedding lookup.
@@ -250,7 +251,7 @@ def decoder_graph(spec,fmt,generation_steps=1,token_only=False):
     if generation_steps>1 and (len(spec.get("generation_embeddings",[]))!=len(spec["head"]) or
             any(len(row)!=d for row in spec["generation_embeddings"])):
         raise ValueError("Static vocabulary embedding table required for generation")
-    g=Graph(fmt,d*tokens)
+    g=graph_factory(fmt,d*tokens)
     caches=[{} for _ in spec["layers"]]
     def step(h,t):
         for p,cache in zip(spec["layers"],caches,strict=True):
@@ -271,9 +272,12 @@ def decoder_graph(spec,fmt,generation_steps=1,token_only=False):
             # Raw index codes, not fixed-point reals. Invalid index branches
             # map to a fixed zero word; argmax can only produce valid codes.
             table=spec["generation_embeddings"]
-            row=[g.node("token_embedding_lookup",(token,),
-                   lambda code,i=i:fmt.encode(table[code][i]) if code<len(table) else 0)
-                   for i in range(d)]
+            if hasattr(g,"embedding_lookup"):
+                row=g.embedding_lookup(token,table)
+            else:
+                row=[g.node("token_embedding_lookup",(token,),
+                       lambda code,i=i:fmt.encode(table[code][i]) if code<len(table) else 0)
+                       for i in range(d)]
             h=step(row,tokens+j)
     return g,generated if token_only else [*generated,*logits]
 
