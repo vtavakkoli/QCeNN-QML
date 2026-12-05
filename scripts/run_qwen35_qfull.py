@@ -251,9 +251,17 @@ def evaluate(args):
     save_report(out,report)
     staged={}
     if args.include_stages:
-        for name,families in STAGES[:-1]:
-            b,c,sc=load_qfull(model,root/"training"/name,args.device)
-            staged["stage:"+name]=(b,c,families)
+        try:
+            for name,families in STAGES[:-1]:
+                b,c,sc=load_qfull(model,root/"training"/name,args)
+                if tuple(sc["qfull_families"])!=tuple(families):
+                    raise RuntimeError("Stage operator configuration mismatch: "+name)
+                staged["stage:"+name]=(b,c,families)
+        except Exception as e:
+            report["status"]="FAILED"
+            report["error"]=str(e)
+            save_report(out,report)
+            raise
     def f(name,seq,keep=0,seed=42):
         ids=torch.tensor([seq],device=args.device)
         kw=dict(shots=shots,seed=seed,block=args.block,keep=keep)
