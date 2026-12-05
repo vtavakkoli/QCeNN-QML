@@ -7,9 +7,12 @@ import math
 from collections import Counter
 
 
-def reference_decoder(spec,fmt,inputs,generation_steps=1,token_only=False):
+def reference_decoder(spec,fmt,inputs,generation_steps=1,token_only=False,*,real=False):
     d=spec["hidden"]; caches=[{} for _ in spec["layers"]]; stats=Counter()
+    epsilon=1e-8 if real else 1/fmt.unit**2
+    floor=1e-10 if real else 1/fmt.unit
     def quant(x):
+        if real: return float(x)
         stats["quantized_values"]+=1
         raw=round(x*fmt.unit)
         if raw<-(1<<(fmt.bits-1)) or raw>(1<<(fmt.bits-1))-1: stats["saturated_values"]+=1
@@ -30,19 +33,19 @@ def reference_decoder(spec,fmt,inputs,generation_steps=1,token_only=False):
         return [add(total(scale(a,b) for a,b in zip(x,r,strict=True)),quant(c))
                 for r,c in zip(w,bias,strict=True)]
     def proj(x,p,name): return linear(x,p[name],p.get(name+"_bias"))
-    def sigmoid(x): return quant(1/(1+math.exp(-x)))
+    def sigmoid(x): return quant(1/(1+math.exp(-x)) if x>=0 else math.exp(x)/(1+math.exp(x)))
     def silu(x): return mul(x,sigmoid(x))
     def norm(x,gains=None,rms=True):
         if gains is None: gains=[1.]*len(x)
         ms=total(scale(mul(a,a),1/len(x) if rms else 1.) for a in x)
-        inv=quant(1/math.sqrt(max(ms,0.)+1/fmt.unit**2))
+        inv=quant(1/math.sqrt(max(ms,0.)+epsilon))
         return [scale(mul(a,inv),w) for a,w in zip(x,gains,strict=True)]
     def adapt(x,p,name,quantize=False):
         if name+"_adapter" in p: x=linear(x,p[name+"_adapter"])
         if not quantize or name+"_clip" not in p: return x
         ms=total(scale(mul(a,a),1/len(x)) for a in x)
-        step=quant(max(1/fmt.unit,math.sqrt(max(ms,0.)+1/fmt.unit**2)*p[name+"_clip"]/p["levels"]))
-        step=max(step,1/fmt.unit); L=p["levels"]
+        step=quant(max(floor,math.sqrt(max(ms,0.)+epsilon)*p[name+"_clip"]/p["levels"]))
+        step=max(step,floor); L=p["levels"]
         return [quant(max(-L,min(L,round(a/step)))*step) for a in x]
     def rope(x,t,theta):
         out=[0.]*d
@@ -66,7 +69,8 @@ def reference_decoder(spec,fmt,inputs,generation_steps=1,token_only=False):
         k=norm(adapt(conv["k"],p,"k",True),rms=False)
         v=conv["v"]
         beta=sigmoid(linear(x,[p["beta"]],[p["beta_bias"]])[0])
-        a=quant(math.log1p(math.exp(linear(x,[p["a"]],[p["dt_bias"]])[0])))
+        pre=linear(x,[p["a"]],[p["dt_bias"]])[0]
+        a=quant(max(pre,0.)+math.log1p(math.exp(-abs(pre))))
         decay=quant(math.exp(-max(scale(a,p["decay_scale"]),0.)))
         # Reference stores rows rather than compiler's value columns.
         aged=[[mul(decay,c["state"][i][j]) for j in range(d)] for i in range(d)]
@@ -104,5 +108,5 @@ def reference_decoder(spec,fmt,inputs,generation_steps=1,token_only=False):
         best=max(range(len(logits)),key=lambda i:logits[i]); output.append(best)
         if j+1<generation_steps:
             h=step([quant(x) for x in spec["generation_embeddings"][best]],spec["tokens"]+j)
-    if not token_only: output.extend(fmt.encode(x) for x in logits)
+    if not token_only: output.extend(logits if real else (fmt.encode(x) for x in logits))
     return output,dict(stats)
