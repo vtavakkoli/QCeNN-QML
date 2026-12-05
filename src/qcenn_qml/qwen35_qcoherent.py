@@ -162,73 +162,120 @@ def _rotary(g,x,pos,theta):
     return out
 
 
-def _delta(g,x,p):
+def _linear(g,x,p,name):
+    return g.linear(x,p[name],p.get(name+"_bias"))
+
+
+def _adapt(g,x,p,name,quantize=False):
+    if name+"_adapter" in p:
+        x=g.linear(x,p[name+"_adapter"])
+    if not quantize or name+"_clip" not in p: return x
+    # V3-inspired fake quantizer with an explicit representable RMS/step
+    # floor. This is intentionally not numerical parity with V3.
+    eps=1/g.f.unit**2
+    ms=g.sum(g.scale(g.mul(a,a),1/len(x)) for a in x)
+    step=g.unary("quantizer_step",ms,lambda a:max(1/g.f.unit,
+                 math.sqrt(max(a,0.)+eps)*p[name+"_clip"]/p["levels"]))
+    levels=p["levels"]
+    return [g.binary("fake_quantize",a,step,
+                lambda x,s:max(-levels,min(levels,round(x/max(s,1/g.f.unit))))*max(s,1/g.f.unit)) for a in x]
+
+
+def _delta_step(g,row,p,cache):
     """Single-head recurrent state; state words remain wires across tokens."""
-    d=len(x[0]); n=len(x)
-    raw={name:[g.linear(row,p[name]) for row in x] for name in ("q","k","v")}
+    d=len(row)
+    if "state" not in cache:
+        zero=g.const(0.); cache["state"]=[[zero]*d for _ in range(d)]
+        cache["conv"]={name:[] for name in ("q","k","v")}
     conv={}
-    for name in raw:
-        conv[name]=[]
-        for t in range(n):
-            conv[name].append([g.silu(g.sum(g.scale(raw[name][t-j][i],w)
-                 for j,w in enumerate(p["conv"][name][i]) if t>=j)) for i in range(d)])
-    zero=g.const(0.); state=[[zero]*d for _ in range(d)]
-    outputs=[]
-    for t,row in enumerate(x):
-        q=g.norm(conv["q"][t],rms=False)
-        q=[g.scale(a,1/math.sqrt(d)) for a in q]
-        k=g.norm(conv["k"][t],rms=False); v=conv["v"][t]
-        beta=g.sigmoid(g.linear(row,[p["beta"]],[p["beta_bias"]])[0])
-        a=g.softplus(g.linear(row,[p["a"]],[p["dt_bias"]])[0])
-        decay=g.expneg(g.scale(a,p["decay_scale"]))
-        aged=[[g.mul(decay,w) for w in col] for col in state]
-        innovation=[g.mul(beta,g.sub(v[j],g.dot(k,aged[j]))) for j in range(d)]
-        state=[[g.add(w,g.mul(k[i],innovation[j])) for i,w in enumerate(col)]
-               for j,col in enumerate(aged)]
-        y=g.norm([g.dot(q,col) for col in state],p["gate_norm"])
-        z=[g.silu(w) for w in g.linear(row,p["z"])]
-        outputs.append(g.linear([g.mul(a,b) for a,b in zip(y,z,strict=True)],p["o"]))
-    return outputs
+    for name in ("q","k","v"):
+        hist=cache["conv"][name]
+        hist.append(_linear(g,row,p,name))
+        conv[name]=[g.silu(g.sum(g.scale(hist[-1-j][i],w)
+                    for j,w in enumerate(p["conv"][name][i]) if len(hist)>j)) for i in range(d)]
+        # Keep only the history required by the actual causal convolution.
+        keep=max(map(len,p["conv"][name]))
+        cache["conv"][name]=hist[-keep:]
+    q=g.norm(_adapt(g,conv["q"],p,"q",True),rms=False)
+    q=[g.scale(a,1/math.sqrt(d)) for a in q]
+    k=g.norm(_adapt(g,conv["k"],p,"k",True),rms=False); v=conv["v"]
+    beta=g.sigmoid(g.linear(row,[p["beta"]],[p["beta_bias"]])[0])
+    a=g.softplus(g.linear(row,[p["a"]],[p["dt_bias"]])[0])
+    decay=g.expneg(g.scale(a,p["decay_scale"]))
+    aged=[[g.mul(decay,w) for w in col] for col in cache["state"]]
+    innovation=[g.mul(beta,g.sub(v[j],g.dot(k,aged[j]))) for j in range(d)]
+    cache["state"]=[[g.add(w,g.mul(k[i],innovation[j])) for i,w in enumerate(col)]
+                    for j,col in enumerate(aged)]
+    y=_adapt(g,[g.dot(q,col) for col in cache["state"]],p,"out")
+    y=g.norm(y,p["gate_norm"])
+    z=[g.silu(w) for w in _linear(g,row,p,"z")]
+    return _linear(g,[g.mul(a,b) for a,b in zip(y,z,strict=True)],p,"o")
 
 
-def _attention(g,x,p):
-    """Exactly two causal positions; two-way softmax via sigmoid difference."""
-    if len(x)!=2: raise ValueError("Initial coherent attention supports exactly two positions")
-    d=len(x[0])
-    q=[_rotary(g,g.norm(g.linear(row,p["q"]),p["q_norm"]),t,p["theta"])
-       for t,row in enumerate(x)]
-    k=[_rotary(g,g.norm(g.linear(row,p["k"]),p["k_norm"]),t,p["theta"])
-       for t,row in enumerate(x)]
-    v=[g.linear(row,p["v"]) for row in x]
-    diff=g.scale(g.sub(g.dot(q[1],k[0]),g.dot(q[1],k[1])),1/math.sqrt(d))
-    w=g.sigmoid(diff); w1=g.sub(g.const(1.),w)
-    attended=[v[0],[g.add(g.mul(w,a),g.mul(w1,b)) for a,b in zip(*v,strict=True)]]
-    return [g.linear([g.mul(a,g.sigmoid(b)) for a,b in zip(a,g.linear(row,p["z"]),strict=True)],p["o"])
-            for row,a in zip(x,attended,strict=True)]
+def _attention_step(g,row,p,cache,t):
+    """Streaming causal attention with coherent KV history.
+
+    Online log-sum-exp aggregation avoids a wide joint lookup. Each scalar
+    operation is rounded/saturated in the declared fixed-point format.
+    """
+    d=len(row)
+    q=_adapt(g,_rotary(g,g.norm(_linear(g,row,p,"q"),p["q_norm"]),t,p["theta"]),p,"q",True)
+    k=_adapt(g,_rotary(g,g.norm(_linear(g,row,p,"k"),p["k_norm"]),t,p["theta"]),p,"k",True)
+    cache.setdefault("keys",[]).append(k)
+    cache.setdefault("values",[]).append(_linear(g,row,p,"v"))
+    score=[g.scale(g.dot(q,k),1/(math.sqrt(d)*p.get("temperature",1.))) for k in cache["keys"]]
+    total=score[0]; attended=cache["values"][0]
+    for s,v in zip(score[1:],cache["values"][1:],strict=True):
+        w=g.sigmoid(g.sub(s,total)); old=g.sub(g.const(1.),w)
+        attended=[g.add(g.mul(old,a),g.mul(w,b)) for a,b in zip(attended,v,strict=True)]
+        total=g.binary("logaddexp",total,s,lambda a,b:max(a,b)+math.log1p(math.exp(-abs(a-b))))
+    attended=_adapt(g,attended,p,"out")
+    return _linear(g,[g.mul(a,g.sigmoid(b)) for a,b in zip(attended,_linear(g,row,p,"z"),strict=True)],p,"o")
 
 
-def decoder_graph(spec,fmt):
-    """Build full toy hybrid decoder: two or more layers, output argmax in gates."""
+def decoder_graph(spec,fmt,generation_steps=1,token_only=False):
+    """Two-token prefix, bounded coherent autoregressive generation.
+
+    The output token index controls a static vocabulary embedding lookup.
+    Cached delta state, convolution and attention KV wires feed subsequent
+    steps, never a host tensor or prefix replay. SSA history is retained
+    until final uncomputation; this is not constant-space quantum memory.
+    """
     d=int(spec["hidden"]); tokens=int(spec["tokens"])
     if tokens!=2 or d<2 or d%2 or d>4 or len(spec["layers"])<2 or len(spec["layers"])>4:
         raise ValueError("V4 prototype: two tokens, even hidden 2..4, two to four layers")
     if set(x["kind"] for x in spec["layers"])!={"delta","attention"}:
         raise ValueError("Both mixer types required")
+    if not 1<=generation_steps<=3: raise ValueError("Prototype supports 1..3 generated tokens")
+    if generation_steps>1 and (len(spec.get("generation_embeddings",[]))!=len(spec["head"]) or
+            any(len(row)!=d for row in spec["generation_embeddings"])):
+        raise ValueError("Static vocabulary embedding table required for generation")
     g=Graph(fmt,d*tokens)
-    h=[list(range(t*d,(t+1)*d)) for t in range(tokens)]
-    for p in spec["layers"]:
-        x=[g.norm(row,p["norm1"]) for row in h]
-        m=_delta(g,x,p) if p["kind"]=="delta" else _attention(g,x,p)
-        h=[_residual(g,row,a) for row,a in zip(h,m,strict=True)]
-        next_h=[]
-        for row in h:
-            z=g.norm(row,p["norm2"])
-            gated=[g.mul(g.silu(a),b) for a,b in zip(g.linear(z,p["gate"]),g.linear(z,p["up"]),strict=True)]
-            next_h.append(_residual(g,row,g.linear(gated,p["down"])))
-        h=next_h
-    logits=g.linear(g.norm(h[-1],spec["final_norm"]),spec["head"])
-    token=g.argmax(logits)
-    return g,[token,*logits]
+    caches=[{} for _ in spec["layers"]]
+    def step(h,t):
+        for p,cache in zip(spec["layers"],caches,strict=True):
+            x=g.norm(h,p["norm1"])
+            m=_delta_step(g,x,p,cache) if p["kind"]=="delta" else _attention_step(g,x,p,cache,t)
+            h=_residual(g,h,m)
+            z=g.norm(h,p["norm2"])
+            gated=[g.mul(g.silu(a),b) for a,b in zip(_linear(g,z,p,"gate"),_linear(g,z,p,"up"),strict=True)]
+            if "swiglu_gain" in p: gated=[g.scale(a,w) for a,w in zip(gated,p["swiglu_gain"],strict=True)]
+            h=_residual(g,h,_linear(g,gated,p,"down"))
+        return h
+    for t in range(tokens): h=step(list(range(t*d,(t+1)*d)),t)
+    generated=[]
+    for j in range(generation_steps):
+        logits=g.linear(g.norm(h,spec["final_norm"]),spec["head"],spec.get("head_bias"))
+        token=g.argmax(logits); generated.append(token)
+        if j+1<generation_steps:
+            # Raw index codes, not fixed-point reals. Invalid index branches
+            # map to a fixed zero word; argmax can only produce valid codes.
+            table=spec["generation_embeddings"]
+            row=[g.node("token_embedding_lookup",(token,),
+                   lambda code,i=i:fmt.encode(table[code][i]) if code<len(table) else 0)
+                   for i in range(d)]
+            h=step(row,tokens+j)
+    return g,generated if token_only else [*generated,*logits]
 
 
 def demo_spec(hidden=2,vocab=4,layers=2,seed=42):
@@ -249,7 +296,7 @@ def demo_spec(hidden=2,vocab=4,layers=2,seed=42):
         else: p.update(q_norm=[1.]*hidden,k_norm=[1.]*hidden,theta=10000.)
         ps.append(p)
     return {"hidden":hidden,"tokens":2,"layers":ps,"final_norm":[1.]*hidden,"head":mat(vocab,hidden),
-            "weight_origin":"synthetic fixed demonstration weights"}
+            "generation_embeddings":mat(vocab,hidden),"weight_origin":"synthetic fixed demonstration weights"}
 
 
 @dataclass

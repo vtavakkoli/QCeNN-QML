@@ -66,3 +66,16 @@ def test_structure_of_full_qiskit_circuit():
     assert q.count_ops().get("measure",0)==len(p.output_wires)
     assert not q.count_ops().get("reset",0)
     assert all(i.operation.name!="measure" for i in q.data[:-len(p.output_wires)])
+
+
+def test_two_generated_tokens_remain_inside_same_program():
+    f=Format()
+    g,outs=decoder_graph(demo_spec(),f,generation_steps=2,token_only=True)
+    p=compile_graph(g,outs)
+    assert len(outs)==2
+    assert any(n.kind=="token_embedding_lookup" for n in g.nodes)
+    for x in ([1.,-.5,.5,1.],[-1.,.5,0.,-.5]):
+        actual,clean=run_basis(p,pack_input(f,x))
+        expect=g.reference(x,outs)
+        assert clean and actual==expect[0]+(expect[1]<<f.bits)
+    assert resources(g,outs)["state_reencodings"]==0
