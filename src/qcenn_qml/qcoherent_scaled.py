@@ -40,6 +40,12 @@ class ScaledGraph(Graph):
     def unary(self,name,a,fn): return self.node(name,(a,),fn)
     def binary(self,name,a,b,fn): return self.node(name,(a,b),fn)
 
+    def sigmoid(self,a):
+        return self.unary("sigmoid",a,lambda x:1/(1+math.exp(-x)) if x>=0 else math.exp(x)/(1+math.exp(x)))
+
+    def softplus(self,a):
+        return self.unary("softplus",a,lambda x:max(x,0.)+math.log1p(math.exp(-abs(x))))
+
     def norm(self,x,gains=None,*,rms=True):
         n=len(x)
         square=self.sum(self.scale(self.mul(a,a),1/n if rms else 1.) for a in x)
@@ -84,13 +90,15 @@ class ScaledGraph(Graph):
         if not all(math.isfinite(x) for x in vals): raise ValueError("Nonfinite float trace")
         return vals
 
-    def calibrate(self,inputs,*,headroom=1.15):
+    def calibrate(self,inputs,*,headroom=1.15,percentile=.98):
         if self.scales is not None: raise RuntimeError("Scales already frozen")
-        if len(inputs)<2 or headroom<1 or not math.isfinite(headroom): raise ValueError("Calibration bank/headroom")
-        peaks=[0.]*len(self.nodes)
-        for row in inputs:
-            for i,v in enumerate(self.floating(row)):
-                peaks[i]=max(peaks[i],abs(v))
+        if len(inputs)<2 or headroom<1 or not math.isfinite(headroom) or not 0<percentile<=1:
+            raise ValueError("Calibration bank/headroom/percentile")
+        traces=[self.floating(row) for row in inputs]
+        def robust(values):
+            vals=sorted(abs(x) for x in values if x!=0)
+            return vals[max(0,math.ceil(percentile*len(vals))-1)] if vals else 0.
+        peaks=[robust(row[i] for row in traces) for i in range(len(self.nodes))]
         for i,domain in self.embedding_domains.items():
             peaks[i]=max(peaks[i],*(abs(x) for x in domain))
         # Conservative nonzero floor for nodes unseen during calibration.
