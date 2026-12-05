@@ -79,3 +79,14 @@ def test_two_generated_tokens_remain_inside_same_program():
         expect=g.reference(x,outs)
         assert clean and actual==expect[0]+(expect[1]<<f.bits)
     assert resources(g,outs)["state_reencodings"]==0
+
+
+def test_independent_decoder_reference():
+    from qcenn_qml.qwen35_qcoherent_reference import reference_decoder
+    f=Format(); spec=demo_spec()
+    for steps in (1,2,3):
+        g,outs=decoder_graph(spec,f,generation_steps=steps)
+        for x in ([1.,-.5,.5,1.],[-1.,.5,0.,-.5],[0.,0.,0.,0.]):
+            r,stats=reference_decoder(spec,f,x,steps)
+            assert r==g.reference(x,outs)
+            assert stats["quantized_values"]>0

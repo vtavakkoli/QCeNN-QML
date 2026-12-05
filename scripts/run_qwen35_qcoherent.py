@@ -4,11 +4,13 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import math
 from pathlib import Path
 import random
 from time import perf_counter
 import zipfile
 
+from qcenn_qml.qwen35_qcoherent_reference import reference_decoder
 from qcenn_qml.qwen35_qcoherent import (
     VERSION,Format,decoder_graph,demo_spec,resources,compile_graph,pack_input,run_basis,circuit,full_register_estimate,
 )
@@ -113,19 +115,25 @@ def main():
         report["resources"].update(compile_seconds=perf_counter()-tick,gate_counts=prog.counts)
         packed=[]; expected=[]
         for label,x in zip(labels,vals,strict=True):
-            code=pack_input(fmt,x); ref=g.reference(x,outs)
+            code=pack_input(fmt,x)
+            ref,precision=reference_decoder(spec,fmt,x,args.generate,args.token_only)
+            if ref!=g.reference(x,outs): raise RuntimeError("Independent numerical reference/graph mismatch")
             want=sum(v<<(fmt.bits*j) for j,v in enumerate(ref))
             tick=perf_counter(); got,clean=run_basis(prog,code)
             row={"input":label,"input_integer_code":code,"output_integer_code":got,
                  "reference_integer_code":want,"workspace_clean":clean,"parity":got==want,
                  "token_indices":ref[:args.generate],"token_ids":[spec["vocab_ids"][i] for i in ref[:args.generate]],
-                 "basis_gate_sim_seconds":perf_counter()-tick}
+                 "basis_gate_sim_seconds":perf_counter()-tick,
+                 "input_nonzero_words":sum(fmt.encode(v)!=0 for v in x),
+                 "precision_diagnostics":precision}
             if not args.token_only: row["last_logits"]=[fmt.decode(v) for v in ref[args.generate:]]
             report["cases"].append(row); dump(out/"report.json",report)
             if not clean or got!=want: raise RuntimeError("Reversible gate/reference mismatch")
             packed.append(code); expected.append(want)
         report["basis_verification"]="PASS"
-        report["distinct_output_tokens"]=len({tuple(r["token_indices"]) for r in report["cases"]})
+        report["distinct_output_sequences"]=len({tuple(r["token_indices"]) for r in report["cases"]})
+        report["independent_numerical_reference"]="PASS"
+        report["degenerate_output_warning"]=report["distinct_output_sequences"]==1
         if args.engine=="aer":
             import qiskit
             from qiskit import qpy
@@ -162,7 +170,11 @@ def main():
             run("basis-first",circuit(prog,packed[0]),{expected[0]})
             if len(packed)>1 and packed[0]!=packed[1]:
                 n=len(prog.output_wires)
-                run("superposition",circuit(prog,packed[0],second=packed[1]),{expected[0],expected[1]|(1<<n)})
+                branches=run("superposition",circuit(prog,packed[0],second=packed[1]),{expected[0],expected[1]|(1<<n)})
+                left=branches.get(expected[0],0); right=branches.get(expected[1]|(1<<n),0)
+                if abs(left-right)>6*math.sqrt(args.shots):
+                    raise RuntimeError("Unexpected superposition branch balance")
+                report["superposition_branch_counts"]=[left,right]
             if args.phase_witness:
                 pair=next(((i,j) for i in range(len(packed)) for j in range(i+1,len(packed))
                            if expected[i]!=expected[j]),None)
@@ -180,6 +192,8 @@ def main():
         dump(out/"report.json",report)
         with zipfile.ZipFile(out/"research-results.zip","w",compression=zipfile.ZIP_DEFLATED) as z:
             for path in sorted(out.glob("*.json")): z.write(path,path.name)
+        with zipfile.ZipFile(out/"research-results.zip") as z:
+            if z.testzip() is not None: raise RuntimeError("Archive CRC failure")
         print("STATUS",report["status"],out,flush=True)
 
 
