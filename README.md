@@ -83,6 +83,10 @@ The default 4-bit/rank-8 design uses AdamW and teacher-student distillation with
 
 A separate experimental backend uses signed amplitude-interference circuits for all selected full-attention Q/K and DeltaNet causal Q/K and K/K dot products, keeping the trained 4-bit adapter checkpoint frozen. Host normalization, softmax, value aggregation and recurrence remain classical. Circuit widths are bounded to 10 qubits, actual sampled counts are required, and no measured quality or acceleration claim is made before execution. See [measured reference experiment](docs/QWEN35_MEASURED.md).
 
+## QCoherent V4.2 — full-width numerical target
+
+All 24 text decoder layers, full dimensions/heads/vocabulary, independent streaming fixed-scale numerical evaluation and exact scoped integer MAC circuits. The full quantum lowering remains unimplemented; quantum mode explicitly refuses fallback. See [V4.2 documentation](docs/QCOHERENT_V42.md).
+
 ## QCoherent V4.1 — scale-aware arithmetic and workspace recycling
 
 Static per-register calibration, independent floating-slice diagnostics, quality gates, Boolean synthesis and reversible workspace checkpointing. See [V4.1 documentation](docs/QCOHERENT_V41.md). This remains a narrow prototype, not a full pretrained model conversion.
