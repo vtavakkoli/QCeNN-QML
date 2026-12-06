@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -e '.[test]'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e '.[accelerated,test,teacher]' 'transformers==5.25.1'
       - run: python -m compileall -q src/qcenn_qml/qcoherent_full.py src/qcenn_qml/reversible_integer.py scripts/run_qcoherent_v42.py
       - run: PYTHONPATH=src python -m pytest -q tests/test_qcoherent_v42.py

@@ -13,63 +13,125 @@ import torch.nn.functional as F
 from .qwen35_hybrid import module_map
 from .qwen35_extended import decoder_modules
 
-VERSION="qcoherent-full-width-target-v4.2"
+VERSION="qcoherent-full-width-target-v4.3"
 
 
 class StaticArithmetic:
-    """Named tensor-register quantization; immutable scales after calibration.
+    """Immutable offline register scales, optionally channel/head resolved.
 
-    Floating-point tensor primitives are used to evaluate a numerical target.
-    This is not integer gate execution or a proof of reversible lowering.
+    Classical FP32 macro evaluation, not a quantum backend. Mixed bit widths
+    control rounding only. Wide accumulator/nonlinear gate lowering remains
+    a separate task; no runtime re-estimation of activation scales.
     """
-    def __init__(self,bits=16,mode="calibrate",scales=None,headroom=1.1):
+    def __init__(self,bits=16,mode="calibrate",scales=None,headroom=1.1,*,
+                 scale_mode="tensor",critical_bits=None,scale_format="linear",
+                 diagnostics=True):
         if not 8<=bits<=24 or mode not in ("calibrate","fixed","float"):
             raise ValueError("Invalid arithmetic format")
         if not math.isfinite(headroom) or headroom<1: raise ValueError("Headroom")
+        if scale_mode not in ("tensor","channel") or scale_format not in ("linear","pow2"):
+            raise ValueError("Invalid scale mode/format")
+        if critical_bits is not None and not bits<=critical_bits<=24:
+            raise ValueError("Critical width must be >= default and <=24")
         self.bits=bits; self.mode=mode; self.headroom=headroom
+        self.scale_mode=scale_mode; self.scale_format=scale_format
+        self.critical_bits=bits if critical_bits is None else critical_bits
+        self.diagnostics=diagnostics
         self.limit=(1<<(bits-1))-1
         self.scales=dict(scales or {}); self.peaks={}; self.calls=Counter(); self.words=Counter()
-        self.saturated={}; self.rounded={}; self.shapes={}
-        if mode=="fixed" and (not self.scales or any(not math.isfinite(s) or s<=0 for s in self.scales.values())):
-            raise ValueError("Valid frozen scales required")
+        self.saturated={}; self.rounded={}; self.shapes={}; self.widths={}; self._device_scales={}
+        if mode=="fixed" and not self.scales: raise ValueError("Frozen scales required")
+
+    def width(self,name):
+        # Higher precision on cancellation, denominator, normalization,
+        # recurrence and probability operations. No float bypass.
+        critical=(".square",".moment",".epsilon",".inverse_root",".sqrt",
+                  ".normalize",".rescale",".sum",".step",".divide",".dequantize",
+                  ".softmax_gap",".score_scale",".softmax",".exp",".state",
+                  ".aged",".predict",".innovation",".beta_write",".outer",
+                  ".read",".residual1",".residual2",".conv_product",".conv_sum")
+        return self.critical_bits if name.endswith(critical) else self.bits
+
+    def _peak(self,name,x):
+        if self.scale_mode=="tensor" or x.ndim==0 or name.startswith("lm_head"):
+            return x.detach().abs().amax()
+        # Context positions and convolution history are variable-length axes.
+        # Reduce them instead of tying the calibrated scale to one prefix.
+        varying=(name.startswith(tuple(str(i)+".attention." for i in range(24))) and
+                 name.endswith((".score",".score_scale",".softmax_gap",".exp",".sum",".softmax")))
+        if varying or name.endswith(".conv_product"):
+            return x.detach().abs().amax(-1,keepdim=True) if x.ndim>=2 else x.detach().abs().amax()
+        if x.ndim<=2:
+            return x.detach().abs()
+        # Delta state is [head,key,value]; retain head/value, reduce key.
+        return x.detach().abs().amax(dim=tuple(range(1,x.ndim-1)),keepdim=True)
 
     def __call__(self,name,x):
         x=x.float()
         self.calls[name]+=1; self.words[name]+=x.numel()
-        shape=tuple(x.shape)
-        old=self.shapes.get(name)
+        shape=tuple(x.shape); old=self.shapes.get(name)
         if old is None or math.prod(shape)>math.prod(old): self.shapes[name]=shape
+        bits=self.width(name); self.widths[name]=bits; limit=(1<<(bits-1))-1
         if self.mode=="float": return x
         if self.mode=="calibrate":
-            p=x.detach().abs().amax()
+            p=self._peak(name,x)
+            if name in self.peaks and self.peaks[name].shape!=p.shape:
+                raise RuntimeError("Calibration scale shape changed: "+name)
             self.peaks[name]=p if name not in self.peaks else torch.maximum(self.peaks[name],p)
             return x
         if name not in self.scales: raise RuntimeError("Missing frozen scale: "+name)
-        s=self.scales[name]; raw=(x/s).round()
-        c=raw.clamp(-self.limit-1,self.limit)
-        sat=((raw<-self.limit-1)|(raw>self.limit)).sum()
-        zero=((c==0)&(x!=0)).sum()
-        self.saturated[name]=sat if name not in self.saturated else self.saturated[name]+sat
-        self.rounded[name]=zero if name not in self.rounded else self.rounded[name]+zero
+        key=(name,str(x.device))
+        if key not in self._device_scales:
+            s=torch.as_tensor(self.scales[name],device=x.device,dtype=torch.float32)
+            if not bool(torch.isfinite(s).all() and (s>0).all()):
+                raise ValueError("Invalid frozen scale: "+name)
+            self._device_scales[key]=s
+        s=self._device_scales[key]
+        if torch.broadcast_shapes(s.shape,x.shape)!=x.shape:
+            raise RuntimeError("Frozen scale does not match register: "+name)
+        raw=(x/s).round()
+        c=raw.clamp(-limit-1,limit)
+        if self.diagnostics:
+            sat=((raw<-limit-1)|(raw>limit)).sum()
+            zero=((c==0)&(x!=0)).sum()
+            self.saturated[name]=sat if name not in self.saturated else self.saturated[name]+sat
+            self.rounded[name]=zero if name not in self.rounded else self.rounded[name]+zero
         return c*s
 
     def freeze(self):
         if self.mode!="calibrate" or not self.peaks: raise RuntimeError("Calibration not run")
-        peaks={k:float(v) for k,v in self.peaks.items()}
-        if not all(math.isfinite(v) for v in peaks.values()): raise RuntimeError("Nonfinite calibration")
-        return {k:max(v*self.headroom/self.limit,1e-20) for k,v in peaks.items()}
+        result={}
+        for name,value in self.peaks.items():
+            p=value.detach().cpu()
+            if not bool(torch.isfinite(p).all()): raise RuntimeError("Nonfinite calibration: "+name)
+            # Unseen zero coordinates get the enclosing register range rather
+            # than a near-zero scale that immediately saturates on new input.
+            p=torch.where(p>0,p,p.amax().clamp_min(1e-12))
+            s=(p*self.headroom/((1<<(self.width(name)-1))-1)).clamp_min(1e-20)
+            if self.scale_format=="pow2": s=torch.exp2(torch.ceil(torch.log2(s)))
+            result[name]=s.tolist()
+        return result
 
     def report(self):
         saturated={k:int(v) for k,v in self.saturated.items()}
         rounded={k:int(v) for k,v in self.rounded.items()}
         total=sum(self.words.values())
-        return {"mode":self.mode,"bits":self.bits,"named_registers":len(self.calls),
-                "operation_calls":sum(self.calls.values()),"quantized_values":total if self.mode=="fixed" else 0,
-                "saturated_values":sum(saturated.values()),"rounded_to_zero":sum(rounded.values()),
-                "saturation_fraction":sum(saturated.values())/max(total,1),
-                "rounding_fraction":sum(rounded.values())/max(total,1),
-                "calls":dict(self.calls),"maximum_shapes":self.shapes,
-                "saturation_by_register":saturated}
+        worst=sorted(self.words,key=lambda k:saturated.get(k,0)/max(self.words[k],1),reverse=True)[:30]
+        return {"mode":self.mode,"bits":self.bits,"critical_bits":self.critical_bits,
+                "scale_mode":self.scale_mode,"scale_format":self.scale_format,
+                "named_registers":len(self.calls),"operation_calls":sum(self.calls.values()),
+                "quantized_values":total if self.mode=="fixed" else 0,
+                "diagnostics_enabled":self.diagnostics,
+                "saturated_values":sum(saturated.values()) if self.diagnostics else None,
+                "rounded_to_zero":sum(rounded.values()) if self.diagnostics else None,
+                "saturation_fraction":sum(saturated.values())/max(total,1) if self.diagnostics else None,
+                "rounding_fraction":sum(rounded.values())/max(total,1) if self.diagnostics else None,
+                "calls":dict(self.calls),"maximum_shapes":self.shapes,"register_bits":self.widths,
+                "words_by_register":dict(self.words),"saturation_by_register":saturated,
+                "rounded_to_zero_by_register":rounded,
+                "most_saturated_registers":[{"register":k,"bits":self.widths[k],"words":self.words[k],
+                    "saturated":saturated.get(k,0),"fraction":saturated.get(k,0)/max(self.words[k],1),
+                    "rounded_to_zero":rounded.get(k,0)} for k in worst] if self.diagnostics and self.mode=="fixed" else []}
 
 
 def affine_update(state,q,k,v,decay,beta,op=lambda name,x:x):
