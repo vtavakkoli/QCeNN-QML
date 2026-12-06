@@ -332,3 +332,7 @@ See [LICENSE](LICENSE) for legally controlling terms, [NOTICE.md](NOTICE.md) for
 ## QCeNN-32 V5 (research branch)
 
 Strict <=32-logical-qubit amplitude circuits for a joint DeltaNet head, selected full-width coherent embedding rows, and full-input-width overlap probes. Full coherent LLM conversion remains unresolved. See [V5 scope and commands](docs/QCENN32_V5.md).
+
+## QCeNN-32 V5.1
+
+Signal-normalized hybrid query-dual history readout with actual finite-shot injection and strict circuit/shot budgets. Preserves V5 persistent memory as a separate baseline. See [V5.1 experiment and limitations](docs/QCENN32_V51.md).
