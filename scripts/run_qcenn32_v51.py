@@ -79,6 +79,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--v3-dir",required=True)
     p.add_argument("--output-dir",required=True)
+    p.add_argument("--candidate-dir",help="Optional V5.2 final checkpoint; pinned V3 remains teacher")
     p.add_argument("--expected-v3-sha",default="f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451")
     p.add_argument("--engine",choices=["plan","simulate"],default="simulate")
     p.add_argument("--device",default="cuda")
@@ -126,6 +127,13 @@ def main():
         if conf["candidate_sha256"]!=a.expected_v3_sha or conf.get("memory_version")!=MEMORY_VERSION:
             raise RuntimeError("Wrong pinned V3 checkpoint")
         report["identity"]={"model":a.model,"revision":a.revision,"v3_sha":conf["candidate_sha256"]}
+        teacher_bank,teacher_cal=bank,cal
+        if a.candidate_dir:
+            from qcenn_qml.qcenn32_v52 import VERSION as V52
+            bank,cal,trained=checked_state(model,Path(a.candidate_dir),a.device)
+            if trained.get("v52_version")!=V52 or trained.get("v52_parent_sha")!=a.expected_v3_sha or trained.get("block")!=conf["block"]:
+                raise RuntimeError("Invalid V5.2 candidate identity")
+            report["identity"]["v52_sha"]=trained["candidate_sha256"]
         _,delta=module_map(model)
         if not set(a.layers)<=set(delta): raise ValueError("Only DeltaNet layers supported")
         if max(a.token_ids)>=model.get_input_embeddings().weight.shape[0]: raise ValueError("Invalid token ID")
@@ -146,6 +154,13 @@ def main():
         with torch.inference_mode():
             ref=forward(model,ids,bank,cal,NEW,shots=conf["training_shots"],noise=0.,
                         seed=a.seed,block=conf["block"],persistent=True)
+            teacher=forward(model,ids,teacher_bank,teacher_cal,NEW,shots=conf["training_shots"],noise=0.,seed=a.seed,block=conf["block"],persistent=True) if a.candidate_dir else ref
+            if a.columns=="all" and a.prefixes=="all" and a.engine=="simulate":
+                from qcenn_qml.qcenn32_v52 import ShotAwareBackend
+                exact_backend=ShotAwareBackend(device=a.device,seed=a.seed,shots=a.shots,block=conf["block"],layers=a.layers,heads=a.heads,mode="exact")
+                with qfull(model,bank,cal,exact_backend):
+                    exact_logits=model(input_ids=ids,use_cache=False).logits[0].float()
+                report["exact_injection_control"]={"top1_agreement":float((exact_logits.argmax(-1)==ref.argmax(-1)).float().mean()),"relative_logit_rmse":float((exact_logits-ref).norm()/ref.norm().clamp_min(1e-30))}
             with qfull(model,bank,cal,backend):
                 actual=model(input_ids=ids,use_cache=False).logits[0].float()
         if backend.seen!=set(a.layers) or len(report["readouts"])!=n:
@@ -158,6 +173,11 @@ def main():
         logits={"injected_sampled_coordinates":n if a.inject else 0,
                 "top1_agreement":float((actual.argmax(-1)==ref.argmax(-1)).float().mean()),
                 "relative_logit_rmse":float((actual-ref).norm()/ref.norm().clamp_min(1e-30))}
+        top=ref.topk(2,-1)
+        logits.update(v3_teacher_top1_agreement=float((actual.argmax(-1)==teacher.argmax(-1)).float().mean()),
+                      v3_teacher_relative_logit_rmse=float((actual-teacher).norm()/teacher.norm().clamp_min(1e-30)),
+                      clean_candidate_vs_v3_top1=float((ref.argmax(-1)==teacher.argmax(-1)).float().mean()),
+                      token_diagnostics=[{"position":j,"clean_top1":int(top.indices[j,0]),"sampled_top1":int(actual[j].argmax()),"clean_margin":float(top.values[j,0]-top.values[j,1])} for j in range(len(ref))])
         report["model_diagnostic"]=logits
         fails=[]
         s=report["readout_summary"]
@@ -167,6 +187,8 @@ def main():
         if a.inject:
             if logits["relative_logit_rmse"]>a.max_logit_rmse: fails.append("injected logit RMSE")
             if logits["top1_agreement"]<a.min_top1: fails.append("injected top1")
+            if logits["v3_teacher_top1_agreement"]<a.min_top1: fails.append("V3 teacher top1")
+            if logits["v3_teacher_relative_logit_rmse"]>a.max_logit_rmse: fails.append("V3 teacher logit RMSE")
         report["quality_failures"]=fails; report["quality_gate_passed"]=not fails
         report["executed_circuits"]=sum(int(x["executed"]) for x in report["circuits"])
         report["maximum_circuit_width"]=max(x.get("compiled_qubits",x["logical_qubits"]) for x in report["circuits"])

@@ -336,3 +336,7 @@ Strict <=32-logical-qubit amplitude circuits for a joint DeltaNet head, selected
 ## QCeNN-32 V5.1
 
 Signal-normalized hybrid query-dual history readout with actual finite-shot injection and strict circuit/shot budgets. Preserves V5 persistent memory as a separate baseline. See [V5.1 experiment and limitations](docs/QCENN32_V51.md).
+
+## QCeNN-32 V5.2
+
+Shot-aware classical adapter fine-tuning with ideal binomial noise, clean preservation, independent validation and actual sampled checkpoint re-evaluation. See [training protocol](docs/QCENN32_V52.md).
