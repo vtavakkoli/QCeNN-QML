@@ -328,3 +328,7 @@ Related research: [QCeNN-MI](https://github.com/vtavakkoli/QCeNN-MI) — Vahid T
 If you publish research, benchmarks, presentations, or reports materially using this repository, you must also cite QCeNN-QML using [CITATION.cff](CITATION.cff). To request a commercial license and pricing, contact the copyright holder through [the GitHub repository](https://github.com/vtavakkoli/QCeNN-QML). No fixed price or automatic payment authorization is offered here.
 
 See [LICENSE](LICENSE) for legally controlling terms, [NOTICE.md](NOTICE.md) for attribution and upstream provenance, and [CITATION.cff](CITATION.cff) for the recommended software citation. Versions previously distributed under MIT retain their original MIT permissions; this change does not retroactively remove them.
+
+## QCeNN-32 V5 (research branch)
+
+Strict <=32-logical-qubit amplitude circuits for a joint DeltaNet head, selected full-width coherent embedding rows, and full-input-width overlap probes. Full coherent LLM conversion remains unresolved. See [V5 scope and commands](docs/QCENN32_V5.md).
