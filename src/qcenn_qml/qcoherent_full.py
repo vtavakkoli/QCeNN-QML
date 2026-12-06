@@ -226,6 +226,9 @@ class FullDecoder:
         h=torch.stack(hist,-1)
         conv=a(p+".conv_product",h*kernel[:,-len(hist):])
         conv=a(p+".conv_sum",conv.sum(-1))
+        # Only the preceding width-1 samples are required at the next step.
+        if width==1: hist.clear()
+        elif len(hist)>=width: del hist[:-width+1]
         if m.conv1d.bias is not None: conv=a(p+".conv_bias",conv+m.conv1d.bias.float())
         qkv=self.silu(p+".conv_silu",conv)
         q,k,v=qkv.split((m.key_dim,m.key_dim,m.value_dim))
