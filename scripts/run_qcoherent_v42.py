@@ -56,6 +56,10 @@ def main():
     p.add_argument("--output-dir",required=True)
     p.add_argument("--bits",type=int,default=16)
     p.add_argument("--headroom",type=float,default=1.1)
+    p.add_argument("--critical-bits",type=int,default=None)
+    p.add_argument("--scale-mode",choices=["tensor","channel"],default="tensor")
+    p.add_argument("--scale-format",choices=["linear","pow2"],default="linear")
+    p.add_argument("--no-diagnostics",action="store_true",help="Disable saturation counts, not numerical quality checks")
     p.add_argument("--calibration-windows",type=int,default=4)
     p.add_argument("--test-windows",type=int,default=4)
     p.add_argument("--seq-len",type=int,default=32)
@@ -74,6 +78,8 @@ def main():
         p.error("Full-model quantum gate lowering is NOT implemented. Refusing classical fallback. Use numerical or inventory.")
     if not 8<=args.bits<=24 or min(args.calibration_windows,args.test_windows,args.threads,args.context_inventory)<1 or args.seq_len<2 or args.generate<0:
         p.error("Invalid evaluation configuration")
+    if args.critical_bits is not None and not args.bits<=args.critical_bits<=24:
+        p.error("Critical width must be between default bits and 24")
     if not 0<=args.min_agreement<=1 or args.max_logit_rmse<=0 or args.max_nll_increase<0:
         p.error("Invalid quality thresholds")
     torch.set_float32_matmul_precision("highest")
@@ -97,14 +103,19 @@ def main():
         report["identity"]={"model":args.model,"revision":args.revision,"v3_sha":conf["candidate_sha256"],
                             "full_pretrained_text_dimensions":True,"all_original_text_weights_available":True,
                             "multimodal_vision_path":False}
-        a=StaticArithmetic(args.bits,"calibrate",headroom=args.headroom)
+        policy=dict(scale_mode=args.scale_mode,critical_bits=args.critical_bits,scale_format=args.scale_format,
+                    diagnostics=not args.no_diagnostics)
+        a=StaticArithmetic(args.bits,"calibrate",headroom=args.headroom,**policy)
         d=FullDecoder(model,bank,cal,a,weight_cache=args.weight_cache)
         report["resource_inventory"]=d.resource_inventory(args.context_inventory,args.bits)
+        report["resource_inventory"]["uniform_width_only"]=True
+        report["resource_inventory"]["maximum_register_bits"]=args.critical_bits or args.bits
+        report["resource_inventory"]["mixed_precision_inventory_not_compiled"]=True
         print("INVENTORY",json.dumps(report["resource_inventory"]),flush=True)
         if args.engine=="inventory":
             report["status"]="INVENTORY_COMPLETE"; return
         paths,manifest=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",".parquet",WIKITEXT_REVISION)
-        tokens=tok.encode("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()),add_special_tokens=False)
+        tokens=tok.encode("\n\n".join(x["text"] for x in read_rows(paths) if x["text"].strip()),add_special_tokens=False,verbose=False)
         rng=random.Random(args.seed)
         n=args.seq_len
         offsets=rng.sample(list(range(8192,len(tokens)-n+1,n)),args.calibration_windows+args.test_windows)
@@ -119,12 +130,12 @@ def main():
                     raise RuntimeError("Incomplete decoder visit coverage")
                 print("CALIBRATION",j+1,"/",len(cals),flush=True)
             scales=a.freeze()
-            dump(out/"scales.json",{"bits":args.bits,"headroom":args.headroom,"scales":scales,
+            dump(out/"scales.json",{"bits":args.bits,"headroom":args.headroom,"policy":policy,"scales":scales,
                                    "base_revision":args.revision,"v3_sha":conf["candidate_sha256"],"data":report["data"]})
             report["scales_sha256"]=hashlib.sha256((out/"scales.json").read_bytes()).hexdigest()
             report["calibration"]=a.report()
-            fixed=StaticArithmetic(args.bits,"fixed",scales=scales)
-            floating=StaticArithmetic(args.bits,"float")
+            fixed=StaticArithmetic(args.bits,"fixed",scales=scales,**policy)
+            floating=StaticArithmetic(args.bits,"float",**policy)
             for j,off in enumerate(tests):
                 seq=tokens[off:off+n]; ids=torch.tensor([seq],device=args.device,dtype=torch.long)
                 target=ids[0,1:]
@@ -151,6 +162,7 @@ def main():
             report["evaluation"]={k:aggregate([row[k] for row in report["rows"]])
                                   for k in ("fixed_vs_float","fixed_vs_v3","float_vs_v3")}
             report["arithmetic_diagnostics"]=fixed.report()
+            print("SATURATION",json.dumps(report["arithmetic_diagnostics"]["most_saturated_registers"],indent=2),flush=True)
             fail=[]
             for key in ("fixed_vs_float","fixed_vs_v3"):
                 m=report["evaluation"][key]
