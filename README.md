@@ -340,3 +340,7 @@ Signal-normalized hybrid query-dual history readout with actual finite-shot inje
 ## QCeNN-32 V5.2
 
 Shot-aware classical adapter fine-tuning with ideal binomial noise, clean preservation, independent validation and actual sampled checkpoint re-evaluation. See [training protocol](docs/QCENN32_V52.md).
+
+## QCeNN-32 V5.3
+
+Batched sampled experiments for all recurrent heads across test windows, all six full-attention layers, and budget-gated full-model hybrid arithmetic. See [V5.3 experiment protocol and boundaries](docs/QCENN32_V53.md).
