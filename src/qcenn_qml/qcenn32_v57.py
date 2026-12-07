@@ -100,6 +100,25 @@ class V57Backend(V56Backend):
         if precision.sample_families:
             self.measure_families.intersection_update(precision.sample_families)
 
+    def linear(self,i,kind,x,weight,bias=None):
+        tiles=getattr(self,"probe_tiles",None)
+        targets={"projection-in_proj_qkv","projection-out_proj",
+                 "mlp-up_proj","mlp-down_proj","adapter-q-adapt-a",
+                 "adapter-k-adapt-a","adapter-out-adapt-a"}
+        if tiles is not None and i==0 and kind in targets and not any(
+                t["operator"]==kind for t in tiles):
+            # One deterministic, seeded 32-coordinate tile per selected operator.
+            # These are actual layer-0 operands; the probe is not a full dot.
+            rng=np.random.default_rng(self.precision.seed+sum(map(ord,kind)))
+            width=x.shape[-1]
+            row=int(rng.integers(len(weight)))
+            start=int(rng.integers(max(1,width-32+1)))
+            stop=min(start+32,width)
+            tiles.append({"operator":kind,"row":row,"start":start,
+                "a":x.detach().reshape(-1,width)[0,start:stop].float().cpu().numpy().copy(),
+                "b":weight.detach()[row,start:stop].float().cpu().numpy().copy()})
+        return super().linear(i,kind,x,weight,bias)
+
     def swiglu(self,i,gate,up):
         if not self.precision.fused_swiglu:
             return super().swiglu(i,gate,up)
