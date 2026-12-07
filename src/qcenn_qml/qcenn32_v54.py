@@ -38,6 +38,9 @@ def _init_worker(threads):
 def _build(op, job, width):
     from qiskit import QuantumCircuit
     from qiskit.circuit.library import UCRYGate
+    if op == "fused_swiglu_v57":
+        from .qcenn32_v57_kernels import fused_swiglu_circuit
+        return fused_swiglu_circuit(*job[1:])
     if op == "overlap":
         qc, scale = real_overlap(job[1], job[2], width)
         return qc, {"norm_product": scale}
@@ -68,6 +71,9 @@ def _build(op, job, width):
 
 def _decode(op, counts, meta, shots):
     if sum(counts.values()) != shots: raise RuntimeError("Shot count mismatch")
+    if op == "fused_swiglu_v57":
+        from .qcenn32_v57_kernels import decode_fused
+        return decode_fused(counts,shots,meta), {}
     if op == "overlap":
         return decode_signed(counts,shots,meta["norm_product"]), {}
     if op == "product":
