@@ -1,0 +1,307 @@
+#!/usr/bin/env python
+"""V5.5 parallel precision/scoped decoder experiments (classical embedding).
+
+One immutable candidate, full vocabulary, independent test windows, no
+classical fallback for selected operators. Full is a hybrid arithmetic
+experiment, not a fully coherent quantum LLM.
+"""
+import argparse
+import os
+import fcntl
+import hashlib
+import json
+import math
+from pathlib import Path
+import random
+from time import perf_counter
+import zipfile
+import numpy as np
+import torch
+
+from qcenn_qml.qcenn32_v54 import ARITHMETIC,classical_embedding
+from qcenn_qml.qcenn32_v55 import VERSION,PrecisionMeasured,V55Backend,shots_for,capture_layers,hidden_errors
+from qcenn_qml.qcenn32_v53 import summarize_metrics,bootstrap_windows
+from qcenn_qml.qcenn32_v52 import VERSION as V52
+from qcenn_qml.qwen35_qmemory import MEMORY_VERSION
+from qcenn_qml.qwen35_qfull import NEW,qfull
+from qcenn_qml.qwen35_hybrid import module_map
+from qcenn_qml.qwen35_fast_eval import dataset_files,read_rows,WIKITEXT_REVISION
+from run_qwen35_final import base,checked_state,dump,source
+from run_qwen35_qfull import forward
+
+def windows(tok,a):
+    if a.token_ids:
+        seq=[int(x) for x in a.token_ids.split(",")]
+        if a.windows!=1 or a.shards!=1 or len(seq)!=a.seq_len:
+            raise ValueError("Explicit token IDs require one unsharded window of matching length")
+        return [(0,seq)],{"source":"explicit diagnostic","independent_test_windows":False}
+    paths,meta=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/test-",".parquet",WIKITEXT_REVISION)
+    text="\n\n".join(r["text"] for r in read_rows(paths) if r["text"] and r["text"].strip())
+    tokens=tok.encode(text,add_special_tokens=False,verbose=False)
+    # Avoid overlap with V5.2's default 32 held-out 64-token windows.
+    old=random.Random(20261211+701).sample(list(range(0,len(tokens)-64+1,64)),32)
+    starts=[i for i in range(8192,len(tokens)-a.seq_len+1,a.seq_len)
+            if all(i+a.seq_len<=o or i>=o+64 for o in old)]
+    if len(starts)<a.windows: raise RuntimeError("Insufficient independent windows")
+    selected=random.Random(a.window_seed).sample(starts,a.windows)
+    rows=[(j,tokens[o:o+a.seq_len]) for j,o in enumerate(selected) if j%a.shards==a.shard_index]
+    return rows,{"source":"official WikiText-2 test split; prior project runs used this corpus",
+        "files":meta,"all_offsets":selected,"excluded_v52_offsets":old,
+        "independent_test_windows":True,"window_seed":a.window_seed}
+
+def metrics(z,ref,teacher,ids,index):
+    # All real next-token predictions, not the unlabelled final position.
+    z,ref,teacher=[x[:-1].float() for x in (z,ref,teacher)]
+    y=ids[0,1:].cpu()
+    row={"window":index,"predictions":len(y)}
+    for name,p in (("measured",z),("candidate",ref),("teacher",teacher)):
+        row[name+"_nll_sum"]=float(-p.log_softmax(-1).gather(-1,y[:,None]).sum())
+        row[name+"_target_matches"]=int((p.argmax(-1)==y).sum())
+    for name,p in (("candidate",ref),("teacher",teacher)):
+        row[name+"_matches"]=int((p.argmax(-1)==z.argmax(-1)).sum())
+        row[name+"_sse"]=float((p.double()-z.double()).square().sum())
+        row[name+"_energy"]=float(p.double().square().sum())
+    row["clean_teacher_matches"]=int((ref.argmax(-1)==teacher.argmax(-1)).sum())
+    row["token_predictions"]=[{"position":j,"target":int(y[j]),
+        "measured_top1":int(z[j].argmax()),"candidate_top1":int(ref[j].argmax()),
+        "teacher_top1":int(teacher[j].argmax()),
+        "candidate_margin":float(ref[j].topk(2).values.diff().abs().item())}
+        for j in range(len(y))]
+    return row
+
+def summary(rows,seed):
+    s=summarize_metrics(rows)
+    for k in ("measured","candidate","teacher"):
+        s[k+"_next_token_accuracy"]=sum(r[k+"_target_matches"] for r in rows)/s["predictions"]
+    s["clean_teacher_top1"]=sum(r["clean_teacher_matches"] for r in rows)/s["predictions"]
+    s["bootstrap"]=bootstrap_windows(rows,seed)
+    return s
+
+def gates(s,a):
+    return [k for k,failed in (
+        ("candidate top1",s["candidate_top1"]<a.min_top1),
+        ("teacher top1",s["teacher_top1"]<a.min_top1),
+        ("candidate logit RMSE",s["candidate_logit_rmse"]>a.max_logit_rmse),
+        ("teacher logit RMSE",s["teacher_logit_rmse"]>a.max_logit_rmse),
+        ("teacher NLL increase",s["delta_nll_vs_teacher"]>a.max_nll_increase)) if failed]
+
+def verify_scope(b,full,delta):
+    if b.mode in ("generalization","joint","full") and b.recurrent_layers!=set(delta):
+        raise RuntimeError("Missing recurrent layer")
+    if b.mode in ("attention","joint","full") and b.attention_layers!=set(full):
+        raise RuntimeError("Missing full-attention layer")
+    if b.mode=="full":
+        fam={k.split(":",2)[1] for k in b.planned}
+        if fam!=set(ARITHMETIC)|{"recurrence"} or b.embedding_calls!=0:
+            raise RuntimeError("Incomplete full-model arithmetic scope: "+str(fam))
+        for i in range(24):
+            if not any(k.startswith(f"{i}:mlp:") for k in b.planned):
+                raise RuntimeError("Missing MLP layer")
+        if "-1:head:lm-head" not in b.planned: raise RuntimeError("Missing LM head")
+
+def actual_counts(m,field="circuits"):
+    return {(int(layer),kind):v[field] for layer,rec in m.stats["layers"].items()
+            for kind,v in rec["kinds"].items()}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--experiment",choices=["generalization","attention","joint","full"],required=True)
+    p.add_argument("--v3-dir",required=True)
+    p.add_argument("--candidate-dir",default="results/qcenn32-v52-snapshot")
+    p.add_argument("--output-dir",required=True)
+    p.add_argument("--expected-v3-sha",default="f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451")
+    p.add_argument("--expected-candidate-sha",default="3c1170854aa804c86945067b39bf53deed13637b41776cbfa8abae7fb1a68afd")
+    p.add_argument("--device",default="cuda")
+    p.add_argument("--threads",type=int,default=16)
+    p.add_argument("--compile-workers",type=int,default=8)
+    p.add_argument("--worker-threads",type=int,default=1)
+    p.add_argument("--worker-chunk",type=int,default=16)
+    p.add_argument("--resume",action="store_true")
+    p.add_argument("--prefix-layers",type=int,default=24)
+    p.add_argument("--dense-block",type=int,default=0)
+    p.add_argument("--dense-shots",type=int,default=0)
+    p.add_argument("--critical-shots",type=int,default=0)
+    p.add_argument("--product-scale",choices=["row","dyadic"],default="dyadic")
+    p.add_argument("--checkpoint",choices=["v3","v52"],default="v3")
+    p.add_argument("--batch-circuits",type=int,default=128)
+    p.add_argument("--shots",type=int,default=4096)
+    p.add_argument("--max-qubits",type=int,default=16)
+    p.add_argument("--max-circuits",type=int,default=1000000)
+    p.add_argument("--max-total-shots",type=int,default=5000000000)
+    p.add_argument("--windows",type=int,default=16)
+    p.add_argument("--seq-len",type=int,default=8)
+    p.add_argument("--token-ids")
+    p.add_argument("--window-seed",type=int,default=20261213)
+    p.add_argument("--seed",type=int,default=20261214)
+    p.add_argument("--shards",type=int,default=1)
+    p.add_argument("--shard-index",type=int,default=0)
+    p.add_argument("--min-top1",type=float,default=.95)
+    p.add_argument("--max-logit-rmse",type=float,default=.05)
+    p.add_argument("--max-nll-increase",type=float,default=.05)
+    p.add_argument("--min-predictions",type=int,default=100)
+    p.add_argument("--plan-only",action="store_true")
+    p.add_argument("--execute-full",action="store_true")
+    p.add_argument("--save-logits",action="store_true")
+    a=p.parse_args()
+    if not 1<=a.prefix_layers<=24 or min(a.dense_block,a.dense_shots,a.critical_shots)<0 or (a.experiment!="full" and a.prefix_layers!=24):
+        p.error("Invalid precision/scope configuration")
+    if not 2<=a.seq_len<=128 or not 1<=a.max_qubits<=32 or min(a.threads,a.compile_workers,a.batch_circuits,a.shots,a.windows,a.shards,a.max_circuits,a.max_total_shots,a.min_predictions)<1:
+        p.error("Invalid resource limits")
+    if not 0<=a.shard_index<a.shards<=a.windows or min(a.worker_threads,a.worker_chunk)<1 or a.compile_workers*a.worker_threads>a.threads or a.threads>len(os.sched_getaffinity(0)):
+        p.error("Worker CPU budget exceeds requested/available cores")
+    if a.resume and a.plan_only: p.error("Cannot resume a plan-only run")
+    if a.checkpoint=="v52" and not a.candidate_dir: p.error("V5.2 candidate required")
+    if not 0<=a.shard_index<a.shards<=a.windows:
+        p.error("Invalid shard or compile allocation")
+    if not 0<=a.min_top1<=1 or not all(math.isfinite(x) and x>=0 for x in (a.max_logit_rmse,a.max_nll_increase)):
+        p.error("Invalid quality gates")
+    if a.experiment=="full" and a.prefix_layers==24 and not a.plan_only and not a.execute_full:
+        p.error("Full model is expensive; run --plan-only first, then explicitly --execute-full")
+    if a.experiment in ("attention","joint","full") and a.max_qubits<max(1,(a.seq_len-1).bit_length())+9:
+        p.error("Insufficient full-attention width (address + 8 score bits + flag)")
+    a.value_group=8; a.softmax_bits=8; a.softmax_fraction_bits=4; a.max_softmax_qubits=a.max_qubits
+    out=Path(a.output_dir); out.mkdir(parents=True,exist_ok=a.resume)
+    lock=(out/"run.lock").open("a")
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    if a.resume and not (out/"batch-checkpoint.sqlite").is_file():
+        p.error("No V5.5 checkpoint exists")
+    if a.resume:
+        old=json.loads((out/"report.json").read_text())
+        previous={k:v for k,v in old["configuration"].items() if k not in ("resume","model","revision","planned_circuits")}
+        current={k:v for k,v in vars(a).items() if k not in ("resume","model","revision","planned_circuits")}
+        if previous!=current: p.error("Resume requires identical configuration")
+    m=None
+    report={"version":VERSION,"status":"RUNNING","configuration":vars(a),"rows":[],
+        "physical_qpu":False,"fully_coherent_model":False,"full_model_quantum_compiled":False,
+        "no_classical_target_fallback":True,"full_vocabulary":True,
+        "classical_boundaries":["host prepares signed amplitude vectors and norm/range scales",
+          "classical pretrained embedding lookup (excluded)",
+          "score gap encoding and fixed nonlinear lookup tables","fixed RoPE/parameter coefficients",
+          "masking, clipping, quantization rounding, reshaping and readout rescaling",
+          "classical model orchestration and logits processing"],
+        "classical_embedding":True,"host_query_dual_solve":False,"parallel_backend":"spawned CPU circuit workers",
+        "classical_block_readout_sum":bool(a.dense_block),"sampled_prefix_layers":a.prefix_layers if a.experiment=="full" else None}
+    dump(out/"report.json",report)
+    try:
+        import qiskit,qiskit_aer
+        report.update(qiskit_version=qiskit.__version__,aer_version=qiskit_aer.__version__,**source())
+        tok,model=base(a)
+        tb,tc,conf=checked_state(model,Path(a.v3_dir)/"training"/"final",a.device)
+        if conf["candidate_sha256"]!=a.expected_v3_sha or conf.get("memory_version")!=MEMORY_VERSION:
+            raise RuntimeError("Invalid V3 teacher")
+        if a.checkpoint=="v3":
+            bank,cal,trained=tb,tc,conf
+        else:
+            bank,cal,trained=checked_state(model,Path(a.candidate_dir),a.device)
+            if trained.get("v52_version")!=V52 or trained.get("v52_parent_sha")!=a.expected_v3_sha or trained.get("candidate_sha256")!=a.expected_candidate_sha or trained.get("block")!=conf["block"]:
+                raise RuntimeError("Invalid pinned V5.2 candidate")
+        full,delta=module_map(model)
+        if len(full)!=6 or len(delta)!=18 or sum(m.num_v_heads for m in delta.values())!=288:
+            raise RuntimeError("Unexpected model architecture")
+        report["identity"]={"model":a.model,"revision":a.revision,"v3_sha":conf["candidate_sha256"],
+            "candidate_sha":trained["candidate_sha256"],"full_layers":sorted(full),"recurrent_layers":sorted(delta)}
+        seqs,meta=windows(tok,a); report["dataset"]=meta
+        report["window_ids"]=[i for i,_ in seqs]
+        vocab=model.get_output_embeddings().weight.shape[0]
+        if any(not 0<=x<vocab for _,seq in seqs for x in seq):
+            raise ValueError("Invalid token ID")
+        kwargs=dict(mode=a.experiment,shots=a.shots,seed=a.seed,device=a.device,block=conf["block"],precision=a)
+        ids=torch.tensor([seqs[0][1]],device=a.device,dtype=torch.long)
+        with torch.inference_mode():
+            plan=V55Backend(**kwargs,planning=True)
+            with classical_embedding(model,plan),qfull(model,bank,cal,plan):
+                z=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
+            if a.prefix_layers==24: verify_scope(plan,full,delta)
+            elif any(not 0<=int(k.split(":",1)[0])<a.prefix_layers for k in plan.planned): raise RuntimeError("Unexpected sampled layer")
+            if z.shape!=(a.seq_len,vocab): raise RuntimeError("Unexpected planned logit shape")
+            clean=forward(model,ids,bank,cal,NEW,shots=conf["training_shots"],seed=a.seed,block=conf["block"],persistent=True).cpu()
+        per=sum(plan.planned.values()); total=per*len(seqs)
+        shot_plan={k:n*shots_for(k.split(":",2)[2],a) for k,n in plan.planned.items()}
+        total_shots=sum(shot_plan.values())*len(seqs)
+        report["plan"]={"circuits_per_window":per,"circuits":total,"shots":total_shots,"shots_by_operator_per_window":shot_plan,
+            "by_operator_per_window":plan.planned,"vocabulary":int(vocab),
+            "preflight_relative_logit_rmse":float((z-clean).norm()/clean.norm().clamp_min(1e-30))}
+        print("PLAN",json.dumps(report["plan"]),flush=True); dump(out/"report.json",report)
+        if a.plan_only:
+            report["status"]="PLANNED"; return
+        if total>a.max_circuits or total_shots>a.max_total_shots:
+            raise RuntimeError("Preflight circuit/shot budget exceeded; no sampled execution")
+        a.planned_circuits=total
+        m=PrecisionMeasured(a,out)
+        report["resources"]=m.stats
+        for index,seq in seqs:
+            m.sample=index
+            tick=perf_counter()
+            ids=torch.tensor([seq],device=a.device,dtype=torch.long)
+            with torch.inference_mode():
+                ref=forward(model,ids,bank,cal,NEW,shots=conf["training_shots"],seed=a.seed,block=conf["block"],persistent=True).cpu()
+                with capture_layers(model) as teacher_hidden:
+                    teacher=forward(model,ids,tb,tc,NEW,shots=conf["training_shots"],seed=a.seed,block=conf["block"],persistent=True).cpu()
+                exact=V55Backend(**kwargs,planning=True)
+                with capture_layers(model) as exact_hidden,qfull(model,bank,cal,exact):
+                    exact_logits=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
+                before=actual_counts(m)
+                before_shots=actual_counts(m,"shots")
+                b=V55Backend(**kwargs,measured=m)
+                with capture_layers(model) as actual_hidden,classical_embedding(model,b),qfull(model,bank,cal,b):
+                    actual=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
+                if a.prefix_layers==24: verify_scope(b,full,delta)
+                after=actual_counts(m)
+                expected={}
+                for key,n in plan.planned.items():
+                    layer,_,kind=key.split(":",2)
+                    tag=(int(layer),kind)
+                    expected[tag]=expected.get(tag,0)+n
+                observed={k:after[k]-before.get(k,0) for k in after if after[k]!=before.get(k,0)}
+                after_shots=actual_counts(m,"shots")
+                observed_shots={k:after_shots[k]-before_shots.get(k,0) for k in after_shots if after_shots[k]!=before_shots.get(k,0)}
+                expected_shots={k:n*shots_for(k[1],a) for k,n in expected.items()}
+                if b.planned!=plan.planned or observed!=expected or observed_shots!=expected_shots:
+                    raise RuntimeError("Per-operator measured circuit/shot coverage mismatch")
+                if actual.shape!=ref.shape or actual.shape!=(a.seq_len,vocab) or not torch.isfinite(actual).all():
+                    raise RuntimeError("Invalid full-vocabulary logits")
+            row=metrics(actual,ref,teacher,ids,index)
+            row.update(input_ids=seq,seconds=perf_counter()-tick,
+                hidden_rmse_vs_teacher=hidden_errors(actual_hidden,teacher_hidden),
+                hidden_rmse_vs_expectation=hidden_errors(actual_hidden,exact_hidden),
+                expectation_logit_rmse=float((actual-exact_logits).norm()/exact_logits.norm().clamp_min(1e-30)))
+            if a.experiment=="full":
+                row["prefix_max_hidden_rmse"]=max(row["hidden_rmse_vs_expectation"][str(i)] for i in range(a.prefix_layers))
+            if a.save_logits:
+                path=out/f"logits-{index}.npz"
+                np.savez_compressed(path,measured=actual.numpy(),candidate=ref.numpy(),teacher=teacher.numpy(),
+                    input_ids=np.asarray(seq,np.int64))
+                with path.open("rb") as f: row["logits_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
+            report["rows"].append(row)
+            report["summary"]=summary(report["rows"],a.seed)
+            dump(out/"report.json",report)
+            print("WINDOW",index,json.dumps(report["summary"]),flush=True)
+        if m.stats["circuits"]!=total or m.stats["shots"]!=total_shots or m.stats["max_qubits"]>a.max_qubits:
+            raise RuntimeError("Final resource accounting mismatch")
+        for r in m.stats["local_operator_errors"].values():
+            r["rmse"]=math.sqrt(r["sse"]/r["elements"])
+            r["relative_rmse"]=math.sqrt(r["sse"]/r["reference_energy"]) if r["reference_energy"] else None
+        report["quality_failures"]=gates(report["summary"],a)
+        if a.experiment=="full":
+            report["prefix_max_hidden_rmse"]=max(row["prefix_max_hidden_rmse"] for row in report["rows"])
+            report["prefix_hidden_gate_passed"]=report["prefix_max_hidden_rmse"]<=a.max_logit_rmse
+        enough=bool(meta["independent_test_windows"] and report["summary"]["predictions"]>=a.min_predictions)
+        report["generalization_sample_size_gate"]=enough
+        report["quality_gate_passed"]=not report["quality_failures"]
+        report["status"]="QUALITY_FAILED" if report["quality_failures"] else ("SHARD_PASS" if a.shards>1 else
+            "SIMULATION_PASS" if enough else "DIAGNOSTIC_PASS")
+        # Even full arithmetic sampling is not a coherent end-to-end QPU.
+        report["all_routed_nonembedding_arithmetic_measured"]=a.experiment=="full" and a.prefix_layers==24
+        report["all_routed_arithmetic_measured"]=False
+    except BaseException as e:
+        report["status"]="FAILED"; report["error"]=str(e); raise
+    finally:
+        if m is not None: m.close()
+        dump(out/"report.json",report)
+        with zipfile.ZipFile(out/"research-results.zip","w",compression=zipfile.ZIP_DEFLATED,allowZip64=True) as z:
+            for path in [out/"report.json",out/"progress.json",out/"measurements.jsonl",*sorted(out.glob("logits-*.npz"))]:
+                if path.exists(): z.write(path,path.name)
+        print("STATUS",report["status"],out,flush=True)
+    if report["status"]=="QUALITY_FAILED": raise SystemExit(2)
+
+if __name__=="__main__": main()
