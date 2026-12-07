@@ -36,6 +36,7 @@ CASES={
     "G57-hybrid":(HYBRID,"all","contiguous",False),
     "H57-hybrid-bound":(HYBRID,"all","min-bound",False),
     "I57-hybrid-fused":(HYBRID,"all","min-bound",True),
+    "J57-integer-probe":(U,"integer-probe","contiguous",False),
 }
 FULL_CASES=[k for k,v in CASES.items() if v[1]=="all"]
 
@@ -43,6 +44,9 @@ def command(policy, threads, root, budget, plan=False, *, prefix=1,
             prior=None, seed=20261214, heldout=False, windows=16, seq_len=8,
             circuit_cap=15_000_000):
     precision,scope,partition_policy,fused=policy
+    integer_probe=scope=="integer-probe"
+    if integer_probe:
+        scope="all"
     base,dense,critical,block,moment_block,moment_shots,overrides,block_overrides=precision
     overrides={k:v for k,v in overrides.items() if fused or k!="mlp-fused-swiglu"}
     args = [
@@ -67,6 +71,8 @@ def command(policy, threads, root, budget, plan=False, *, prefix=1,
     ]
     if fused:
         args += ["--fused-swiglu"]
+    if integer_probe:
+        args += ["--integer-probe-only","--integer-probe-shots","16"]
     if heldout:
         args += ["--windows",str(windows),"--seq-len",str(seq_len)]
     else:
@@ -105,6 +111,7 @@ def summarize(root):
             "isolation_diagnostic":r.get("isolation_diagnostic"),
             "diagnostic_quality_passed":r.get("diagnostic_quality_passed"),
             "partition_bounds":r.get("resources",{}).get("partition_bounds"),
+            "integer_probe":r.get("integer_probe",{}).get("aggregate"),
             "eligible_for_next_prefix": (r.get("prefix_hidden_gate_passed") is True
                                     and r.get("quality_gate_passed") is True),
             "preflight_relative_logit_rmse": r.get("plan", {}).get("preflight_relative_logit_rmse"),
@@ -148,6 +155,8 @@ def main():
         p.error("Deeper prefixes require full-scope cases; select --cases")
     if a.prefix_layers>1 and not a.plan_only and not a.prior_root:
         p.error("Provide --prior-root containing successful reports for this policy")
+    if a.heldout and "J57-integer-probe" in a.cases:
+        p.error("Integer tile probe requires explicit diagnostic tokens; select other cases")
     if a.heldout and (a.windows<1 or a.seq_len<2 or a.seq_len>128):
         p.error("Invalid held-out window configuration")
     if a.circuit_cap<1 or a.cpu_offset<0:
@@ -249,7 +258,7 @@ def main():
     (a.root/"suite-status.json").write_text(json.dumps(results, indent=2))
     summarize(a.root)
     # A diagnostic quality failure is not a successful model run.
-    if any(code or status not in ("PLANNED", "DIAGNOSTIC_PASS", "SIMULATION_PASS", "ISOLATION_COMPLETE")
+    if any(code or status not in ("PLANNED", "DIAGNOSTIC_PASS", "SIMULATION_PASS", "ISOLATION_COMPLETE", "INTEGER_PROBE_COMPLETE")
            for _, status, code in results):
         raise SystemExit(2)
 
