@@ -69,6 +69,10 @@ def summarize(root):
             "prefix_hidden_gate_passed": r.get("prefix_hidden_gate_passed"),
             "prefix_max_hidden_rmse": r.get("prefix_max_hidden_rmse"),
             "quality_gate_passed": r.get("quality_gate_passed"),
+            "eligible_for_prefix4": (r.get("prefix_hidden_gate_passed") is True
+                                    and r.get("quality_gate_passed") is True),
+            "preflight_relative_logit_rmse": r.get("plan", {}).get("preflight_relative_logit_rmse"),
+            "expectation_logit_rmse": [row.get("expectation_logit_rmse") for row in r.get("rows", [])],
             "quality_failures": r.get("quality_failures"),
             "candidate_top1": s.get("candidate_top1"),
             "teacher_top1": s.get("teacher_top1"),
@@ -169,6 +173,11 @@ def main():
                     env=env, stdout=log, stderr=subprocess.STDOUT)
             r = read_report(a.root/name/"report.json")
             status = r.get("status", "NO_REPORT")
+            if status in ("DIAGNOSTIC_PASS", "SIMULATION_PASS") and not (
+                r.get("prefix_hidden_gate_passed") is True
+                and r.get("quality_gate_passed") is True
+            ):
+                status = "PREFIX_OR_QUALITY_GATE_FAILED"
             print("END", name, status, code, flush=True)
             results.append((name, status, code))
         return results
