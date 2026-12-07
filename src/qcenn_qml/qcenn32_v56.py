@@ -135,11 +135,11 @@ def validate_prior(prior, args):
     cfg = prior.get("configuration", {})
     previous = {2: 1, 4: 2, 8: 4, 12: 8, 16: 12, 24: 16}
     old_prefix = cfg.get("prefix_layers")
-    if old_prefix != previous.get(args.prefix_layers):
-        # Full-model held-out validation may follow a full diagnostic pass.
-        if not (args.prefix_layers == 24 and old_prefix == 24
-                and not args.token_ids and prior.get("generalization_sample_size_gate") is False):
-            raise ValueError("Prerequisite must be the preceding validated prefix")
+    if args.prefix_layers == 24 and not args.token_ids:
+        if old_prefix != 24 or prior.get("generalization_sample_size_gate") is not False:
+            raise ValueError("Full held-out evaluation requires a passed full-model diagnostic")
+    elif old_prefix != previous.get(args.prefix_layers):
+        raise ValueError("Prerequisite must be the preceding validated prefix")
     keys = ("checkpoint", "expected_v3_sha", "expected_candidate_sha",
             "product_scale", "dense_block", "operator_blocks", "operator_shots",
             "moment_block", "moment_shots", "shots", "dense_shots", "critical_shots",
