@@ -231,7 +231,16 @@ class ParallelMeasured(BatchedMeasured):
         arrays=[x.detach().float().reshape(-1).cpu().numpy() for x in (a,b,sa,sb)]
         jobs=[((call,i),*(float(x[i]) for x in arrays)) for i in range(len(arrays[0]))]
         r=self._parallel(layer,kind,"product",jobs)
-        return torch.tensor([x["value"] for x in r],device=device,dtype=torch.float32).reshape(shape)
+        values=np.asarray(
+            [x["value"] for x in r], dtype=np.float32
+        )
+        host=torch.from_numpy(values.copy()).reshape(shape)
+        if device.type=="cuda":
+            torch.cuda.synchronize(device)
+        result=host.to(device=device, non_blocking=False)
+        if device.type=="cuda":
+            torch.cuda.synchronize(device)
+        return result
 
     def function(self,layer,kind,name,codes,call):
         jobs=[((call,i),name,int(c)) for i,c in enumerate(codes.detach().reshape(-1).cpu().tolist())]
@@ -304,7 +313,12 @@ class V54Backend(V53Backend):
         for start in range(0,rows,self.measured.args.batch_circuits):
             jobs=[((self.call_id,r),an[r],bn[r]) for r in range(start,min(rows,start+self.measured.args.batch_circuits))]
             out[start:start+len(jobs)]=self.measured.measure(i,kind,jobs)
-        y=torch.from_numpy(out).to(a.device).reshape(shape)
+        host=torch.from_numpy(out.copy()).reshape(shape)
+        if a.device.type=="cuda":
+            torch.cuda.synchronize(a.device)
+        y=host.to(device=a.device, non_blocking=False)
+        if a.device.type=="cuda":
+            torch.cuda.synchronize(a.device)
         self.measured.compare(i,kind,y,(a*b).sum(-1))
         return y
 
