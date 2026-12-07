@@ -26,7 +26,7 @@ def shots_for(kind,args):
 
 def pow2_scale(x):
     """Independent dyadic bounds, without computing the target product."""
-    a=x.detach().float().abs()
+    a=x.detach().to(device='cpu', dtype=torch.float32).contiguous().abs()
     m,e=torch.frexp(a)
     return torch.where(a==0,torch.zeros_like(a),torch.ldexp(torch.ones_like(a),e-(m==.5).int()))
 

@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 import torch
+import pytest
+from qcenn_qml.qcenn32_v54 import ParallelMeasured
 from qcenn_qml.qcenn32_v55 import pow2_scale,shots_for,V55Backend,PrecisionMeasured
 from run_qcenn32_v55_kernels import bounds,exact_controls,integer
 import numpy as np
@@ -51,3 +53,43 @@ def test_integer_measured():
     r=integer(np.random.default_rng(42),5,17)
     assert r['pass'],r
     assert [row['qubits'] for row in r['rows']]==[20,26,32]
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_sampled_product_readout_transfer(device):
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    a = torch.tensor([[.125, -.17, 0.], [1., -2., 4.]], device=device)
+    b = torch.ones_like(a)
+    sa, sb = pow2_scale(a), pow2_scale(b)
+    expected = torch.tensor([[.12, -.16, 0.], [.99, -1.98, 3.99]])
+    # Deliberately different from a*b: verify that sampled readouts are
+    # returned unchanged, rather than a classical product fallback.
+    def measured(layer, kind, op, jobs):
+        assert op == "product"
+        assert len(jobs) == a.numel()
+        assert jobs[1][1:] == (float(a.cpu()[0, 1]), 1., .25, 1.)
+        return [{"value": float(v)} for v in expected.flatten()]
+    stub = SimpleNamespace(_parallel=measured)
+    result = ParallelMeasured.products(stub, 0, "test", a, b, sa, sb, 0)
+    assert result.device == a.device
+    torch.testing.assert_close(result.cpu(), expected, rtol=0, atol=0)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable")
+def test_dyadic_cuda_transfers():
+    # Reproduce the QLM2 CUDA transfer smoke test.
+    device = torch.device("cuda:0")
+    generator = torch.Generator(device=device).manual_seed(55)
+    for _ in range(100):
+        x = torch.randn(2, 1024, device=device, generator=generator)
+        x[0, 0] = 0
+        scale = pow2_scale(x)
+        assert scale.device.type == "cpu"
+        assert torch.isfinite(scale).all()
+        assert (scale >= x.cpu().abs()).all()
+        expected = pow2_scale(x.cpu())
+        torch.testing.assert_close(scale, expected, rtol=0, atol=0)
+        transferred = scale.to(device, non_blocking=False)
+        torch.cuda.synchronize(device)
+        torch.testing.assert_close(transferred.cpu(), scale, rtol=0, atol=0)
