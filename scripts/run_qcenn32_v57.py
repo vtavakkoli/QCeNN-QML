@@ -128,6 +128,8 @@ def main():
     p.add_argument("--sample-families",type=families,default=[])
     p.add_argument("--partition-policy",choices=["contiguous","min-bound"],default="contiguous")
     p.add_argument("--fused-swiglu",action="store_true")
+    p.add_argument("--integer-probe-only",action="store_true")
+    p.add_argument("--integer-probe-shots",type=int,default=16)
     p.add_argument("--dense-shots",type=int,default=0)
     p.add_argument("--critical-shots",type=int,default=0)
     p.add_argument("--product-scale",choices=["row","dyadic"],default="dyadic")
@@ -152,6 +154,9 @@ def main():
     p.add_argument("--execute-full",action="store_true")
     p.add_argument("--save-logits",action="store_true")
     a=p.parse_args()
+    if a.integer_probe_shots<1 or (a.integer_probe_only and
+            (a.prefix_layers!=1 or a.resume or a.shards!=1 or a.windows!=1 or not a.token_ids)):
+        p.error("Integer tile probe requires one explicit token window and no resume")
     if a.sample_families and (a.prefix_layers!=1 or a.execute_full):
         p.error("Family isolation is restricted to prefix-one diagnostics")
     if a.fused_swiglu and a.max_qubits<13:
@@ -238,6 +243,8 @@ def main():
         ids=torch.tensor([seqs[0][1]],device=a.device,dtype=torch.long)
         with torch.inference_mode():
             plan=V57Backend(**kwargs,planning=True)
+            if a.integer_probe_only:
+                plan.probe_tiles=[]
             with classical_embedding(model,plan),qfull(model,bank,cal,plan):
                 z=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
             if a.prefix_layers==24: verify_scope(plan,full,delta)
@@ -258,6 +265,29 @@ def main():
             "fused_swiglu":a.fused_swiglu,"sample_families":a.sample_families,
             "unmatched_shot_overrides":sorted(set(a.operator_shots)-planned_kinds),
             "unmatched_block_overrides":sorted(set(a.operator_blocks)-planned_kinds)}
+        if a.integer_probe_only:
+            from qcenn_qml.qcenn32_v57_integer import run_tiles
+            planned=sum(10*len(t["a"]) for t in plan.probe_tiles)
+            if not planned: raise RuntimeError("No real operand tiles captured")
+            report["model_plan"]=report["plan"]
+            report["plan"]={"circuits":planned,"shots":planned*a.integer_probe_shots,
+                            "tiles":len(plan.probe_tiles),"max_qubits":32}
+            report["isolation_diagnostic"]=True
+            report["quality_gate_passed"]=False
+            report["prefix_hidden_gate_passed"]=False
+            report["generalization_sample_size_gate"]=False
+            report["sampled_prefix_layers"]=0
+            report["all_routed_nonembedding_arithmetic_measured"]=False
+            report["all_routed_arithmetic_measured"]=False
+            report["no_classical_target_fallback"]=True
+            if a.plan_only:
+                report["status"]="PLANNED"; return
+            if a.max_qubits<32:
+                raise RuntimeError("Both integer widths require a 32-qubit cap")
+            report["integer_probe"]=run_tiles(plan.probe_tiles,a.integer_probe_shots,
+                a.seed,a.max_circuits,a.max_total_shots)
+            report["status"]="INTEGER_PROBE_COMPLETE"
+            return
         print("PLAN",json.dumps(report["plan"]),flush=True); dump(out/"report.json",report)
         if a.plan_only:
             report["status"]="PLANNED"; return
