@@ -14,7 +14,7 @@ dependent full-model validation is gated.
 - C: row versus dyadic per-operand scaling, fused SwiGLU and reversible signed
   integer MAC (3/4/5-bit, 20/26/32 qubits). These are kernel experiments;
   fused/reversible kernels are not yet integrated into the full model.
-- D/E: original versus dyadic/higher shot policy on actual layer 0 and
+- D/E: original, dyadic-only, higher-shots-only and combined policies on actual layer 0 and
   first 4 layers, using the same pinned V3 weights and token IDs. Hidden-state
   errors against expectation and teacher are logged across all 24 layers.
   Other layers use deterministic expectation; no claim of full sampling.

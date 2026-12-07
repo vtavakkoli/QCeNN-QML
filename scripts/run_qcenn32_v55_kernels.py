@@ -162,7 +162,7 @@ def integer(rng,n,seed):
 def scaling(rng,n,seed,workers,gpu):
     from qiskit import transpile
     from qiskit_aer import AerSimulator
-    jobs=[(i,rng.normal(size=1024),rng.normal(size=1024)) for i in range(max(n,32))]
+    jobs=[(i,rng.normal(size=1024),rng.normal(size=1024)) for i in range(max(n,32,workers*4))]
     rows=[]
     for w in sorted(set([1,min(4,workers),min(8,workers),workers])):
         tick=perf_counter()

@@ -19,6 +19,8 @@ def cases(deep):
             ("I-scaling","scaling",64,True)]
     models=[
         ("D-layer0-baseline",["--prefix-layers","1","--product-scale","row"]),
+        ("D-layer0-local-only",["--prefix-layers","1","--product-scale","dyadic"]),
+        ("D-layer0-shots-only",["--prefix-layers","1","--product-scale","row","--dense-shots","16384","--critical-shots","16384"]),
         ("D-layer0-dyadic",["--prefix-layers","1","--product-scale","dyadic","--dense-shots","16384","--critical-shots","16384"]),
         ("E-prefix4-dyadic",["--prefix-layers","4","--product-scale","dyadic","--dense-shots","16384","--critical-shots","16384"]),
         ("H-joint",["--experiment","joint","--windows","16" if deep else "4","--seq-len","8" if deep else "4",
@@ -63,7 +65,7 @@ def main():
     gpu_bench=bool(kernel and len(gpu)>1)
     model_gpu=gpu[:-1] if gpu_bench else gpu
     mslots=min(len(models),max(1,len(model_gpu)))
-    kslots=min(len(kernel),max(1,min(3,a.cpus//8))) if kernel else 0
+    kslots=min(len(kernel),max(1,a.cpus//2-mslots)) if kernel else 0
     slots=mslots+kslots
     if slots>a.cpus//2: p.error("Not enough CPUs for concurrent slots")
     groups=[cpus[i::slots] for i in range(slots)]
@@ -111,6 +113,9 @@ def main():
     def save():
         tmp=root/"suite-status.tmp"; tmp.write_text(json.dumps({"completed":results,
             "running":{n:p.pid for n,p,_ in procs.values()}},indent=2)); tmp.replace(root/"suite-status.json")
+    pending=[s[0] for q in queues+kqueues for s in q]
+    if len(set(pending))!=len(pending) or any((root/n).exists() for n in pending):
+        p.error("Suite output already exists; choose a fresh root for diagnostics")
     for i in range(slots): launch(i)
     try:
         while procs:
@@ -121,7 +126,8 @@ def main():
                 f.close(); del procs[slot]
                 path=root/name/"report.json"
                 r=json.loads(path.read_text()) if path.exists() else {}
-                results[name]={"exit_code":code,"status":r.get("status","NO_REPORT")}
+                results[name]={"exit_code":code,"status":r.get("status","NO_REPORT"),
+                    **{k:r[k] for k in ("pass","prefix_hidden_gate_passed","prefix_max_hidden_rmse","quality_gate_passed","summary") if k in r}}
                 print("END",name,results[name],flush=True); launch(slot)
             time.sleep(2)
     finally:

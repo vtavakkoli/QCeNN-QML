@@ -99,8 +99,8 @@ def verify_scope(b,full,delta):
                 raise RuntimeError("Missing MLP layer")
         if "-1:head:lm-head" not in b.planned: raise RuntimeError("Missing LM head")
 
-def actual_counts(m):
-    return {(int(layer),kind):v["circuits"] for layer,rec in m.stats["layers"].items()
+def actual_counts(m,field="circuits"):
+    return {(int(layer),kind):v[field] for layer,rec in m.stats["layers"].items()
             for kind,v in rec["kinds"].items()}
 
 def main():
@@ -241,6 +241,7 @@ def main():
                 with capture_layers(model) as exact_hidden,qfull(model,bank,cal,exact):
                     exact_logits=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
                 before=actual_counts(m)
+                before_shots=actual_counts(m,"shots")
                 b=V55Backend(**kwargs,measured=m)
                 with capture_layers(model) as actual_hidden,classical_embedding(model,b),qfull(model,bank,cal,b):
                     actual=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
@@ -252,8 +253,11 @@ def main():
                     tag=(int(layer),kind)
                     expected[tag]=expected.get(tag,0)+n
                 observed={k:after[k]-before.get(k,0) for k in after if after[k]!=before.get(k,0)}
-                if b.planned!=plan.planned or observed!=expected:
-                    raise RuntimeError("Per-operator measured coverage mismatch")
+                after_shots=actual_counts(m,"shots")
+                observed_shots={k:after_shots[k]-before_shots.get(k,0) for k in after_shots if after_shots[k]!=before_shots.get(k,0)}
+                expected_shots={k:n*shots_for(k[1],a) for k,n in expected.items()}
+                if b.planned!=plan.planned or observed!=expected or observed_shots!=expected_shots:
+                    raise RuntimeError("Per-operator measured circuit/shot coverage mismatch")
                 if actual.shape!=ref.shape or actual.shape!=(a.seq_len,vocab) or not torch.isfinite(actual).all():
                     raise RuntimeError("Invalid full-vocabulary logits")
             row=metrics(actual,ref,teacher,ids,index)

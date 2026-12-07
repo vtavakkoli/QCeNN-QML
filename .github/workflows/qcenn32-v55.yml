@@ -25,4 +25,6 @@ jobs:
       - run: python -m pip install -e '.[accelerated,test,teacher]' 'transformers==5.25.1'
       - run: python -m compileall -q src/qcenn_qml/qcenn32_v55.py scripts/run_qcenn32_v55.py scripts/run_qcenn32_v55_kernels.py scripts/launch_qcenn32_v55.py
       - run: PYTHONPATH=src:scripts python scripts/run_qcenn32_v55.py --help
+      - run: PYTHONPATH=src:scripts python scripts/run_qcenn32_v55_kernels.py --help
+      - run: PYTHONPATH=src:scripts python scripts/launch_qcenn32_v55.py --help
       - run: PYTHONPATH=src:scripts python -m pytest -q tests/test_qcenn32_v55.py tests/test_qcenn32_v54.py

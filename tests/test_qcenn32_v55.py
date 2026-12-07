@@ -45,3 +45,9 @@ def test_variable_shots(tmp_path):
         assert m.stats["circuits"]==6
         assert m.stats["shots"]==6*16384
     finally: m.close()
+
+
+def test_integer_measured():
+    r=integer(np.random.default_rng(42),5,17)
+    assert r['pass'],r
+    assert [row['qubits'] for row in r['rows']]==[20,26,32]
