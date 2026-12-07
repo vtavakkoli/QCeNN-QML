@@ -27,3 +27,4 @@ qcenn_qml = ["assets/*.json", "assets/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "scripts"]
