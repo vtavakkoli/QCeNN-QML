@@ -313,8 +313,8 @@ def benchmark(a):
         dump(root/"report.json",report)
 
 def final_test(a):
-    parent,conf,tok,model,b61,c61=load_parent(a)
-    b62,c62,m=load_winner(model,a,conf)
+    parent,conf,tok,model,b_parent,c_parent=load_parent(a)
+    b_candidate,c_candidate,m=load_winner(model,a,conf)
     root=Path(a.output_dir); root.mkdir(parents=True,exist_ok=False)
     seqs,meta=test_windows(tok,a)
     sequences=[w for _,w in seqs]
