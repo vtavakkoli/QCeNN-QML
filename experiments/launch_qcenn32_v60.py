@@ -66,7 +66,7 @@ def command(name,args,output,plan=False,prior=None):
              "--device","cuda:0" if args.model_device=="cuda" else "cpu",
              "--threads",str(args.threads_per_job),
              "--compile-workers",str(max(1,args.threads_per_job-1)),
-             "--worker-threads","1","--worker-chunk","4","--batch-circuits","124",
+             "--worker-threads","1","--worker-chunk","4","--batch-circuits",str(getattr(args,"batch_circuits",124)),
              "--seed",str(args.seed),"--sample-families",scope,
              "--integer-families",fam,"--integer-bits",args.integer_bits,
              "--integer-block",str(args.integer_block),"--integer-tolerance","0.005",
@@ -80,7 +80,8 @@ def command(name,args,output,plan=False,prior=None):
              "--min-top1","0.95","--max-logit-rmse","0.05",
              "--max-nll-increase","0.05","--min-predictions","100","--save-logits"]
         if args.heldout:
-            cmd+=["--windows",str(args.windows),"--seq-len",str(args.seq_len)]
+            cmd+=["--windows",str(args.windows),"--seq-len",str(args.seq_len),
+                  "--window-seed",str(getattr(args,"window_seed",20261213))]
         else:
             cmd+=["--windows","1","--seq-len","2","--token-ids","264,3177"]
         if prior:
@@ -149,6 +150,7 @@ def main():
     p.add_argument("--model-device",choices=["cpu","cuda"],default="cuda")
     p.add_argument("--cpus",type=int,default=64)
     p.add_argument("--threads-per-job",type=int,default=8)
+    p.add_argument("--batch-circuits",type=int,default=124,help="Sampled circuits per worker dispatch; choose 4*(threads-per-job-1) for one chunk per worker")
     p.add_argument("--cpu-offset",type=int,default=0)
     p.add_argument("--seed",type=int,default=20261214)
     p.add_argument("--integer-bits",choices=["4","5","adaptive"],default="5")
@@ -162,6 +164,7 @@ def main():
     p.add_argument("--prior-root",type=Path)
     p.add_argument("--heldout",action="store_true")
     p.add_argument("--windows",type=int,default=16)
+    p.add_argument("--window-seed",type=int,default=20261213)
     p.add_argument("--seq-len",type=int,default=8)
     p.add_argument("--report-only",action="store_true")
     p.add_argument("--plan-only",action="store_true")
@@ -171,6 +174,8 @@ def main():
     if a.model_suite and a.cases is not None:
         p.error("Select --model-suite or --cases, not both")
     a.cases=list(MODELS) if a.model_suite else (a.cases or CASES)
+    if a.batch_circuits<4 or a.batch_circuits%4:
+        p.error("--batch-circuits must be a positive multiple of worker chunk 4")
     if len(set(a.cases))!=len(a.cases):
         p.error("Duplicate cases")
     if min(a.cpus,a.threads_per_job,a.integer_block,a.integer_shots,a.circuit_cap,

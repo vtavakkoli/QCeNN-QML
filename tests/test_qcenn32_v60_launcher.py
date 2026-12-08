@@ -50,3 +50,16 @@ def test_combined_model_commands(tmp_path):
         assert value("--sample-families")==MODELS[name][0]
         assert value("--integer-families")==MODELS[name][1]
         assert "--plan-only" in cmd
+
+
+def test_large_pool_dispatch_and_window_seed(tmp_path):
+    a=SimpleNamespace(sampled_precision="state",model_device="cuda",
+        v3_dir=Path("results/qcenn24-qmemory-v3"),prefix_layers=1,
+        threads_per_job=75,batch_circuits=296,seed=20261218,
+        integer_bits="5",integer_block=32,lookup_cap=3000000000,
+        integer_shots=4,circuit_cap=2000000,shot_cap=400000000000,
+        heldout=True,windows=4,seq_len=4,window_seed=20261218)
+    cmd=command("H60-full-layer",a,tmp_path/"run",True)
+    assert cmd[cmd.index("--compile-workers")+1]=="74"
+    assert cmd[cmd.index("--batch-circuits")+1]=="296"
+    assert cmd[cmd.index("--window-seed")+1]=="20261218"
