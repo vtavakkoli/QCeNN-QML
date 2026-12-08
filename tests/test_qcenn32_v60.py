@@ -22,8 +22,7 @@ def test_balanced_fixed_point(bits,lim,qubits):
     assert program(bits,2*bits).wires==qubits
     assert np.max(np.abs(d))<=limit(bits)
     assert np.isclose(s[0],1/lim)
-    np.testing.assert_array_less(np.abs((d[0]+radix*d[1])*s[:,None]-a),
-                                s[:,None]/2+1e-12)
+    assert np.all(np.abs((d[0]+radix*d[1])*s[:,None]-a)<=s[:,None]/2+1e-12)
 
 
 def test_budget_and_overflow():
