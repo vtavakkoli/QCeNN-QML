@@ -241,7 +241,13 @@ def common_contract(a,manifest,windows):
     keys=("model","revision","seed","init","train_windows","val_windows","seq_len",
           "layer_steps","lr","eval_every","shots","moment_shots","integer_bits",
           "integer_block","noise","hidden_weight","nll_weight")
+    import transformers
+    repo=Path(__file__).resolve().parents[1]
+    paths=[repo/"scripts"/n for n in ("train_qcenn32_v61.py","run_qwen35_final.py","run_qcenn32_v60.py")]
+    paths += [repo/"src"/"qcenn_qml"/n for n in ("qcenn32_v61.py","qwen35_qfull.py","qwen35_hybrid.py","qwen35_final.py","qwen35_extended.py","qwen35_fast_eval.py")]
     return {"version":VERSION,"config":{k:getattr(a,k) for k in keys},
+        "source_sha256":{str(p.relative_to(repo)):sha256(p) for p in paths},
+        "runtime":{"torch":str(torch.__version__),"transformers":transformers.__version__},
         "init_sha256":V3_SHA if a.init=="v3" else None,
         "dataset":manifest,"train_validation_token_sha256":token_hash}
 
@@ -284,11 +290,13 @@ def save_joint(path,bank,cal,a,metrics,parents):
 
 def joint_job(tok,model,windows,contract,a,root):
     stage=root/"joint"
+    protocol={"steps":a.joint_steps,"lr":a.joint_lr,"test_windows":a.test_windows,"window_seed":a.window_seed}
     with lock_stage(stage):
         if (stage/"report.json").exists():
             old=json.loads((stage/"report.json").read_text())
             if not a.resume: raise RuntimeError("Existing joint run; use --resume")
-            if old.get("contract")!=contract: raise RuntimeError("Changed layer contract")
+            if old.get("contract")!=contract or old.get("joint_protocol")!=protocol:
+                raise RuntimeError("Changed layer contract or joint protocol")
             if old.get("status")=="COMPLETE":
                 _,_,conf=checked_state(model,stage/"final",a.device)
                 if conf.get("candidate_sha256")!=old.get("candidate_sha256"):
@@ -302,7 +310,7 @@ def joint_job(tok,model,windows,contract,a,root):
             isolated[str(i)]=r["best"]
         report={"version":VERSION,"status":"RUNNING","contract":contract,
             "isolated_layers":isolated,"layer_candidate_sha256":parents,"converted_layers":list(range(24)),
-            "joint_steps":a.joint_steps,"joint_lr":a.joint_lr,
+            "joint_steps":a.joint_steps,"joint_lr":a.joint_lr,"joint_protocol":protocol,
             "native_backbone_frozen":True,"native_embedding":True,"native_final_norm":True,"native_lm_head":True,
             "physical_qpu":False,"measured_training":False,"source":source()}
         tick=perf_counter()
