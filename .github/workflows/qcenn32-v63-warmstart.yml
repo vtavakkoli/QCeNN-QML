@@ -6,13 +6,13 @@ on:
       - 'experiments/run_qcenn32_v63.py'
       - 'tests/test_qcenn32_v63.py'
       - 'tests/test_qcenn32_v63_warmstart.py'
-      - '.github/workflows/qcenn32-v63.yml'
+      - '.github/workflows/qcenn32-v63-warmstart.yml'
   pull_request:
     paths:
       - 'scripts/run_qcenn32_v63.py'
       - 'experiments/run_qcenn32_v63.py'
       - 'tests/test_qcenn32_v63.py'
-      - '.github/workflows/qcenn32-v63.yml'
+      - '.github/workflows/qcenn32-v63-warmstart.yml'
 jobs:
   verify:
     runs-on: ubuntu-latest
