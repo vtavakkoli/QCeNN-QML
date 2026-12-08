@@ -44,6 +44,11 @@ def encode_rows(x,bits):
     return digits,scale,radix
 
 
+@lru_cache(maxsize=8)
+def mac_instruction(bits,width):
+    return circuit(program(bits,width)).to_instruction()
+
+
 def accumulator_circuit(a,b,bits,width):
     """Exact signed accumulation of known basis inputs in one circuit."""
     from qiskit import QuantumCircuit
@@ -53,7 +58,7 @@ def accumulator_circuit(a,b,bits,width):
             or len(a)*m*m>(1<<(width-1))-1):
         raise ValueError("Accumulator overflow bound or invalid digits")
     qc=QuantumCircuit(p.wires,p.wires)
-    body=circuit(p).to_instruction()
+    body=mac_instruction(bits,width)
     mask=(1<<bits)-1
     for left,right in zip(a,b,strict=True):
         word=(left&mask)|((right&mask)<<bits)
@@ -119,6 +124,7 @@ class IntegerSimulator:
                     qubits=q.num_qubits,depth=q.depth()))
                 out.append(value)
             self.stats["seconds"]+=perf_counter()-tick
+            print("INTEGER_MEASURED",self.stats["circuits"],"shots",self.stats["shots"],flush=True)
         return out
 
     def table(self,bits):
