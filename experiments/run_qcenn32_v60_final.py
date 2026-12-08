@@ -129,7 +129,10 @@ def main():
                 a.total_circuit_cap,a.total_lookup_cap)>0,"Invalid limits")
     precision,block,seed=CASES[a.profile]
     initial=a.prior_root/"H60-full-layer"/"report.json"
-    initial_result=validate_report(read(initial),a.profile,1)
+    initial_data=read(initial)
+    initial_result=validate_report(initial_data,a.profile,1)
+    require(initial_data["configuration"]["seed"]==seed and initial_data["configuration"]["token_ids"]=="264,3177",
+            "Initial measurement seed/token identity mismatch")
     a.root.mkdir(parents=True,exist_ok=False)
     report={"version":VERSION,"profile":a.profile,"status":"RUNNING",
             "mode":"execute" if a.execute else "plan","initial_report":str(initial.resolve()),
@@ -139,7 +142,7 @@ def main():
         dest=a.root/"pipeline-report.json"; tmp=dest.with_suffix(".tmp")
         tmp.write_text(json.dumps(report,indent=2,allow_nan=False)); tmp.replace(dest)
     save()
-    stages=[(f"prefix{n}",n,False) for n in (2,4,8,12,16,24) if n<=a.stop_at]
+    stages=[("replica",1,False)]+[(f"prefix{n}",n,False) for n in (2,4,8,12,16,24) if n<=a.stop_at]
     if a.stop_at==24 and not a.diagnostic_only:
         stages.append(("heldout",24,True))
     prior=a.prior_root
@@ -156,12 +159,12 @@ def main():
              "--cases","H60-full-layer","--gpus",a.gpu,"--cpus",str(a.cpus),
              "--threads-per-job",str(a.cpus),"--cpu-offset",str(a.cpu_offset),
              "--sampled-precision",precision,"--integer-bits","5","--integer-block",str(block),
-             "--integer-shots","4","--seed",str(seed+int(heldout)),"--v3-dir",str(a.v3_dir),
+             "--integer-shots","4","--seed",str(seed+1+int(heldout)),"--v3-dir",str(a.v3_dir),
              "--prefix-layers",str(prefix),"--shot-cap",str(limits["shots"]),
              "--circuit-cap",str(limits["circuits"]),"--lookup-cap",str(limits["integer_digit_lookups"])]
-        if a.execute:
+        if a.execute and prefix>1:
             cmd+=["--prior-root",str(prior)]
-        else:
+        elif not a.execute:
             cmd+=["--plan-only"]
         if heldout:
             cmd+=["--heldout","--windows",str(a.windows),"--seq-len",str(a.seq_len)]
