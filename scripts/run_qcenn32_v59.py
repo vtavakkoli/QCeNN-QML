@@ -71,12 +71,47 @@ def metrics(z,ref,teacher,ids,index):
         for j in range(len(y))]
     return row
 
+def evaluation_metrics(actual,teacher,native,ids):
+    # Compare the real next-token positions with BOTH the pinned V3 teacher
+    # and the unmodified pretrained checkpoint. Native is diagnostic only.
+    z,t,n=[x[:-1].double() for x in (actual,teacher,native)]
+    target=ids[0,1:].cpu()
+    zp,tp,np_=z.log_softmax(-1),t.log_softmax(-1),n.log_softmax(-1)
+    top=z.topk(5,dim=-1).indices
+    def overlap(ref):
+        return int((top[:,:,None]==ref.topk(5,dim=-1).indices[:,None,:]).any(-1).sum())
+    return {
+        "teacher_kl_sum":float((tp.exp()*(tp-zp)).sum()),
+        "native_kl_sum":float((np_.exp()*(np_-zp)).sum()),
+        "teacher_top5_overlap_sum":overlap(t),
+        "native_top5_overlap_sum":overlap(n),
+        "native_matches":int((n.argmax(-1)==z.argmax(-1)).sum()),
+        "native_target_matches":int((n.argmax(-1)==target).sum()),
+        "native_nll_sum":float(-np_.gather(-1,target[:,None]).sum()),
+        "native_sse":float((n-z).square().sum()),
+        "native_energy":float(n.square().sum()),
+    }
+
+
 def summary(rows,seed):
     s=summarize_metrics(rows)
     for k in ("measured","candidate","teacher"):
         s[k+"_next_token_accuracy"]=sum(r[k+"_target_matches"] for r in rows)/s["predictions"]
     s["clean_teacher_top1"]=sum(r["clean_teacher_matches"] for r in rows)/s["predictions"]
     s["bootstrap"]=bootstrap_windows(rows,seed)
+    n=s["predictions"]
+    for k in ("teacher","native"):
+        s[k+"_mean_kl_to_measured"]=sum(r[k+"_kl_sum"] for r in rows)/n
+        s[k+"_top5_overlap"]=sum(r[k+"_top5_overlap_sum"] for r in rows)/(5*n)
+    s["native_top1"]=sum(r["native_matches"] for r in rows)/n
+    s["native_next_token_accuracy"]=sum(r["native_target_matches"] for r in rows)/n
+    s["native_nll"]=sum(r["native_nll_sum"] for r in rows)/n
+    s["native_perplexity"]=math.exp(s["native_nll"])
+    s["delta_nll_vs_native"]=s["measured_nll"]-s["native_nll"]
+    s["native_logit_rmse"]=math.sqrt(sum(r["native_sse"] for r in rows)/
+        max(sum(r["native_energy"] for r in rows),1e-30))
+    s["evaluation_wall_seconds"]=sum(r["seconds"] for r in rows)
+    s["predictions_per_second"]=n/max(s["evaluation_wall_seconds"],1e-30)
     return s
 
 def gates(s,a):
@@ -169,6 +204,8 @@ def main():
     if a.integer_probe_shots<1 or (a.integer_probe_only and
             (a.prefix_layers!=1 or a.resume or a.shards!=1 or a.windows!=1 or not a.token_ids)):
         p.error("Integer tile probe requires one explicit token window and no resume")
+    if a.prefix_layers==24 and not a.token_ids and not a.plan_only and (a.windows*(a.seq_len-1)<a.min_predictions or a.windows<2):
+        p.error("Full held-out evaluation requires at least 100 predictions across distinct windows")
     if a.sample_families and (a.prefix_layers!=1 or a.execute_full):
         p.error("Family isolation is restricted to prefix-one diagnostics")
     if a.fused_swiglu and a.max_qubits<13:
@@ -317,6 +354,7 @@ def main():
             tick=perf_counter()
             ids=torch.tensor([seq],device=a.device,dtype=torch.long)
             with torch.inference_mode():
+                native=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
                 ref=forward(model,ids,bank,cal,NEW,shots=conf["training_shots"],seed=a.seed,block=conf["block"],persistent=True).cpu()
                 with capture_layers(model) as teacher_hidden:
                     teacher=forward(model,ids,tb,tc,NEW,shots=conf["training_shots"],seed=a.seed,block=conf["block"],persistent=True).cpu()
@@ -325,9 +363,11 @@ def main():
                     exact_logits=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
                 before=actual_counts(m)
                 before_shots=actual_counts(m,"shots")
+                measured_tick=perf_counter()
                 b=V59Backend(**kwargs,measured=m)
                 with capture_layers(model) as actual_hidden,classical_embedding(model,b),qfull(model,bank,cal,b):
                     actual=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
+                measured_seconds=perf_counter()-measured_tick
                 if a.prefix_layers==24: verify_scope(b,full,delta)
                 after=actual_counts(m)
                 expected={}
@@ -344,7 +384,10 @@ def main():
                 if actual.shape!=ref.shape or actual.shape!=(a.seq_len,vocab) or not torch.isfinite(actual).all():
                     raise RuntimeError("Invalid full-vocabulary logits")
             row=metrics(actual,ref,teacher,ids,index)
-            row.update(input_ids=seq,seconds=perf_counter()-tick,
+            if native.shape!=actual.shape or not torch.isfinite(native).all():
+                raise RuntimeError("Invalid native baseline logits")
+            row.update(evaluation_metrics(actual,teacher,native,ids))
+            row.update(input_ids=seq,seconds=perf_counter()-tick,measured_seconds=measured_seconds,
                 hidden_rmse_vs_teacher=hidden_errors(actual_hidden,teacher_hidden),
                 hidden_rmse_vs_expectation=hidden_errors(actual_hidden,exact_hidden),
                 expectation_logit_rmse=float((actual-exact_logits).norm()/exact_logits.norm().clamp_min(1e-30)))
@@ -352,7 +395,7 @@ def main():
                 row["prefix_max_hidden_rmse"]=max(row["hidden_rmse_vs_expectation"][str(i)] for i in range(a.prefix_layers))
             if a.save_logits:
                 path=out/f"logits-{index}.npz"
-                np.savez_compressed(path,measured=actual.numpy(),candidate=ref.numpy(),teacher=teacher.numpy(),
+                np.savez_compressed(path,measured=actual.numpy(),candidate=ref.numpy(),teacher=teacher.numpy(),native=native.numpy(),
                     input_ids=np.asarray(seq,np.int64))
                 with path.open("rb") as f: row["logits_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
             report["rows"].append(row)
@@ -388,6 +431,7 @@ def main():
                            report["prefix_max_hidden_rmse_vs_teacher"],a.max_logit_rmse):
             report["quality_failures"].append("Teacher hidden-state RMSE")
         report["replication_diagnostic"]=bool(a.token_ids)
+        report["all_routed_nonembedding_arithmetic_measured"]=False
         report["window_quality"]=[{
             "window":row["window"],
             "prefix_hidden_rmse_vs_expectation":row["prefix_max_hidden_rmse"],
@@ -399,7 +443,9 @@ def main():
             "teacher_logit_rmse":math.sqrt(row["teacher_sse"]/max(row["teacher_energy"],1e-30)),
             "delta_nll_vs_teacher":(row["measured_nll_sum"]-row["teacher_nll_sum"])/row["predictions"]
         } for row in report["rows"]]
-        enough=bool(meta["independent_test_windows"] and report["summary"]["predictions"]>=a.min_predictions)
+        report["summary"]["measured_forward_seconds"]=sum(row["measured_seconds"] for row in report["rows"])
+        report["summary"]["measured_predictions_per_second"]=report["summary"]["predictions"]/max(report["summary"]["measured_forward_seconds"],1e-30)
+        enough=bool(meta["independent_test_windows"] and report["summary"]["predictions"]>=a.min_predictions and len(report["rows"])>=2)
         report["generalization_sample_size_gate"]=enough
         report["full_model_generalization_passed"]=bool(enough and a.prefix_layers==24 and not a.sample_families and not report["quality_failures"] and a.shards==1)
         report["diagnostic_quality_passed"]=not report["quality_failures"]
