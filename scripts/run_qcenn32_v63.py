@@ -138,16 +138,54 @@ def guard_reason(row,best):
     return None
 
 def parent_info(root):
+    """Resolve a verified V6.2.1 or V6.2.2 checkpoint and its immutable V6.1 contract."""
     root=Path(root)
-    r=read(root/"joint"/"report.json")
-    c=read(root/"joint"/"final"/"candidate.json")
-    if (r.get("status")!="COMPLETE" or r.get("version")!=V61
-        or c.get("v61_version")!=V61 or c.get("converted_layers")!=list(range(24))
-        or r.get("candidate_sha256")!=c.get("candidate_sha256")
-        or sha256(root/"joint"/"final"/"candidate.safetensors")!=c["candidate_sha256"]
-        or set(r.get("layer_candidate_sha256",{}))!=set(map(str,range(24)))):
-        raise RuntimeError("Wait for verified V6.1 joint COMPLETE; missing or incompatible parent")
-    return r,c
+    pipeline=read(root/"pipeline-report.json")
+    version=pipeline.get("version")
+    if pipeline.get("status")!="COMPLETE" or version not in ("6.2.1","6.2.2"):
+        raise RuntimeError("Parent must be a COMPLETE V6.2.1 or V6.2.2 pipeline")
+    selected=Path(pipeline.get("selected_dir") or root/"selected")
+    conf=read(selected/"candidate.json")
+    selection=pipeline.get("selection") or {}
+    if (conf.get("converted_layers")!=list(range(24))
+        or conf.get("v61_version")!=V61
+        or conf.get("candidate_sha256")!=selection.get("candidate_sha256")
+        or sha256(selected/"candidate.safetensors")!=conf.get("candidate_sha256")):
+        raise RuntimeError("Selected parent checkpoint is missing or hash-invalid")
+    if version=="6.2.1":
+        if conf.get("v621_version")!="qcenn32-v6.2.1-guarded-lr-sweep":
+            raise RuntimeError("V6.2.1 checkpoint metadata mismatch")
+        parent_name="v621"
+        base_root=Path(pipeline["parent"])
+        base_sha=pipeline.get("parent_sha256")
+        if conf.get("v621_parent_sha256")!=base_sha:
+            raise RuntimeError("V6.2.1 lineage mismatch")
+    else:
+        if conf.get("v622_version")!="qcenn32-v6.2.2-warm-refine":
+            raise RuntimeError("V6.2.2 checkpoint metadata mismatch")
+        parent_name="v622"
+        v621_root=Path(pipeline["parent"])
+        v621_pipeline=read(v621_root/"pipeline-report.json")
+        v621_selected=Path(v621_pipeline.get("selected_dir") or v621_root/"selected")
+        v621_conf=read(v621_selected/"candidate.json")
+        v621_sha=v621_conf.get("candidate_sha256")
+        if (v621_pipeline.get("version")!="6.2.1" or v621_pipeline.get("status")!="COMPLETE"
+            or v621_sha!=pipeline.get("parent_sha256")
+            or v621_sha!=(v621_pipeline.get("selection") or {}).get("candidate_sha256")
+            or sha256(v621_selected/"candidate.safetensors")!=v621_sha
+            or conf.get("v622_parent_sha256")!=v621_sha):
+            raise RuntimeError("V6.2.2 to V6.2.1 lineage mismatch")
+        base_root=Path(v621_pipeline["parent"])
+        base_sha=v621_pipeline.get("parent_sha256")
+    base_report=read(base_root/"joint"/"report.json")
+    base_conf=read(base_root/"joint"/"final"/"candidate.json")
+    if (base_report.get("status")!="COMPLETE" or base_report.get("version")!=V61
+        or base_report.get("candidate_sha256")!=base_sha
+        or base_conf.get("candidate_sha256")!=base_sha
+        or base_conf.get("v61_version")!=V61
+        or set(base_report.get("layer_candidate_sha256",{}))!=set(map(str,range(24)))):
+        raise RuntimeError("Verified V6.1 contract/lineage is missing")
+    return base_report,conf,selected,parent_name
 
 def configure(a,r):
     for k,v in r["contract"]["config"].items():
@@ -159,13 +197,13 @@ def configure(a,r):
     a.windows=a.test_windows
 
 def load_parent(a):
-    parent,conf=parent_info(a.parent)
+    parent,conf,parent_dir,parent_name=parent_info(a.parent)
     configure(a,parent)
     tok,model=base(a)
-    bank,cal,loaded=checked_state(model,Path(a.parent)/"joint"/"final",a.device)
+    bank,cal,loaded=checked_state(model,parent_dir,a.device)
     if loaded["candidate_sha256"]!=conf["candidate_sha256"]:
-        raise RuntimeError("Parent changed")
-    return parent,conf,tok,model,bank,cal
+        raise RuntimeError("Warm-start parent checkpoint changed")
+    return parent,conf,parent_dir,parent_name,tok,model,bank,cal
 
 def verified_windows(tok,a,parent):
     wins,manifest=calibration_windows(tok,a)
@@ -175,12 +213,12 @@ def verified_windows(tok,a,parent):
     return wins
 
 def train(a):
-    parent,conf,tok,model,bank,cal=load_parent(a)
+    parent,conf,parent_dir,parent_name,tok,model,bank,cal=load_parent(a)
     wins=verified_windows(tok,a,parent)
     weights=PROFILES[a.profile]
     root=Path(a.output_dir); root.mkdir(parents=True,exist_ok=False)
     report={"version":VERSION,"status":"RUNNING","parent_sha256":conf["candidate_sha256"],
-        "trial":a.trial,"profile":a.profile,"objective_weights":dict(zip(("kl","hidden","nll"),weights)),
+        "trial":a.trial,"profile":a.profile,"parent_model":parent_name,"objective_weights":dict(zip(("kl","hidden","nll"),weights)),
         "training_seed":a.trial_seed,"contract":parent["contract"],"native_training_forwards":0,
         "native_validation_forwards":0,"selection_metric":"mean clean/noisy validation NLL",
         "lr_start":a.lr_start,"lr_end":a.lr_end,"steps":a.steps,"eval_interval":a.eval_interval,
@@ -351,14 +389,14 @@ def assign(items,n):
 
 @torch.inference_mode()
 def benchmark(a):
-    parent,conf,tok,model,b61,c61=load_parent(a)
-    b62,c62,selected=load_winner(model,a,conf)
+    parent,conf,parent_dir,parent_name,tok,model,b_parent,c_parent=load_parent(a)
+    b_candidate,c_candidate,selected=load_winner(model,a,conf)
     root=Path(a.output_dir); root.mkdir(parents=True,exist_ok=False)
     payload=read(a.questions)
     items=[(task,item) for task in TASKS for item in payload["tasks"][task]["items"]]
     chunk=assign(items,a.workers)[a.worker]
     report={"version":VERSION,"status":"RUNNING","worker":a.worker,
-        "parent_sha256":conf["candidate_sha256"],"selected_sha256":selected["candidate_sha256"],
+        "parent_sha256":conf["candidate_sha256"],"parent_model":parent_name,"selected_sha256":selected["candidate_sha256"],
         "question_manifest_sha256":sha256(Path(a.questions)),"rows":[],
         "protocol":"shuffled letter continuation log-likelihood, no thinking; one forward per model/question",
         "measured_circuits":0,"max_context":a.max_context}
@@ -374,7 +412,7 @@ def benchmark(a):
                 if not prefix or len(prefix)>a.max_context or any(len(x)!=1 for x in labels) or len({x[0] for x in labels})!=len(labels):
                     raise ValueError("Context limit or non-single-token answer label")
                 ids=torch.tensor([prefix],device=a.device,dtype=torch.long)
-                for name,b,c in (("native",None,None),("v61",b61,c61),("v63",b62,c62)):
+                for name,b,c in (("native",None,None),(parent_name,b_parent,c_parent),("v63",b_candidate,c_candidate)):
                     start=perf_counter()
                     if b is None:
                         z=model(input_ids=ids,use_cache=False,logits_to_keep=1).logits[0,-1].float()
@@ -403,22 +441,31 @@ def benchmark(a):
         dump(root/"report.json",report)
 
 def final_test(a):
-    parent,conf,tok,model,b61,c61=load_parent(a)
-    b62,c62,m=load_winner(model,a,conf)
+    parent,conf,parent_dir,parent_name,tok,model,b_parent,c_parent=load_parent(a)
+    b_candidate,c_candidate,m=load_winner(model,a,conf)
     root=Path(a.output_dir); root.mkdir(parents=True,exist_ok=False)
     seqs,meta=test_windows(tok,a)
     sequences=[w for _,w in seqs]
     r={"version":VERSION,"status":"RUNNING","dataset":meta,"parent_sha256":conf["candidate_sha256"],
-        "selected_sha256":m["candidate_sha256"],"test":{},"measured_circuits":0}
+        "selected_sha256":m["candidate_sha256"],"parent_model":parent_name,"test":{},"measured_circuits":0}
     try:
         refs=native_stats(model,sequences,a)
-        for name,b,c in (("v61",b61,c61),("v63",b62,c62)):
+        for name,b,c in ((parent_name,b_parent,c_parent),("v63",b_candidate,c_candidate)):
             clean,cr=nll_eval(model,b,c,sequences,refs,a)
             noisy,nr=nll_eval(model,b,c,sequences,refs,a,noise=a.noise,seed_offset=300000)
             r["test"][name]={"clean":clean,"noisy":noisy,"clean_rows":cr,"noisy_rows":nr}
             dump(root/"report.json",r)
-        r["functional_nll_gate_passed"]=functional_gate(r["test"]["v63"])
-        r["functional_nll_margin"]=.05
+        deltas={}
+        for mode in ("clean","noisy"):
+            delta=r["test"]["v63"][mode]["nll"]-r["test"][parent_name][mode]["nll"]
+            r["test"]["v63"][mode]["delta_nll_vs_parent"]=delta
+            deltas[mode]=delta
+        r["parent_nll_deltas"]=deltas
+        r["parent_non_degradation_gate_passed"]=all(v<=.01 for v in deltas.values())
+        r["improved_vs_parent"]=all(v<0. for v in deltas.values())
+        r["functional_nll_gate_passed"]=functional_gate(r["test"]["v63"]) and r["parent_non_degradation_gate_passed"]
+        r["functional_nll_margin_vs_native"]=.05
+        r["parent_non_degradation_margin"]=.01
         r["teacher_reconstruction_gate_evaluated"]=False
         r["measured_quality_gate_passed"]=False
         r["status"]="COMPLETE"
@@ -429,7 +476,7 @@ def final_test(a):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode",choices=("train","prepare","benchmark","final-test"),required=True)
-    p.add_argument("--parent",default="results/qcenn32-v61-independent")
+    p.add_argument("--parent",default="results/qcenn32-v622-full")
     p.add_argument("--output-dir",required=True)
     p.add_argument("--winner")
     p.add_argument("--questions")
