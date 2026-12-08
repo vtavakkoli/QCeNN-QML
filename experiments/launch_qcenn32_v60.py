@@ -21,6 +21,35 @@ MODELS={"E60-projection":("projection","projection"),
         "H60-full-layer":("all","projection,mlp,adapter,head,recurrence")}
 CASES=[*KERNELS,*MODELS]
 
+# Independent V6.0 sampled-route precision presets. Integer routes remain
+# V6.0 measured digit-table contractions; no V5.9 model dependency.
+FRONT=("projection-in_proj_qkv","projection-in_proj_z","projection-in_proj_a",
+       "projection-in_proj_b","mlp-gate_proj","mlp-up_proj")
+OUTPUT={k:524288 for k in ("projection-out_proj","mlp-down_proj","adapter-out-adapt-a")}
+SMALL={"adapter-q-adapt-a":524288,"adapter-k-adapt-a":524288,
+       "recurrent-qk":262144,"recurrent-kk":262144}
+SAMPLED_PRESETS={
+    "legacy":(65536,65536,131072,{}),
+    "state":(131072,65536,131072,{**OUTPUT,**SMALL}),
+    "combined":(65536,65536,65536,{**OUTPUT,**SMALL,**{k:131072 for k in FRONT}}),
+}
+
+def validate_kernel_reports(root,bits):
+    """Check measured matrix and direct accumulator reports before model runs."""
+    required=["D60-accumulator"]+({"4":["A60-integer4"],"5":["B60-integer5"],
+                                "adaptive":["A60-integer4","B60-integer5","C60-adaptive"]}[bits])
+    for name in required:
+        r=read(root/name/"report.json")
+        if (r.get("version")!="qcenn32-v6.0-reversible-integer-hybrid"
+                or r.get("status")!="INTEGER_MATRIX_COMPLETE"
+                or r.get("kernel_quality_passed") is not True):
+            raise ValueError("Missing or failed kernel prerequisite: "+name)
+        p=r.get("plan",{}); actual=r.get("resources",{})
+        if any(not isinstance(p.get(k),int) or p[k]<=0 or actual.get(k)!=p[k]
+               for k in ("circuits","shots")) or not 0<actual.get("max_qubits",0)<=32:
+            raise ValueError("Kernel resource accounting failed: "+name)
+
+
 
 def command(name,args,output,plan=False,prior=None):
     if name in KERNELS:
@@ -29,6 +58,7 @@ def command(name,args,output,plan=False,prior=None):
              "--threads",str(args.threads_per_job),"--seed",str(args.seed)]
     else:
         scope,fam=MODELS[name]
+        base,dense,critical,overrides=SAMPLED_PRESETS[args.sampled_precision]
         cmd=[sys.executable,"-u","scripts/run_qcenn32_v60.py",
              "--experiment","full","--output-dir",str(output),
              "--v3-dir",str(args.v3_dir),"--checkpoint","v3",
@@ -41,7 +71,8 @@ def command(name,args,output,plan=False,prior=None):
              "--integer-families",fam,"--integer-bits",args.integer_bits,
              "--integer-block",str(args.integer_block),"--integer-tolerance","0.005",
              "--max-integer-lookups",str(args.lookup_cap),
-             "--shots","65536","--dense-shots","65536","--critical-shots","131072",
+             "--shots",str(base),"--dense-shots",str(dense),"--critical-shots",str(critical),
+             "--operator-shots",json.dumps(overrides,sort_keys=True),
              "--dense-block","128","--moment-block","32","--moment-shots","524288",
              "--product-scale","dyadic","--partition-policy","min-bound",
              "--shot-allocation","norm","--allocation-quantum","16384",
@@ -87,6 +118,9 @@ def summarize(root):
             "total_resources":r.get("total_resources"),
             "integer_table_resources":r.get("integer_table_resources"),
             "integer_operator_resources":r.get("integer_operator_resources"),
+            "precision_policy":r.get("precision_policy"),
+            "integer_lookup_plan":r.get("plan",{}).get("integer_lookups_by_operator_per_window"),
+            "worst_local_operators":sorted(((k,v.get("relative_rmse")) for k,v in r.get("resources",{}).get("local_operator_errors",{}).items() if v.get("relative_rmse") is not None),key=lambda x:x[1],reverse=True)[:15],
             "error":r.get("error")},allow_nan=False),flush=True)
 
 
@@ -107,7 +141,10 @@ def gpu_tokens(raw):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root",type=Path,required=True)
-    p.add_argument("--cases",nargs="+",choices=CASES,default=CASES)
+    p.add_argument("--cases",nargs="+",choices=CASES,default=None)
+    p.add_argument("--model-suite",action="store_true",help="Run E60 through H60 only")
+    p.add_argument("--kernel-root",type=Path,help="Verify prior A60–D60 kernel reports before model runs")
+    p.add_argument("--sampled-precision",choices=tuple(SAMPLED_PRESETS),default="legacy")
     p.add_argument("--gpus",default="")
     p.add_argument("--model-device",choices=["cpu","cuda"],default="cuda")
     p.add_argument("--cpus",type=int,default=64)
@@ -131,6 +168,9 @@ def main():
     a=p.parse_args()
     if a.report_only:
         summarize(a.root); return
+    if a.model_suite and a.cases is not None:
+        p.error("Select --model-suite or --cases, not both")
+    a.cases=list(MODELS) if a.model_suite else (a.cases or CASES)
     if len(set(a.cases))!=len(a.cases):
         p.error("Duplicate cases")
     if min(a.cpus,a.threads_per_job,a.integer_block,a.integer_shots,a.circuit_cap,
@@ -144,6 +184,11 @@ def main():
         p.error("CPU budget exceeds allocated affinity")
     kernels=[x for x in a.cases if x in KERNELS]
     models=[x for x in a.cases if x in MODELS]
+    if models and a.kernel_root:
+        try:
+            validate_kernel_reports(a.kernel_root,a.integer_bits)
+        except ValueError as exc:
+            p.error(str(exc))
     try:
         gpus=gpu_tokens(a.gpus) if models and a.model_device=="cuda" else []
     except (ValueError,subprocess.CalledProcessError) as e:
