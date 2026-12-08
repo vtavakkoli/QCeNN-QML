@@ -1,0 +1,29 @@
+name: QCeNN V6.2.1 guarded LR sweep
+on:
+  push:
+    paths:
+      - 'scripts/run_qcenn32_v621.py'
+      - 'experiments/run_qcenn32_v621.py'
+      - 'tests/test_qcenn32_v621.py'
+      - '.github/workflows/qcenn32-v621.yml'
+  pull_request:
+    paths:
+      - 'scripts/run_qcenn32_v621.py'
+      - 'experiments/run_qcenn32_v621.py'
+      - 'tests/test_qcenn32_v621.py'
+      - '.github/workflows/qcenn32-v621.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - run: python -m pip install -e '.[teacher,test]' 'transformers==5.3.0' pyarrow
+      - run: python -m py_compile scripts/run_qcenn32_v621.py experiments/run_qcenn32_v621.py
+      - run: PYTHONPATH=src:scripts python scripts/run_qcenn32_v621.py --help
+      - run: python experiments/run_qcenn32_v621.py --help
+      - run: python -m pytest -q tests/test_qcenn32_v621.py
