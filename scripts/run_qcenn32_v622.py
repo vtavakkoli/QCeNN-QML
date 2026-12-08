@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""V6.2.1: scheduled joint QAT from a verified V6.1 checkpoint, plus fast MC tests.
+"""V6.2.2: warm-start joint QAT from the verified V6.2.1 selected checkpoint.
 Training and quick tests are classical emulation, not measured circuit inference.
 """
 import argparse
