@@ -193,6 +193,7 @@ def main():
     p.add_argument("--plan-only",action="store_true")
     p.add_argument("--execute-full",action="store_true")
     p.add_argument("--save-logits",action="store_true")
+    p.add_argument("--archive-raw",action="store_true",help="Include the potentially very large measurement audit in the ZIP")
     a=p.parse_args()
     a.allocation_kinds=sorted(a.allocation_kinds.split(",")) if a.allocation_kinds else []
     if (len(set(a.allocation_kinds))!=len(a.allocation_kinds) or
@@ -398,6 +399,12 @@ def main():
                 np.savez_compressed(path,measured=actual.numpy(),candidate=ref.numpy(),teacher=teacher.numpy(),native=native.numpy(),
                     input_ids=np.asarray(seq,np.int64))
                 with path.open("rb") as f: row["logits_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
+                path=out/f"hidden-{index}.npz"
+                hidden={f"{kind}_{i}":tensor.numpy() for kind,states in (
+                    ("measured",actual_hidden),("teacher",teacher_hidden),("expectation",exact_hidden))
+                    for i,tensor in states.items()}
+                np.savez_compressed(path,**hidden)
+                with path.open("rb") as f: row["hidden_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
             report["rows"].append(row)
             report["summary"]=summary(report["rows"],a.seed)
             dump(out/"report.json",report)
@@ -445,6 +452,7 @@ def main():
         } for row in report["rows"]]
         report["summary"]["measured_forward_seconds"]=sum(row["measured_seconds"] for row in report["rows"])
         report["summary"]["measured_predictions_per_second"]=report["summary"]["predictions"]/max(report["summary"]["measured_forward_seconds"],1e-30)
+        report["raw_audit_archived"]=bool(a.archive_raw)
         enough=bool(meta["independent_test_windows"] and report["summary"]["predictions"]>=a.min_predictions and len(report["rows"])>=2)
         report["generalization_sample_size_gate"]=enough
         report["full_model_generalization_passed"]=bool(enough and a.prefix_layers==24 and not a.sample_families and not report["quality_failures"] and a.shards==1)
@@ -462,7 +470,9 @@ def main():
         if m is not None: m.close()
         dump(out/"report.json",report)
         with zipfile.ZipFile(out/"research-results.zip","w",compression=zipfile.ZIP_DEFLATED,allowZip64=True) as z:
-            for path in [out/"report.json",out/"progress.json",out/"measurements.jsonl",*sorted(out.glob("logits-*.npz"))]:
+            files=[out/"report.json",out/"progress.json",*sorted(out.glob("logits-*.npz")),*sorted(out.glob("hidden-*.npz"))]
+            if a.archive_raw: files.append(out/"measurements.jsonl")
+            for path in files:
                 if path.exists(): z.write(path,path.name)
         print("STATUS",report["status"],out,flush=True)
     if report["status"]=="QUALITY_FAILED": raise SystemExit(2)
