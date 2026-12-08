@@ -110,6 +110,7 @@ def main():
     p.add_argument("--v3-dir",type=Path,default=Path("results/qcenn24-qmemory-v3"))
     p.add_argument("--gpu",required=True)
     p.add_argument("--cpus",type=int,default=32)
+    p.add_argument("--batch-circuits",type=int,default=124,help="Sampled circuits per dispatch (multiple of 4)")
     p.add_argument("--cpu-offset",type=int,default=0)
     p.add_argument("--windows",type=int,default=16)
     p.add_argument("--seq-len",type=int,default=8)
@@ -123,6 +124,7 @@ def main():
     p.add_argument("--diagnostic-only",action="store_true",help="Stop before held-out evaluation")
     p.add_argument("--execute",action="store_true")
     a=p.parse_args()
+    require(a.batch_circuits>=4 and a.batch_circuits%4==0,"Invalid dispatch batch size")
     require(a.cpus>=2 and a.cpu_offset>=0 and a.windows>=2 and
             2<=a.seq_len<=128 and a.windows*(a.seq_len-1)>=100 and
             min(a.shot_cap,a.circuit_cap,a.lookup_cap,a.total_shot_cap,
@@ -158,6 +160,7 @@ def main():
         cmd=[sys.executable,"-u","experiments/launch_qcenn32_v60.py","--root",str(root),
              "--cases","H60-full-layer","--gpus",a.gpu,"--cpus",str(a.cpus),
              "--threads-per-job",str(a.cpus),"--cpu-offset",str(a.cpu_offset),
+             "--batch-circuits",str(a.batch_circuits),
              "--sampled-precision",precision,"--integer-bits","5","--integer-block",str(block),
              "--integer-shots","4","--seed",str(seed+1+int(heldout)),"--v3-dir",str(a.v3_dir),
              "--prefix-layers",str(prefix),"--shot-cap",str(limits["shots"]),
