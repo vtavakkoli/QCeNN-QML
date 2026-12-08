@@ -112,8 +112,11 @@ class PrecisionMeasured(V57Measured):
         base_order=np.arange(width)
         # Group a bounded number of dots by shot count. Tags retain original
         # row/column and block positions; audit/checkpoint order is deterministic.
-        for start in range(0,n,self.args.batch_circuits):
-            stop=min(start+self.args.batch_circuits,n)
+        # Larger bounded dot groups amortize worker dispatch across buckets;
+        # the worker itself retains its original circuit batch limit.
+        dot_batch=8*self.args.batch_circuits
+        for start in range(0,n,dot_batch):
+            stop=min(start+dot_batch,n)
             buckets={}
             for idx in range(start,stop):
                 i,j=divmod(idx,len(w))
