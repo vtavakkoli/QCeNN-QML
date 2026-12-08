@@ -1,0 +1,33 @@
+name: QCeNN-32 V5.8 variance allocation
+on:
+  push:
+    paths:
+      - 'src/qcenn_qml/**'
+      - 'scripts/run_qcenn32_v5*.py'
+      - 'experiments/launch_qcenn32_v58.py'
+      - 'tests/test_qcenn32_v5*.py'
+      - 'pyproject.toml'
+      - '.github/workflows/qcenn32-v58.yml'
+  pull_request:
+    paths:
+      - 'src/qcenn_qml/**'
+      - 'scripts/run_qcenn32_v5*.py'
+      - 'experiments/launch_qcenn32_v58.py'
+      - 'tests/test_qcenn32_v5*.py'
+      - 'pyproject.toml'
+      - '.github/workflows/qcenn32-v58.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e '.[accelerated,test,teacher]' 'transformers==5.25.1'
+      - run: python -m py_compile src/qcenn_qml/qcenn32_v58.py scripts/run_qcenn32_v58.py experiments/launch_qcenn32_v58.py
+      - run: PYTHONPATH=src:scripts python scripts/run_qcenn32_v58.py --help
+      - run: python experiments/launch_qcenn32_v58.py --help
+      - run: python -m pytest -q tests/test_qcenn32_v58.py tests/test_qcenn32_v57.py tests/test_qcenn32_v56.py tests/test_qcenn32_v55.py tests/test_qcenn32_v54.py
