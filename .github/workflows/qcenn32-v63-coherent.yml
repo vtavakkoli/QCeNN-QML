@@ -1,0 +1,28 @@
+name: QCeNN V6.3 coherent terminal-only
+on:
+  push:
+    paths:
+      - 'scripts/run_qcenn32_v63_coherent.py'
+      - 'experiments/run_qcenn32_v63.py'
+      - 'tests/test_qcenn32_v63_coherent.py'
+      - '.github/workflows/qcenn32-v63-coherent.yml'
+  pull_request:
+    paths:
+      - 'scripts/run_qcenn32_v63_coherent.py'
+      - 'experiments/run_qcenn32_v63.py'
+      - 'tests/test_qcenn32_v63_coherent.py'
+      - '.github/workflows/qcenn32-v63-coherent.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[test]'
+      - run: python -m py_compile scripts/run_qcenn32_v63_coherent.py experiments/run_qcenn32_v63.py
+      - run: PYTHONPATH=src:scripts python experiments/run_qcenn32_v63.py --help
+      - run: python -m pytest -q tests/test_qcenn32_v63_coherent.py tests/test_qcoherent_v41.py
+      - run: PYTHONPATH=src:scripts python experiments/run_qcenn32_v63.py --scope slice --source synthetic --engine basis --max-qubits 10000 --output-dir results/ci-v63-coherent

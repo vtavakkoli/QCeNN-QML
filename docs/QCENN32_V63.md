@@ -1,54 +1,59 @@
-# V6.3 — task-oriented NLL optimization
+# V6.3 — coherent inference, terminal readout only
 
-Eight matched objective profiles warm-start from the verified V6.2.2 selected checkpoint (default), or V6.2.1 when explicitly selected. The immutable data/configuration contract and original frozen Qwen backbone are still pinned to the verified V6.1 lineage.
-A: KL 1, hidden 1, NLL 0.1 (original objective);
-B: 0.5, 0.5, 1; C: 0.1, 0.1, 1; D: 0, 0, 1 (independent);
-E: 1, 0, 1; F: 0, 0.1, 1; G: 0.01, 0.01, 1; H: 0.1, 0, 2.
-All use the same seed, data, frozen backbone and default cosine LR
-0.0005 to 0.000005 over 256 attempted steps. Guarded rollback halves
-effective LR and restores best parameters, resets AdamW moments. Four
-rollbacks end a trial. Nominal LR endpoints may differ from actual updates.
+V6.3 now defaults to a separate coherent research track. V6.2.1 remains
+the working full-width emulation baseline; V6.2.2 is unchanged. The prior
+V6.3 NLL sweep is retained only as an explicit legacy path (see
+[legacy documentation](QCENN32_V63_LEGACY_NLL.md)).
 
-Validation selects only the lowest average clean/noisy ground-truth
-next-token NLL. Perplexity = exp(NLL) for each mode; teacher top-1 is
-diagnostic only. No test or MC question is used for training or selection.
-Validation uses the same pinned 16 windows as V6.1, 496 predictions each mode.
-Native validation NLL and argmax IDs are computed once per trial, not at
-every checkpoint. D never runs a teacher forward during training. E/H omit
-hidden hooks; all validation omits hidden capture and teacher KL calculation.
-No approximate top-k softmax or altered integer arithmetic. The training
-budget is halved relative to V6.2.1; measure runtime before claiming speedup.
+## Strict model-core contract
+
+No intermediate measurement, reset, host activation readout/re-encoding,
+measured digit-table lookup, native decoder fallback, or host next-token
+feedback between generated tokens. Static parameter compilation and initial
+embedding/input encoding remain classical, as does decoding the final
+measured token sequence. Training is not quantum. A classical numerical
+reference and basis interpreter are diagnostics, not substitutes for Aer.
+
+The existing V4 scale-aware reversible compiler supports a 2-token prefix,
+2–4 selected layers, 2–4 hidden coordinates, one head, restricted vocabulary,
+and 2–3 generated tokens inside one circuit. V6.3 uses the verified
+V6.2.1 selected checkpoint by default (V6.2.2 is optional), statically
+extracts a slice, calibrates on disjoint token pairs, and uses the V4 fixed
+point graph. It includes a reversible final norm, LM head, argmax and
+in-circuit generated-token embedding. It does NOT preserve all parameters
+or exactly reproduce the V6.2.1 arithmetic. It is not a full quantum LLM.
+
+## Full scope
 
     export PYTHONPATH="$PWD/src:$PWD/scripts"
-    "$PY" -m pytest -q tests/test_qcenn32_v63.py tests/test_qcenn32_v63_warmstart.py
-    mkdir -p logs
-    nohup "$PY" -u experiments/run_qcenn32_v63.py \
-      --parent results/qcenn32-v622-full \
-      --root results/qcenn32-v63-full \
-      --gpus 0,1,2,3,4,5,6,7 --cpus 320 \
-      --steps 256 --eval-interval 32 \
-      --lr-start 0.0005 --lr-end-ratio 0.01 \
-      > logs/v63-full.log 2>&1 &
+    "$PY" experiments/run_qcenn32_v63.py --scope full \
+      --parent results/qcenn32-v621-full \
+      --max-qubits 32 --output-dir results/qcenn32-v63-full-plan
 
-Use only idle allocated devices. If fewer GPUs are available specify a
-matching subset of profiles, e.g. --profiles B,D with two GPUs and a
-matching CPU budget. Preserve V6.2.1; do not interrupt it implicitly.
-After selection, compare the selected V6.2.x parent and V6.3 against native
-NLL/perplexity on the same 32 test windows used by V6.1 (992 predictions per mode; reused test
-protocol, not a new untouched test). Functional NLL gate: clean AND noisy
-delta NLL <= 0.05, >=100 predictions each. This is a pilot NLL criterion,
-not full functional equivalence or a statistically established noninferiority
-claim. Teacher reconstruction gates are not evaluated. Five real MC tasks,
-50 questions each, native/selected-parent/V6.3 using the same fast shuffled
-label score. The final test reports both native-relative NLL and V6.3-minus-
-parent NLL; test data never selects a checkpoint.
-All results are classical QAT/emulation, no measured circuit claim.
-Output pipeline-report.json, selected checkpoint, individual reports.
+This validates the parent hash and emits BLOCKED_FULL_COHERENT_COMPILER
+(exit 2). Direct basis memory at 3 bits is 14,155,776 qubits for the
+18 DeltaNet states alone, before workspace, KV, activations or error
+correction. This is a representation-specific inventory, not a universal
+lower bound. No complete 32-qubit coherent 0.8B compiler is implemented.
 
+## Executable slice
 
-If V6.2.2 has not completed or its pipeline is PARTIAL, explicitly use
-`--parent results/qcenn32-v621-full`. The orchestrator and runner verify the
-selected candidate SHA256 and the full V6.1 lineage before training. V6.3
-starts from that selected candidate's weights, not a fresh V6.1 initialization.
-The final report records whether V6.3 improved both clean and noisy NLL over
-its chosen parent; teacher agreement remains diagnostic, not a training gate.
+    "$PY" experiments/run_qcenn32_v63.py --scope slice --engine plan \
+      --parent results/qcenn32-v621-full --max-qubits 32 \
+      --output-dir results/qcenn32-v63-slice-plan32
+
+The default 32-qubit cap is strict; a resource failure is reported rather
+than silently switching modes. To investigate a wider simulator-only
+slice, explicitly change the budget based on the reported plan, use a
+fresh directory, and choose --engine basis or --engine aer. The latter
+actually executes the complete slice circuit per test input and obtains
+the generated token IDs only from terminal counts. Optional --phase-witness
+executes a separate interference test when outputs differ; constant outputs
+cannot establish that witness. Gate audit rejects measurements before the
+end, reset, classically conditioned operations and unrecognized instructions.
+The slice is not evidence of full-model text quality or quantum advantage.
+
+The 32-qubit full-model goal requires a new compressed coherent
+representation, scalable reversible operator synthesis, lifetime scheduling,
+full vocabulary and token-memory integration, and quality evaluation.
+Do not declare success until all these are implemented and measured.

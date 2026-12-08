@@ -236,4 +236,9 @@ def main():
         print("STATUS",state["status"],root/"pipeline-report.json",flush=True)
     return 0 if state["status"]=="COMPLETE" else 2
 
-if __name__=="__main__": sys.exit(main())
+if __name__=="__main__":
+    if "--legacy-nll" in sys.argv[1:]:
+        sys.argv.remove("--legacy-nll")
+        sys.exit(main())
+    # Default V6.3 is now the strictly coherent circuit research track.
+    os.execv(sys.executable,[sys.executable,str(ROOT/"scripts"/"run_qcenn32_v63_coherent.py"),*sys.argv[1:]])
