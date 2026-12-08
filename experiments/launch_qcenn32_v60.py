@@ -66,7 +66,7 @@ def command(name,args,output,plan=False,prior=None):
              "--device","cuda:0" if args.model_device=="cuda" else "cpu",
              "--threads",str(args.threads_per_job),
              "--compile-workers",str(max(1,args.threads_per_job-1)),
-             "--worker-threads","1","--worker-chunk","4","--batch-circuits","124",
+             "--worker-threads","1","--worker-chunk","4","--batch-circuits",str(getattr(args,"batch_circuits",124)),
              "--seed",str(args.seed),"--sample-families",scope,
              "--integer-families",fam,"--integer-bits",args.integer_bits,
              "--integer-block",str(args.integer_block),"--integer-tolerance","0.005",
@@ -149,6 +149,7 @@ def main():
     p.add_argument("--model-device",choices=["cpu","cuda"],default="cuda")
     p.add_argument("--cpus",type=int,default=64)
     p.add_argument("--threads-per-job",type=int,default=8)
+    p.add_argument("--batch-circuits",type=int,default=124,help="Sampled circuits per worker dispatch; choose 4*(threads-per-job-1) for one chunk per worker")
     p.add_argument("--cpu-offset",type=int,default=0)
     p.add_argument("--seed",type=int,default=20261214)
     p.add_argument("--integer-bits",choices=["4","5","adaptive"],default="5")
@@ -171,6 +172,8 @@ def main():
     if a.model_suite and a.cases is not None:
         p.error("Select --model-suite or --cases, not both")
     a.cases=list(MODELS) if a.model_suite else (a.cases or CASES)
+    if a.batch_circuits<4 or a.batch_circuits%4:
+        p.error("--batch-circuits must be a positive multiple of worker chunk 4")
     if len(set(a.cases))!=len(a.cases):
         p.error("Duplicate cases")
     if min(a.cpus,a.threads_per_job,a.integer_block,a.integer_shots,a.circuit_cap,
