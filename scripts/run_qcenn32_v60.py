@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""V6.0 variance-aware precision and scoped decoder experiments (classical embedding).
+"""V6.0 measured integer-table hybrid and sampled decoder experiments.
 
 One immutable candidate, full vocabulary, independent test windows, no
-classical fallback for selected operators. Full is a hybrid arithmetic
-experiment, not a fully coherent quantum LLM.
+silent native-dot fallback for selected routes. Integer readout reuse and
+radix sums are classical operations, not fresh per-coordinate quantum MACs.
 """
 import argparse
 import os
@@ -226,11 +226,14 @@ def main():
     report={"version":VERSION,"status":"RUNNING","configuration":vars(a),"rows":[],
         "physical_qpu":False,"fully_coherent_model":False,"full_model_quantum_compiled":False,
         "no_classical_target_fallback":True,"full_vocabulary":True,
+        "integer_table_reuse":True,"classical_integer_lookup_and_accumulation":True,
+        "all_routed_nonembedding_arithmetic_measured":False,
         "isolation_diagnostic":bool(a.sample_families),"sampled_families":a.sample_families or "all",
         "classical_partition_bound_selection":a.partition_policy=="min-bound",
         "classical_norm_based_shot_allocation":a.shot_allocation=="norm",
         "fused_swiglu":a.fused_swiglu,
         "classical_boundaries":["host prepares signed amplitude vectors and norm/range scales",
+          "fixed-point quantization, measured integer table lookup, classical radix summation",
           "classical pretrained embedding lookup (excluded)",
           "score gap encoding and fixed nonlinear lookup tables","fixed RoPE/parameter coefficients",
           "masking, clipping, quantization rounding, reshaping and readout rescaling",
@@ -294,6 +297,9 @@ def main():
             "fused_swiglu":a.fused_swiglu,"sample_families":a.sample_families,
             "shot_allocation":a.shot_allocation,"allocation_quantum":a.allocation_quantum,
             "allocation_floor":a.allocation_floor,"allocation_kinds":a.allocation_kinds,
+            "integer_bits":a.integer_bits,"integer_block":a.integer_block,
+            "integer_families":a.integer_families,"integer_shots":a.integer_shots,
+            "integer_tolerance":a.integer_tolerance,
             "unmatched_allocation_kinds":sorted(set(a.allocation_kinds)-planned_kinds),
             "unmatched_shot_overrides":sorted(set(a.operator_shots)-planned_kinds),
             "unmatched_block_overrides":sorted(set(a.operator_blocks)-planned_kinds)}
@@ -421,7 +427,7 @@ def main():
         if m is not None: m.close()
         dump(out/"report.json",report)
         with zipfile.ZipFile(out/"research-results.zip","w",compression=zipfile.ZIP_DEFLATED,allowZip64=True) as z:
-            for path in [out/"report.json",out/"progress.json",out/"measurements.jsonl",*sorted(out.glob("logits-*.npz"))]:
+            for path in [out/"report.json",out/"progress.json",out/"measurements.jsonl",out/"integer-table-audit.json",*sorted(out.glob("logits-*.npz"))]:
                 if path.exists(): z.write(path,path.name)
         print("STATUS",report["status"],out,flush=True)
     if report["status"]=="QUALITY_FAILED": raise SystemExit(2)
