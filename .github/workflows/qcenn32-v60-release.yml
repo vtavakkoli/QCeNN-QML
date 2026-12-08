@@ -1,0 +1,29 @@
+name: QCeNN V6 final release qualification
+on:
+  push:
+    paths:
+      - 'experiments/*qcenn32_v60*.py'
+      - 'tests/test_qcenn32_v60_release.py'
+      - 'src/qcenn_qml/**'
+      - '.github/workflows/qcenn32-v60-release.yml'
+  pull_request:
+    paths:
+      - 'experiments/*qcenn32_v60*.py'
+      - 'tests/test_qcenn32_v60_release.py'
+      - 'src/qcenn_qml/**'
+      - '.github/workflows/qcenn32-v60-release.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy pytest
+      - run: python -m py_compile experiments/run_qcenn32_v60_final.py experiments/export_qcenn32_v60_hf.py experiments/predict_qcenn32_v60.py
+      - run: python experiments/run_qcenn32_v60_final.py --help
+      - run: python experiments/export_qcenn32_v60_hf.py --help
+      - run: python experiments/predict_qcenn32_v60.py --help
+      - run: python -m pytest -q tests/test_qcenn32_v60_release.py tests/test_qcenn32_v60_launcher.py
