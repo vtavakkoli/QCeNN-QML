@@ -7,6 +7,7 @@ on:
       - 'experiments/*qcenn32_v59*.py'
       - 'experiments/launch_qcenn32_v60.py'
       - 'tests/test_qcenn32_v59*.py'
+      - 'tests/test_qcenn32_v60_launcher.py'
       - 'pyproject.toml'
       - '.github/workflows/qcenn32-v59.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'experiments/*qcenn32_v59*.py'
       - 'experiments/launch_qcenn32_v60.py'
       - 'tests/test_qcenn32_v59*.py'
+      - 'tests/test_qcenn32_v60_launcher.py'
       - 'pyproject.toml'
       - '.github/workflows/qcenn32-v59.yml'
 jobs:
@@ -35,4 +37,4 @@ jobs:
       - run: python experiments/run_qcenn32_v59_pipeline.py --help
       - run: python experiments/verify_qcenn32_v59.py --help
       - run: python experiments/launch_qcenn32_v60.py --help
-      - run: python -m pytest -q tests/test_qcenn32_v59.py tests/test_qcenn32_v59_evaluation.py tests/test_qcenn32_v58.py tests/test_qcenn32_v57.py tests/test_qcenn32_v60.py
+      - run: python -m pytest -q tests/test_qcenn32_v59.py tests/test_qcenn32_v59_evaluation.py tests/test_qcenn32_v58.py tests/test_qcenn32_v57.py tests/test_qcenn32_v60.py tests/test_qcenn32_v60_launcher.py
