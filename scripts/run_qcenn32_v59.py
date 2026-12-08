@@ -136,6 +136,19 @@ def verify_scope(b,full,delta):
                 raise RuntimeError("Missing MLP layer")
         if "-1:head:lm-head" not in b.planned: raise RuntimeError("Missing LM head")
 
+def verify_route_coverage(b):
+    # Every selected call must be accounted for. The explicit planning and
+    # measured paths share route() but independent resource counters.
+    selected={}
+    for key,v in b.coverage.items():
+        layer,family,kind=key.split(":",2)
+        if (int(layer) in b.measure_layers and family in b.measure_families
+                and (not b.measure_kinds or kind in b.measure_kinds)):
+            selected[key]=v["logical_circuits"]
+    if selected!=b.planned:
+        raise RuntimeError("Selected route coverage differs from circuit plan")
+
+
 def actual_counts(m,field="circuits"):
     return {(int(layer),kind):v[field] for layer,rec in m.stats["layers"].items()
             for kind,v in rec["kinds"].items()}
@@ -298,6 +311,7 @@ def main():
                 plan.probe_tiles=[]
             with classical_embedding(model,plan),qfull(model,bank,cal,plan):
                 z=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
+            verify_route_coverage(plan)
             if a.prefix_layers==24: verify_scope(plan,full,delta)
             elif any(not 0<=int(k.split(":",1)[0])<a.prefix_layers for k in plan.planned): raise RuntimeError("Unexpected sampled layer")
             if z.shape!=(a.seq_len,vocab): raise RuntimeError("Unexpected planned logit shape")
@@ -307,7 +321,7 @@ def main():
         shot_plan={k:n*shots_for(k.split(":",2)[2],a) for k,n in plan.planned.items()}
         total_shots=sum(shot_plan.values())*len(seqs)
         report["plan"]={"circuits_per_window":per,"circuits":total,"shots":total_shots,"shots_by_operator_per_window":shot_plan,
-            "by_operator_per_window":plan.planned,"vocabulary":int(vocab),
+            "by_operator_per_window":plan.planned,"routed_call_coverage":plan.coverage,"vocabulary":int(vocab),
             "preflight_relative_logit_rmse":float((z-clean).norm()/clean.norm().clamp_min(1e-30))}
         planned_kinds={k.split(":",2)[2] for k in plan.planned}
         report["precision_policy"]={"operator_shots":a.operator_shots,
@@ -369,6 +383,7 @@ def main():
                 with capture_layers(model) as actual_hidden,classical_embedding(model,b),qfull(model,bank,cal,b):
                     actual=model(input_ids=ids,use_cache=False).logits[0].float().cpu()
                 measured_seconds=perf_counter()-measured_tick
+                verify_route_coverage(b)
                 if a.prefix_layers==24: verify_scope(b,full,delta)
                 after=actual_counts(m)
                 expected={}
@@ -432,8 +447,12 @@ def main():
                 raise RuntimeError("Allocation resource accounting mismatch: "+key)
 
         report["quality_failures"]=quality_failures(output_failures,report["prefix_max_hidden_rmse"],a.max_logit_rmse)
-        report["prefix_hidden_gate_passed"]=hidden_gate(
-            report["prefix_max_hidden_rmse"],report["prefix_max_hidden_rmse_vs_teacher"],a.max_logit_rmse)
+        report["prefix_hidden_gate_passed"]=all(
+            hidden_gate(row["hidden_rmse_vs_expectation"][str(i)],
+                        row["hidden_rmse_vs_teacher"][str(i)],a.max_logit_rmse)
+            for row in report["rows"] for i in range(a.prefix_layers))
+        if not report["prefix_hidden_gate_passed"] and "prefix hidden-state RMSE" not in report["quality_failures"]:
+            report["quality_failures"].append("Individual layer hidden-state gate")
         if not hidden_gate(report["prefix_max_hidden_rmse_vs_teacher"],
                            report["prefix_max_hidden_rmse_vs_teacher"],a.max_logit_rmse):
             report["quality_failures"].append("Teacher hidden-state RMSE")
@@ -453,6 +472,8 @@ def main():
         report["summary"]["measured_forward_seconds"]=sum(row["measured_seconds"] for row in report["rows"])
         report["summary"]["measured_predictions_per_second"]=report["summary"]["predictions"]/max(report["summary"]["measured_forward_seconds"],1e-30)
         report["raw_audit_archived"]=bool(a.archive_raw)
+        ss=m.stats.get("softmax",{})
+        report["attention_acceptance_fraction"]=ss["accepted_shots"]/ss["shots"] if ss.get("shots") else None
         enough=bool(meta["independent_test_windows"] and report["summary"]["predictions"]>=a.min_predictions and len(report["rows"])>=2)
         report["generalization_sample_size_gate"]=enough
         report["full_model_generalization_passed"]=bool(enough and a.prefix_layers==24 and not a.sample_families and not report["quality_failures"] and a.shards==1)
