@@ -80,7 +80,8 @@ def command(name,args,output,plan=False,prior=None):
              "--min-top1","0.95","--max-logit-rmse","0.05",
              "--max-nll-increase","0.05","--min-predictions","100","--save-logits"]
         if args.heldout:
-            cmd+=["--windows",str(args.windows),"--seq-len",str(args.seq_len)]
+            cmd+=["--windows",str(args.windows),"--seq-len",str(args.seq_len),
+                  "--window-seed",str(getattr(args,"window_seed",20261213))]
         else:
             cmd+=["--windows","1","--seq-len","2","--token-ids","264,3177"]
         if prior:
@@ -163,6 +164,7 @@ def main():
     p.add_argument("--prior-root",type=Path)
     p.add_argument("--heldout",action="store_true")
     p.add_argument("--windows",type=int,default=16)
+    p.add_argument("--window-seed",type=int,default=20261213)
     p.add_argument("--seq-len",type=int,default=8)
     p.add_argument("--report-only",action="store_true")
     p.add_argument("--plan-only",action="store_true")
