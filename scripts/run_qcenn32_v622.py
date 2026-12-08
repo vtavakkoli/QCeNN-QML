@@ -102,7 +102,7 @@ def train(a):
     parent,conf,tok,model,bank,cal=load_parent(a)
     wins=verified_windows(tok,a,parent)
     root=Path(a.output_dir); root.mkdir(parents=True,exist_ok=False)
-    report={"version":VERSION,"status":"RUNNING","parent_sha256":conf["candidate_sha256"],
+    report={"version":VERSION,"status":"RUNNING","parent_sha256":conf["candidate_sha256"],"parent_model":"v621",
         "trial":a.trial,"training_seed":a.trial_seed,"contract":parent["contract"],
         "lr_start":a.lr_start,"lr_end":a.lr_end,"steps":a.steps,"eval_interval":a.eval_interval,
         "schedule":"cosine nominal LR; rollback halves effective LR",
@@ -111,7 +111,7 @@ def train(a):
         "history":[],**source()}
     tick=perf_counter()
     def save(row):
-        h=save_joint(root/"final",bank,cal,a,{"stage":"v621-best","validation":row},
+        h=save_joint(root/"final",bank,cal,a,{"stage":"v622-best","validation":row},
                      parent["layer_candidate_sha256"])
         path=root/"final"/"candidate.json"
         c=read(path); c.update(v622_version=VERSION,v622_parent_sha256=conf["candidate_sha256"],
@@ -268,7 +268,7 @@ def benchmark(a):
     items=[(task,item) for task in TASKS for item in payload["tasks"][task]["items"]]
     chunk=assign(items,a.workers)[a.worker]
     report={"version":VERSION,"status":"RUNNING","worker":a.worker,
-        "parent_sha256":conf["candidate_sha256"],"selected_sha256":selected["candidate_sha256"],
+        "parent_sha256":conf["candidate_sha256"],"selected_sha256":selected["candidate_sha256"],"parent_model":"v621",
         "question_manifest_sha256":sha256(Path(a.questions)),"rows":[],
         "protocol":"shuffled letter continuation log-likelihood, no thinking; one forward per model/question",
         "measured_circuits":0,"max_context":a.max_context}
@@ -319,7 +319,7 @@ def final_test(a):
     seqs,meta=test_windows(tok,a)
     sequences=[w for _,w in seqs]
     r={"version":VERSION,"status":"RUNNING","dataset":meta,"parent_sha256":conf["candidate_sha256"],
-        "selected_sha256":m["candidate_sha256"],"test":{},"measured_circuits":0}
+        "selected_sha256":m["candidate_sha256"],"parent_model":"v621","test":{},"measured_circuits":0}
     try:
         for name,b,c in (("v621",b_parent,c_parent),("v622",b_candidate,c_candidate)):
             clean,cr=evaluate(model,b,c,ALL_LAYERS,sequences,a)
@@ -327,7 +327,7 @@ def final_test(a):
             r["test"][name]={"clean":clean,"noisy":noisy,"clean_rows":cr,"noisy_rows":nr}
             dump(root/"report.json",r)
         r["emulation_quality_gate_passed"]=all(r["test"]["v622"][m]["quality_gate_passed"] and
-            r["test"]["v621"][m]["predictions"]>=100 for m in ("clean","noisy"))
+            r["test"]["v622"][m]["predictions"]>=100 for m in ("clean","noisy"))
         r["status"]="COMPLETE"
     except BaseException as e:
         r["status"]="FAILED"; r["error"]=str(e); raise
