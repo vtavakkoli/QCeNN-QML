@@ -89,8 +89,25 @@ def verify_report(path,final=False,audit=False):
         for arr in arrays.values():
             require(arr.shape==(c["seq_len"],p["vocabulary"]) and np.isfinite(arr).all(),
                     "Invalid full-vocabulary logits")
+        hidden=path.parent/f'hidden-{row["window"]}.npz'
+        with hidden.open("rb") as f:
+            require(hashlib.file_digest(f,"sha256").hexdigest()==row["hidden_sha256"],
+                    "Hidden file digest mismatch")
+        with np.load(hidden,allow_pickle=False) as data:
+            for i in range(24):
+                z=data[f"measured_{i}"].astype(np.float64)
+                require(np.isfinite(z).all() and z.ndim>=2 and z.shape[-2]==c["seq_len"],
+                        "Invalid measured hidden tensor")
+                for kind in ("teacher","expectation"):
+                    ref=data[f"{kind}_{i}"].astype(np.float64)
+                    require(z.shape==ref.shape and np.isfinite(ref).all(),"Invalid reference hidden tensor")
+                    value=float(np.linalg.norm(z-ref)/max(np.linalg.norm(ref),1e-30))
+                    require(close(value,row[f"hidden_rmse_vs_{kind}"][str(i)]),
+                            f"Hidden tensor metric mismatch: {kind}, layer {i}")
         target=ids[1:]; require(np.all((target>=0)&(target<p["vocabulary"])),"Target out of vocabulary")
         z=arrays["measured"][:-1]; nn=len(target)
+        zmax=z.max(-1,keepdims=True)
+        zp=z-zmax-np.log(np.exp(z-zmax).sum(-1,keepdims=True))
         require(row["predictions"]==nn,"Invalid row prediction count")
         for key,arr in arrays.items():
             x=arr[:-1]; maximum=x.max(-1)
@@ -100,6 +117,12 @@ def verify_report(path,final=False,audit=False):
             require(close(nll,row[key+"_nll_sum"]) and match==row[key+"_target_matches"],
                     "NLL/accuracy mismatch: "+key)
             sums[key+"_nll_sum"]+=nll; sums[key+"_target_matches"]+=match
+            if key in ("teacher","native"):
+                xm=x.max(-1,keepdims=True)
+                lp=x-xm-np.log(np.exp(x-xm).sum(-1,keepdims=True))
+                kl=float(np.sum(np.exp(lp)*(lp-zp)))
+                require(close(kl,row[key+"_kl_sum"]),"KL mismatch: "+key)
+                sums[key+"_kl_sum"]+=kl
             if key!="measured":
                 agree=int((x.argmax(-1)==z.argmax(-1)).sum())
                 sse=float(np.square(x-z).sum()); energy=float(np.square(x).sum())
@@ -115,6 +138,8 @@ def verify_report(path,final=False,audit=False):
             require(close(sums[key+"_matches"]/n,s[key+"_top1"])
                     and close(math.sqrt(sums[key+"_sse"]/max(sums[key+"_energy"],1e-30)),s[key+"_logit_rmse"]),
                     "Aggregate logit metric mismatch: "+key)
+    for k in ("teacher","native"):
+        require(close(sums[k+"_kl_sum"]/n,s[k+"_mean_kl_to_measured"]),"Aggregate KL mismatch: "+k)
     for k in ("candidate","teacher"):
         require(s[k+"_top1"]>=c["min_top1"] and s[k+"_logit_rmse"]<=c["max_logit_rmse"],
                 "Output agreement/relative RMSE gate failed")
