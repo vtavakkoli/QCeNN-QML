@@ -114,6 +114,12 @@ def functional_gate(test,margin=.05):
     return all(test[m]["predictions"]>=100 and
                test[m]["delta_nll_vs_native"]<=margin for m in ("clean","noisy"))
 
+def compare_parent_nll(parent_test,candidate_test,margin=.01):
+    deltas={m:candidate_test[m]["nll"]-parent_test[m]["nll"] for m in ("clean","noisy")}
+    return {"deltas":deltas,
+            "non_degradation_passed":all(v<=margin for v in deltas.values()),
+            "improved":all(v<0. for v in deltas.values())}
+
 def read(p):
     return json.loads(Path(p).read_text())
 
@@ -455,15 +461,13 @@ def final_test(a):
             noisy,nr=nll_eval(model,b,c,sequences,refs,a,noise=a.noise,seed_offset=300000)
             r["test"][name]={"clean":clean,"noisy":noisy,"clean_rows":cr,"noisy_rows":nr}
             dump(root/"report.json",r)
-        deltas={}
-        for mode in ("clean","noisy"):
-            delta=r["test"]["v63"][mode]["nll"]-r["test"][parent_name][mode]["nll"]
+        comparison=compare_parent_nll(r["test"][parent_name],r["test"]["v63"])
+        for mode,delta in comparison["deltas"].items():
             r["test"]["v63"][mode]["delta_nll_vs_parent"]=delta
-            deltas[mode]=delta
-        r["parent_nll_deltas"]=deltas
-        r["parent_non_degradation_gate_passed"]=all(v<=.01 for v in deltas.values())
-        r["improved_vs_parent"]=all(v<0. for v in deltas.values())
-        r["functional_nll_gate_passed"]=functional_gate(r["test"]["v63"]) and r["parent_non_degradation_gate_passed"]
+        r["parent_nll_deltas"]=comparison["deltas"]
+        r["parent_non_degradation_gate_passed"]=comparison["non_degradation_passed"]
+        r["improved_vs_parent"]=comparison["improved"]
+        r["functional_nll_gate_passed"]=functional_gate(r["test"]["v63"]) and comparison["non_degradation_passed"]
         r["functional_nll_margin_vs_native"]=.05
         r["parent_non_degradation_margin"]=.01
         r["teacher_reconstruction_gate_evaluated"]=False
