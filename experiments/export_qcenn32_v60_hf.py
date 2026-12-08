@@ -122,7 +122,7 @@ def main():
             pipe["full_model_generalization_verified"] is True,"Full-model evaluation not verified")
     profile=pipe["profile"]; stages=pipe["stages"]
     require([(x["prefix_layers"],x["heldout"]) for x in stages]==
-            [(2,False),(4,False),(8,False),(12,False),(16,False),(24,False),(24,True)],
+            [(1,False),(2,False),(4,False),(8,False),(12,False),(16,False),(24,False),(24,True)],
             "Complete staged sequence required")
     evidence=[("prefix1",Path(pipe["initial_report"]),1,False)]+[
         (x["stage"],Path(x["report"]),x["prefix_layers"],x["heldout"]) for x in stages]
@@ -245,7 +245,7 @@ QCeNN material requires a separate written paid license.
     if a.publish:
         from huggingface_hub import HfApi
         api=HfApi()
-        api.create_repo(a.repo_id,repo_type="model",private=False,exist_ok=True)
+        api.create_repo(a.repo_id,repo_type="model",private=False,exist_ok=False)
         api.upload_folder(repo_id=a.repo_id,repo_type="model",folder_path=str(a.output),
                           commit_message="Publish verified QCeNN V6 hybrid research model")
         print("PUBLISHED https://huggingface.co/"+a.repo_id,flush=True)
