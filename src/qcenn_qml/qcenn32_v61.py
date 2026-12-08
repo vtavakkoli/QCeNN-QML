@@ -270,7 +270,7 @@ def scoped_qfull(model,bank,cal,backend,target):
                 def decoder(m,hidden_states,position_embeddings,attention_mask=None,position_ids=None,cache=None,_i=i,**kw):
                     x=hidden_states
                     h=m.input_layernorm(x)
-                    if m.block_type=="linear_attention":
+                    if _i in delta:
                         h=m.linear_attn(hidden_states=h,cache=cache,attention_mask=attention_mask,**kw)
                     else:
                         h,_=m.self_attn(hidden_states=h,position_embeddings=position_embeddings,attention_mask=attention_mask,
