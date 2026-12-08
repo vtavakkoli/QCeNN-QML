@@ -49,9 +49,11 @@ def hidden_gate(expectation,teacher,threshold):
 def finite_summary(summary):
     keys=("candidate_top1","teacher_top1","candidate_logit_rmse",
           "teacher_logit_rmse","delta_nll_vs_teacher")
-    return all(isinstance(summary.get(k),(float,int)) and
+    return (all(isinstance(summary.get(k),(float,int)) and
                not isinstance(summary[k],bool) and math.isfinite(summary[k])
-               for k in keys)
+               for k in keys) and
+            all(0<=summary[k]<=1 for k in ("candidate_top1","teacher_top1")) and
+            all(summary[k]>=0 for k in ("candidate_logit_rmse","teacher_logit_rmse")))
 
 
 def validate_prior(prior,args):
@@ -75,6 +77,8 @@ def validate_prior(prior,args):
         if not isinstance(plan.get(k),int) or plan[k]<=0 or plan[k]!=resources.get(k):
             raise ValueError("Predecessor resource accounting incomplete: "+k)
     validate_v58_prior({**prior,"version":V58_VERSION},args)
+    if prior.get("configuration",{}).get("shards",1)!=1:
+        raise ValueError("Individual shard cannot authorize prefix expansion")
 
 
 class V59Backend(V58Backend):
