@@ -40,7 +40,7 @@ def gpu_slots(raw):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--parent",default="results/qcenn32-v61-independent")
+    p.add_argument("--parent",default="results/qcenn32-v622-full")
     p.add_argument("--root",default="results/qcenn32-v63-full")
     p.add_argument("--gpus",required=True)
     p.add_argument("--cpus",type=int,default=320)
@@ -55,8 +55,46 @@ def main():
     p.add_argument("--max-context",type=int,default=2048)
     a=p.parse_args()
     parent=Path(a.parent).resolve()
-    prior=read(parent/"joint"/"report.json")
-    if prior.get("status")!="COMPLETE": p.error("V6.1 joint report must be COMPLETE")
+    parent_pipeline=read(parent/"pipeline-report.json")
+    parent_version=parent_pipeline.get("version")
+    if parent_pipeline.get("status")!="COMPLETE" or parent_version not in ("6.2.1","6.2.2"):
+        p.error("Parent must be a COMPLETE V6.2.1 or V6.2.2 pipeline")
+    parent_dir=Path(parent_pipeline.get("selected_dir") or parent/"selected")
+    parent_conf=read(parent_dir/"candidate.json")
+    parent_sha=parent_conf.get("candidate_sha256")
+    import hashlib
+    if (parent_conf.get("converted_layers")!=list(range(24))
+        or parent_sha!=(parent_pipeline.get("selection") or {}).get("candidate_sha256")
+        or hashlib.sha256((parent_dir/"candidate.safetensors").read_bytes()).hexdigest()!=parent_sha):
+        p.error("Selected warm-start checkpoint is missing or hash-invalid")
+    if parent_version=="6.2.1":
+        parent_name="v621"
+        if parent_conf.get("v621_version")!="qcenn32-v6.2.1-guarded-lr-sweep":
+            p.error("V6.2.1 checkpoint metadata mismatch")
+        base_root=Path(parent_pipeline["parent"])
+        base_sha=parent_pipeline.get("parent_sha256")
+        if parent_conf.get("v621_parent_sha256")!=base_sha:
+            p.error("V6.2.1 lineage mismatch")
+    else:
+        parent_name="v622"
+        if parent_conf.get("v622_version")!="qcenn32-v6.2.2-warm-refine":
+            p.error("V6.2.2 checkpoint metadata mismatch")
+        v621_root=Path(parent_pipeline["parent"])
+        v621_pipeline=read(v621_root/"pipeline-report.json")
+        v621_selected=Path(v621_pipeline.get("selected_dir") or v621_root/"selected")
+        v621_conf=read(v621_selected/"candidate.json")
+        v621_sha=v621_conf.get("candidate_sha256")
+        if (v621_pipeline.get("version")!="6.2.1" or v621_pipeline.get("status")!="COMPLETE"
+            or v621_sha!=parent_pipeline.get("parent_sha256")
+            or v621_sha!=(v621_pipeline.get("selection") or {}).get("candidate_sha256")
+            or hashlib.sha256((v621_selected/"candidate.safetensors").read_bytes()).hexdigest()!=v621_sha
+            or parent_conf.get("v622_parent_sha256")!=v621_sha):
+            p.error("V6.2.2 to V6.2.1 lineage mismatch")
+        base_root=Path(v621_pipeline["parent"])
+        base_sha=v621_pipeline.get("parent_sha256")
+    prior=read(base_root/"joint"/"report.json")
+    if prior.get("status")!="COMPLETE" or prior.get("candidate_sha256")!=base_sha:
+        p.error("Verified V6.1 base contract is missing or invalid")
     gpu=gpu_slots(a.gpus)
     cpus=sorted(os.sched_getaffinity(0))
     n=len(gpu)
@@ -68,7 +106,7 @@ def main():
     per=a.cpus//n
     slots=[cpus[i*per:(i+1)*per] for i in range(n)]
     root=Path(a.root).resolve(); root.mkdir(parents=True,exist_ok=False)
-    state={"version":"6.3","status":"RUNNING","parent":str(parent),"parent_sha256":prior["candidate_sha256"],
+    state={"version":"6.3","status":"RUNNING","parent":str(parent),"parent_sha256":parent_sha,"parent_model":parent_name,
         "configuration":vars(a),"gpu_slots":gpu,"cpu_slots":slots,"trials":[],"benchmark_workers":[]}
     tick=time.monotonic()
     def update(): dump(root/"pipeline-report.json",state)
@@ -115,7 +153,7 @@ def main():
             row["report_status"]=r.get("status"); row["best"]=r.get("best")
             for k in ("profile","objective_weights","native_training_forwards","native_validation_forwards","wall_seconds","lr_start","lr_end","last_update_lr","rollback_events","termination_reason","attempted_steps","optimizer_updates_attempted","retained_parent"):
                 row[k]=r.get(k)
-            if (row["exit_code"]==0 and r.get("status")=="COMPLETE" and r["parent_sha256"]==prior["candidate_sha256"]
+            if (row["exit_code"]==0 and r.get("status")=="COMPLETE" and r["parent_sha256"]==parent_sha
                 and r.get("version")=="qcenn32-v6.3-task-nll"
                 and r.get("training_seed")==a.trial_seed and r.get("profile")==profiles[row["worker"]] and r.get("best") is not None):
                 import hashlib
@@ -129,8 +167,8 @@ def main():
             state["selection"]={"trial":i,"profile":r["profile"],"objective_weights":r["objective_weights"],"best":r["best"],"candidate_sha256":r["candidate_sha256"],
                 "retained_parent":r["retained_parent"],"criterion":"lowest mean clean/noisy validation NLL; no teacher agreement or test selection"}
         else:
-            winning=parent/"joint"/"final"
-            state["selection"]={"trial":None,"candidate_sha256":prior["candidate_sha256"],
+            winning=parent_dir
+            state["selection"]={"trial":None,"candidate_sha256":parent_sha,
                 "retained_parent":True,"criterion":"all trials failed; parent fallback, no v63 improvement claim"}
         shutil.copytree(winning,root/"selected")
         state["selected_dir"]=str(root/"selected")
@@ -157,7 +195,7 @@ def main():
             if not path.is_file(): continue
             r=read(path)
             if (r["worker"]!=i or r["question_manifest_sha256"]!=qhash or
-                r["parent_sha256"]!=prior["candidate_sha256"] or
+                r["parent_sha256"]!=parent_sha or
                 r["selected_sha256"]!=state["selection"]["candidate_sha256"]):
                 raise RuntimeError("Worker provenance mismatch")
             allrows.extend(r["rows"])
@@ -169,11 +207,11 @@ def main():
         for task in TASKS:
             d=payload["tasks"][task]
             rows=[r for r in allrows if r["task"]==task]
-            ok=[r for r in rows if r["status"]=="COMPLETE" and set(r["models"])=={"native","v61","v63"}]
+            ok=[r for r in rows if r["status"]=="COMPLETE" and set(r["models"])=={"native",parent_name,"v63"}]
             s={"status":"COMPLETE" if len(ok)==50 else "UNAVAILABLE" if d["status"]!="READY" else "PARTIAL",
                "requested":50,"completed":len(ok),"manifest":d.get("manifest"),"error":d.get("error"),
                "rows":rows,"accuracy":{m:sum(r["models"][m]["correct"] for r in ok)/len(ok)
-                                      for m in ("native","v61","v63")} if ok else {}}
+                                      for m in ("native",parent_name,"v63")} if ok else {}}
             benchmarks[task]=s
         state["benchmarks"]=benchmarks
         state["benchmark_protocol"]="shuffled answer-letter likelihood, 50 sampled questions per task; no measured circuits"
