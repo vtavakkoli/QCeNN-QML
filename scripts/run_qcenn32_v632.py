@@ -344,7 +344,11 @@ def test(a):
         report["test"]={"student_exact":metrics(prob,y),**{n:metrics(p,y) for n,p in base.items()}}
         report["quality_gates"]={"test_predictions":y.size>=100,
             "known_predictions":report["test"]["student_exact"]["known_target_count"]>=100,
-            "beats_unigram_nll":report["test"]["student_exact"]["nll"]+.01<=report["test"]["unigram"]["nll"]}
+            "beats_unigram_nll":report["test"]["student_exact"]["nll"]+.01<=report["test"]["unigram"]["nll"],
+            "beats_unigram_known_conditional_nll":(
+                report["test"]["student_exact"]["conditional_known_nll"] is not None and
+                report["test"]["unigram"]["conditional_known_nll"] is not None and
+                report["test"]["student_exact"]["conditional_known_nll"]+.01<=report["test"]["unigram"]["conditional_known_nll"])}
         n=min(a.aer_examples,len(rows)); subset=rows[:n]
         if n:
             report["matched_measured_subset_exact"]={n:metrics(p[:len(subset)],y[:len(subset)]) for n,p in {"student":prob,**base}.items()}
@@ -358,7 +362,7 @@ def test(a):
             if identity["candidate_sha256"]!=data["teacher"]["candidate_sha256"]: raise RuntimeError("Teacher checkpoint changed")
             report["matched_teacher_subset"]={"teacher":metrics(p,y[:n]),"student":metrics(prob[:n],y[:n]),
                 **{k:metrics(v[:n],y[:n]) for k,v in base.items()},"identity":identity}
-        report["quality_gate_passed"]=all(report["quality_gates"].values()) and bool(report["measured"] and report["measured"]["gate_passed"])
+        report["quality_gate_passed"]=not data["synthetic"] and all(report["quality_gates"].values()) and bool(report["measured"] and report["measured"]["gate_passed"])
         report["status"]="SMOKE_COMPLETE" if data["synthetic"] else ("QUALITY_PASS" if report["quality_gate_passed"] else "QUALITY_FAILED")
     except BaseException as e:
         report["status"]="FAILED"; report["error"]=str(e); raise

@@ -130,10 +130,17 @@ class Student(nn.Module):
         for i,token in enumerate(context):
             for j in range(k):
                 if int(token)>>j&1: qc.x(prefix[i*k+j])
+        def cry(theta,control,target):
+            # Aer MPS has no native CRY instruction. Exact decomposition:
+            # control=0 -> identity; control=1 -> RY(theta).
+            qc.ry(theta/2,target)
+            qc.cx(control,target)
+            qc.ry(-theta/2,target)
+            qc.cx(control,target)
         def rotation(target,theta,controls,weights):
             qc.ry(float(theta),target)
             for x,w in zip(controls,weights,strict=True):
-                qc.cry(float(w),x,target)
+                cry(float(w),x,target)
         def mix(controls,bias,weights):
             for d in range(c.rounds):
                 for j,q in enumerate(latent): rotation(q,bias[d,j],controls,weights[d,j])
@@ -144,15 +151,15 @@ class Student(nn.Module):
                 rotation(target,a["head_b"][t,j],prefix,a["head_p"][t,j])
                 # All rotations have the same target/axis and commute.
                 if t:
-                    for q,w in zip(out[t-1],a["head_prev"][t,j],strict=True): qc.cry(float(w),q,target)
-                for q,w in zip(out[t][:j],a["head_intra"][t,j,:j],strict=True): qc.cry(float(w),q,target)
-                for q,w in zip(latent,a["head_h"][t,j],strict=True): qc.cry(float(w),q,target)
+                    for q,w in zip(out[t-1],a["head_prev"][t,j],strict=True): cry(float(w),q,target)
+                for q,w in zip(out[t][:j],a["head_intra"][t,j,:j],strict=True): cry(float(w),q,target)
+                for q,w in zip(latent,a["head_h"][t,j],strict=True): cry(float(w),q,target)
             if t+1<c.steps: mix(out[t],a["rec_b"],a["rec_w"])
         if measure: qc.measure([q for row in out for q in row],list(range(c.steps*k)))
         return qc
 
 def audit(qc,expected_outputs):
-    terminal=False; measured=set(); allowed={"x","ry","cry","cx"}
+    terminal=False; measured=set(); allowed={"x","ry","cx"}
     for ins in qc.data:
         op=ins.operation
         if getattr(op,"condition",None) is not None: raise RuntimeError("Classical feedback")

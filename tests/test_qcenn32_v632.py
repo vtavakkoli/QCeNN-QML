@@ -53,5 +53,5 @@ def test_default_width_aer_terminal():
     q=m.circuit([7,29])
     a=audit(q,12)
     assert a["logical_qubits"]==30 and a["intermediate_measurements"]==0
-    counts=AerSimulator(method="matrix_product_state",max_parallel_threads=2).run(q,shots=128,seed_simulator=8).result().get_counts()
+    counts=AerSimulator(method="matrix_product_state",max_parallel_threads=2,mps_sample_measure_algorithm="mps_apply_measure").run(q,shots=128,seed_simulator=8).result().get_counts()
     assert sum(counts.values())==128

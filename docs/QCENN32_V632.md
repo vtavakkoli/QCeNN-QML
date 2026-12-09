@@ -6,7 +6,7 @@ unitary autoregressive student. With six-bit tokens, two prefix and two
 output tokens plus six latent qubits, the entire circuit has 30 logical
 qubits. Rotations conditioned on prefix, latent and preceding output bits,
 with local recurrent entangling updates, generate output directly from
-terminal counts. The latent register is intentionally entangled and traced
+terminal counts. All controlled RY gates are explicitly lowered to RY/CX/RY/CX, compatible with Aer MPS. The latent register is intentionally entangled and traced
 out at readout: it is not scratch space asserted to be clean.
 
 Training uses classical AdamW with exact differentiable contraction of
@@ -24,7 +24,7 @@ diversity/repetition, conditional shot coverage and timing. Exact diagnostic
 probabilities and smoothed measured NLL are separate. Do not compare bucket
 perplexity with full-vocabulary V6.2.2 PPL 88.21. Output diversity alone is
 not quality: a uniform random circuit can be diverse. Gate requires
-held-out improvement over unigram and measured diversity/coverage/repetition.
+held-out improvement over unigram for both all buckets and conditional known tokens, and measured diversity/coverage/repetition.
 The much stronger trigram and offline teacher are reported, not silently
 used as model fallback. Quality failure is a valid result.
 
