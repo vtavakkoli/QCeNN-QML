@@ -1,0 +1,356 @@
+#!/usr/bin/env python
+"""V6.3.3 byte-level study and fully sharded GPU/CPU evaluation workers."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+import math
+from pathlib import Path
+import random
+import time
+import os
+import sys
+import subprocess
+import numpy as np
+import torch
+
+from qcenn_qml.qcoherent_byte import Config,ByteModel,audit,restore,save_angles
+VERSION="qcenn32-v6.3.3-byte-coherent-parallel"
+
+def dump(p,v):
+    p=Path(p); tmp=p.with_suffix(p.suffix+".tmp")
+    tmp.write_text(json.dumps(v,indent=2,allow_nan=False)+"\n"); tmp.replace(p)
+def read(p): return json.loads(Path(p).read_text())
+def sha(p):
+    h=hashlib.sha256()
+    with Path(p).open("rb") as f:
+        for chunk in iter(lambda:f.read(1<<20),b""): h.update(chunk)
+    return h.hexdigest()
+def fresh(p):
+    p=Path(p); p.mkdir(parents=True,exist_ok=False); return p
+
+def prepare(a):
+    out=fresh(a.output_dir); n=a.context+2; manifest={}; data={}
+    for split,count in (("train",a.train_examples),("validation",a.val_examples),("test",a.test_examples)):
+        rng=random.Random(str(a.seed)+split)
+        if a.synthetic:
+            rows=[bytes([rng.randrange(1<<a.bits) for _ in range(n)]) for i in range(count)]
+            ids=[(i,0) for i in range(count)]; meta={"synthetic":True}
+        else:
+            if a.bits!=8: raise ValueError("Real UTF-8 bytes require eight bits")
+            from qcenn_qml.qwen35_fast_eval import dataset_files,read_rows,WIKITEXT_REVISION
+            paths,meta=dataset_files("Salesforce/wikitext","wikitext-2-raw-v1/"+split+"-",".parquet",WIKITEXT_REVISION)
+            rows=[r["text"].encode("utf-8") for r in read_rows(paths)]
+            ids=[(j,i) for j,row in enumerate(rows) for i in range(0,len(row)-n+1,n)]
+        if len(ids)<count: raise RuntimeError("Insufficient independent windows "+split)
+        selected=rng.sample(ids,count)
+        data[split]=np.stack([np.frombuffer(rows[j][i:i+n],dtype=np.uint8) for j,i in selected])
+        data[split+"_ids"]=np.array(selected,dtype=np.int64)
+        manifest[split]={**meta,"population":len(ids),"examples":count}
+        print("PREPARE",split,count,flush=True)
+    np.savez(out/"data.npz",**data)
+    dump(out/"manifest.json",{"version":VERSION,"dataset":manifest,"context":a.context,"bits":a.bits,
+         "data_sha256":sha(out/"data.npz"),"seed":a.seed,"synthetic":a.synthetic,
+         "vocabulary":"lossless UTF-8 byte values 0..255; no OTHER bucket" if not a.synthetic else "synthetic symbols",
+         "windows":"disjoint within each original corpus row; no cross-row continuation",
+         "source_commit":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()})
+def load_data(p):
+    p=Path(p); meta=read(p/"manifest.json")
+    if meta["version"]!=VERSION or sha(p/"data.npz")!=meta["data_sha256"]: raise RuntimeError("Data hash mismatch")
+    with np.load(p/"data.npz",allow_pickle=False) as f: data={k:f[k] for k in f.files}
+    return meta,data
+def tensor(z,device): return torch.as_tensor(z,device=device,dtype=torch.long)
+
+@torch.no_grad()
+def score(m,z,batch,device,full=False):
+    x=tensor(z,device); loss=[]; pred=[]
+    for j in range(0,len(x),batch):
+        w=x[j:j+batch]; y=w[:,-2:]
+        p=m(w[:,:-2],y,all_probs=full)
+        if full:
+            if torch.max(torch.abs(p.sum(-1)-1))>2e-4: raise RuntimeError("Probability normalization")
+            pred.append(p.argmax(-1).cpu().numpy())
+            p=p.gather(-1,y[...,None])
+        loss.append(-p.squeeze(-1).clamp_min(1e-30).log().cpu().numpy())
+    return np.concatenate(loss),np.concatenate(pred) if pred else None
+
+def metric(loss,pred,y):
+    nll=float(np.mean(loss))
+    return {"predictions":int(loss.size),"nll":nll,"bits_per_byte":nll/math.log(2),
+            "perplexity":math.exp(nll),"accuracy":None if pred is None else float((pred==y).mean()),
+            "per_position_nll":loss.mean(0).tolist()}
+
+def train(a):
+    out=fresh(a.output_dir); meta,data=load_data(a.data)
+    cfg=Config(meta["bits"],a.memory,a.context,a.rounds,a.kind,not a.no_entangle)
+    if cfg.context>meta["context"]: raise ValueError("Context beyond data window")
+    torch.manual_seed(a.seed); rng=np.random.default_rng(a.seed)
+    m=ByteModel(cfg).to(a.device); z=tensor(data["train"],a.device)
+    m.init_prior(z[:,-2:])
+    opt=torch.optim.AdamW(m.parameters(),lr=a.lr)
+    report={"version":VERSION,"status":"RUNNING","config":vars(cfg),"data_sha256":meta["data_sha256"],
+            "parameters":sum(p.numel() for p in m.parameters()),"seed":a.seed,"lr":a.lr,
+            "steps":a.steps,"batch":a.batch,"device":a.device,"cpu_affinity":sorted(os.sched_getaffinity(0)),
+            "history":[],"best":None}
+    tick=time.perf_counter()
+    def validate(step):
+        loss,_=score(m,data["validation"],a.batch,a.device)
+        row=metric(loss,None,None); row["step"]=step
+        report["history"].append(row)
+        if report["best"] is None or row["nll"]<report["best"]["nll"]:
+            report["best"]=row; save_angles(out/"angles.npz",m); report["angles_sha256"]=sha(out/"angles.npz")
+        dump(out/"report.json",report)
+        print("VALIDATION",step,row["nll"],"best",report["best"]["nll"],flush=True)
+    try:
+        validate(0)
+        for i in range(1,a.steps+1):
+            idx=tensor(rng.integers(len(z),size=a.batch),a.device); w=z[idx]
+            p=m(w[:,:-2],w[:,-2:])
+            loss=-p.clamp_min(1e-30).log().mean()
+            if not torch.isfinite(loss): raise RuntimeError("Nonfinite loss")
+            opt.zero_grad(set_to_none=True); loss.backward()
+            norm=torch.nn.utils.clip_grad_norm_(m.parameters(),2.)
+            if not torch.isfinite(norm): raise RuntimeError("Nonfinite gradients")
+            opt.step()
+            if i%a.eval_interval==0 or i==a.steps: validate(i)
+        m=restore(out/"angles.npz",cfg,a.device)
+        loss,pred=score(m,data["validation"],min(a.batch,64),a.device,full=True)
+        report["frozen_validation"]=metric(loss,pred,data["validation"][:,-2:])
+        report["status"]="COMPLETE"
+    except BaseException as e:
+        report["status"]="FAILED"; report["error"]=str(e); raise
+    finally:
+        report["seconds"]=time.perf_counter()-tick; dump(out/"report.json",report)
+        print("STATUS",report["status"],out,flush=True)
+
+def get_model(root,meta,device):
+    root=Path(root); r=read(root/"report.json")
+    if r["status"]!="COMPLETE" or r["data_sha256"]!=meta["data_sha256"] or r["angles_sha256"]!=sha(root/"angles.npz"):
+        raise RuntimeError("Invalid frozen model "+str(root))
+    return restore(root/"angles.npz",Config(**r["config"]),device),r
+
+def ngrams(train,test,V):
+    uni=np.full(V,.5); big=np.zeros((V,V)); tri={}
+    for row in train:
+        for a,b,y in ((row[-4],row[-3],row[-2]),(row[-3],row[-2],row[-1])):
+            a,b,y=map(int,(a,b,y)); uni[y]+=1; big[b,y]+=1
+            if (a,b) not in tri: tri[a,b]=np.zeros(V)
+            tri[a,b][y]+=1
+    uni/=uni.sum(); big=(big+8*uni)/(big.sum(-1,keepdims=True)+8)
+    loss={k:[] for k in ("unigram","bigram","trigram")}; pred={k:[] for k in loss}
+    for row in test:
+        l={k:[] for k in loss}; q={k:[] for k in loss}
+        for a,b,y in ((row[-4],row[-3],row[-2]),(row[-3],row[-2],row[-1])):
+            a,b,y=map(int,(a,b,y)); t=tri.get((a,b))
+            for k,p in (("unigram",uni),("bigram",big[b]),("trigram",big[b] if t is None else (t+8*big[b])/(t.sum()+8))):
+                l[k].append(-math.log(p[y])); q[k].append(int(p.argmax()))
+        for k in loss: loss[k].append(l[k]); pred[k].append(q[k])
+    return {k:(np.array(loss[k]),np.array(pred[k])) for k in loss}
+
+def indices(n,worker,workers):
+    return np.arange(worker,n,workers,dtype=np.int64)
+
+@torch.no_grad()
+def joint(m,x,device):
+    q=m.joint(tensor(x,device)).double()
+    if not torch.isfinite(q).all() or abs(float(q.sum())-1)>2e-4 or (q<0).any():
+        raise RuntimeError("Invalid joint Born distribution")
+    return q/q.sum()
+
+def gpu_sample(m,z,ids,a,out):
+    import time
+    V=m.cfg.vocab; rows=[]; tick=time.perf_counter()
+    for i in ids:
+        x=z[i,:-2]; y=z[i,-2:]
+        t=time.perf_counter(); q=joint(m,x,a.device)
+        # Exact terminal distribution from the complete coherent circuit;
+        # one multinomial over both outputs, no sampled intermediate state.
+        gen=torch.Generator(device=a.device).manual_seed(a.seed+int(i))
+        draw=torch.multinomial(q.flatten(),a.shots,replacement=True,generator=gen)
+        cnt=torch.bincount(draw,minlength=V*V).reshape(V,V).cpu().numpy()
+        expected=q.cpu().numpy()
+        p=m(tensor(x[None,:],a.device),tensor(y[None,:],a.device),all_probs=True).cpu().numpy()[0]
+        if np.max(abs(p[0]-expected.sum(1)))>2e-4 or (expected[y[0]].sum()>1e-12 and np.max(abs(p[1]-expected[y[0]]/expected[y[0]].sum()))>2e-4):
+            raise RuntimeError("Joint/conditional contraction disagreement")
+        keys=np.flatnonzero(cnt.flatten())
+        row={"index":int(i),"gold":y.tolist(),"counts":{str(int(k)):int(cnt.flat[k]) for k in keys},
+             "shots":a.shots,"seconds":time.perf_counter()-t,
+             "marginal_tv":[float(abs(cnt.sum(1)/a.shots-expected.sum(1)).sum()/2),
+                            float(abs(cnt.sum(0)/a.shots-expected.sum(0)).sum()/2)],
+             "exact_joint_entropy":float(-(expected*np.log2(np.maximum(expected,1e-30))).sum()),
+             "exact_repeat":float(np.trace(expected))}
+        rows.append(row)
+        with (out/"gpu-counts.jsonl").open("a") as f: f.write(json.dumps(row)+"\n")
+        if len(rows)%16==0: print("GPU SAMPLED",len(rows),"/",len(ids),flush=True)
+    return {"contexts":len(rows),"shots":len(rows)*a.shots,"seconds":time.perf_counter()-tick}
+
+def eval_shard(a):
+    out=fresh(a.output_dir); meta,data=load_data(a.data)
+    sel=read(a.selection)
+    z=data["test"]; ix=indices(len(z),a.worker,a.workers)
+    arrays={"indices":ix,"gold":z[ix,-2:]}
+    for name,root in sel["models"].items():
+        m,r=get_model(root,meta,a.device)
+        l,p=score(m,z[ix],a.batch,a.device,full=True)
+        arrays[name+"_loss"]=l; arrays[name+"_pred"]=p
+        del m
+    for name,(l,p) in ngrams(data["train"],z[ix],1<<meta["bits"]).items():
+        arrays[name+"_loss"]=l; arrays[name+"_pred"]=p
+    np.savez(out/"predictions.npz",**arrays)
+    ids=indices(min(a.sample_contexts,len(z)),a.worker,a.workers)
+    m,r=get_model(sel["models"]["quantum"],meta,a.device)
+    stats=gpu_sample(m,z,ids,a,out)
+    dump(out/"report.json",{"status":"COMPLETE","worker":a.worker,"workers":a.workers,
+         "data_sha256":meta["data_sha256"],"selection_sha256":sha(a.selection),
+         "predictions_sha256":sha(out/"predictions.npz"),"sampling":stats,
+         "device":a.device,"affinity":sorted(os.sched_getaffinity(0))})
+    print("STATUS COMPLETE",out,flush=True)
+
+def aer_shard(a):
+    from qiskit_aer import AerSimulator
+    from qiskit import qpy
+    out=fresh(a.output_dir); meta,data=load_data(a.data)
+    sel=read(a.selection); m,r=get_model(sel["models"]["quantum"],meta,"cpu")
+    V=m.cfg.vocab; z=data["test"]; ids=indices(min(a.sample_contexts,len(z)),a.worker,a.workers)
+    sim=AerSimulator(method="matrix_product_state",max_parallel_threads=a.threads,
+        max_parallel_experiments=1,max_parallel_shots=1,matrix_product_state_truncation_threshold=1e-16,
+        mps_sample_measure_algorithm="mps_apply_measure")
+    tick=time.perf_counter()
+    for j,i in enumerate(ids):
+        x=z[i,:-2]; y=z[i,-2:]
+        qc=m.circuit(x); resources=audit(qc,2*m.cfg.bits)
+        if j==0:
+            with (out/"representative.qpy").open("wb") as f: qpy.dump(qc,f)
+        t=time.perf_counter()
+        res=sim.run(qc,shots=a.shots,seed_simulator=a.seed+int(i)).result()
+        if not res.success: raise RuntimeError(str(res.status))
+        counts=res.get_counts(); cnt=np.zeros((V,V),np.int64)
+        for s,n in counts.items():
+            code=int(s.replace(" ",""),2); cnt[code&(V-1),code>>m.cfg.bits]+=n
+        if cnt.sum()!=a.shots: raise RuntimeError("Shot count")
+        q=joint(m,x,"cpu").numpy()
+        keys=np.flatnonzero(cnt.flatten())
+        row={"index":int(i),"gold":y.tolist(),"shots":a.shots,"seconds":time.perf_counter()-t,
+             "counts":{str(int(k)):int(cnt.flat[k]) for k in keys},"resources":resources,
+             "marginal_tv":[float(abs(cnt.sum(1)/a.shots-q.sum(1)).sum()/2),
+                            float(abs(cnt.sum(0)/a.shots-q.sum(0)).sum()/2)]}
+        with (out/"aer-counts.jsonl").open("a") as f: f.write(json.dumps(row)+"\n")
+        print("AER COMPLETE",int(i),flush=True)
+    dump(out/"report.json",{"status":"COMPLETE","worker":a.worker,"workers":a.workers,
+         "data_sha256":meta["data_sha256"],"selection_sha256":sha(a.selection),
+         "contexts":len(ids),"shots":len(ids)*a.shots,"seconds":time.perf_counter()-tick,
+         "affinity":sorted(os.sched_getaffinity(0))})
+
+def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,gold):
+    rows=[]
+    for p in roots:
+        p=Path(p); r=read(p/"report.json")
+        if r["status"]!="COMPLETE" or r["data_sha256"]!=meta["data_sha256"] or r["selection_sha256"]!=selection_hash:
+            raise RuntimeError("Unverified sampling shard")
+        if (p/filename).exists(): rows.extend(json.loads(l) for l in (p/filename).read_text().splitlines())
+    if sorted(r["index"] for r in rows)!=list(range(expected_n)):
+        raise RuntimeError("Missing or duplicate measured context")
+    agg=Counter(); repeats=0; losses=[]; acc=[]; second_covered=0; support=[]
+    for r in rows:
+        cnt=np.zeros((V,V),np.int64)
+        for k,v in r["counts"].items():
+            k=int(k)
+            if not 0<=k<V*V or not isinstance(v,int) or v<1: raise RuntimeError("Invalid count")
+            cnt.flat[k]=v; agg[k]+=v
+        if cnt.sum()!=expected_shots or r["shots"]!=expected_shots or r["gold"]!=gold[r["index"]].tolist(): raise RuntimeError("Invalid shot/gold accounting")
+        repeats+=int(np.trace(cnt)); support.append(int(np.count_nonzero(cnt)))
+        y=r["gold"]; fc=cnt.sum(1); sc=cnt[y[0]]
+        second_covered+=int(sc.sum()>0)
+        for c,t in ((fc,y[0]),(sc,y[1])):
+            losses.append(-math.log((c[t]+.5)/(c.sum()+.5*V)))
+            acc.append(int(c.argmax()==t) if c.sum() else 0)
+    n=expected_n*expected_shots
+    if not n: raise ValueError("No sampled contexts")
+    entropy=-sum(k/n*math.log2(k/n) for k in agg.values())
+    return {"contexts":expected_n,"total_shots":n,"shots_per_context":expected_shots,
+            "distinct_pairs":len(agg),"distinct_bytes":len({k//V for k in agg}|{k%V for k in agg}),
+            "mean_distinct_pairs_per_context":float(np.mean(support)),
+            "repeat_rate":repeats/n,"gold_repeat_rate":float((gold[:expected_n,0]==gold[:expected_n,1]).mean()),
+            "aggregate_entropy_bits":entropy,"mean_marginal_tv":float(np.mean([r["marginal_tv"] for r in rows])),
+            "sampled_nll_laplace_half":float(np.mean(losses)),"sampled_accuracy":float(np.mean(acc)),
+            "second_byte_conditioning_coverage":second_covered/expected_n,
+            "mean_context_seconds":float(np.mean([r["seconds"] for r in rows])),
+            "sum_context_seconds":sum(r["seconds"] for r in rows),
+            "most_common_pairs":[{"bytes":[k//V,k%V],"count":v} for k,v in agg.most_common(24)],
+            "representative_resources":rows[0].get("resources")}
+
+def aggregate(a):
+    out=fresh(a.output_dir); meta,data=load_data(a.data); sel=read(a.selection)
+    h=sha(a.selection); files=[]
+    for p in a.gpu_roots:
+        p=Path(p); r=read(p/"report.json")
+        if r["status"]!="COMPLETE" or r["selection_sha256"]!=h or r["data_sha256"]!=meta["data_sha256"] or r["predictions_sha256"]!=sha(p/"predictions.npz"):
+            raise RuntimeError("Prediction shard mismatch")
+        with np.load(p/"predictions.npz",allow_pickle=False) as f: files.append({k:f[k] for k in f.files})
+    ix=np.concatenate([f["indices"] for f in files]); order=np.argsort(ix)
+    if not np.array_equal(ix[order],np.arange(len(data["test"]))): raise RuntimeError("Incomplete test coverage")
+    gold=np.concatenate([f["gold"] for f in files])[order]
+    if not np.array_equal(gold,data["test"][:,-2:]): raise RuntimeError("Test labels changed")
+    models=list(sel["models"])+["unigram","bigram","trigram"]
+    result={name:metric(np.concatenate([f[name+"_loss"] for f in files])[order],
+                        np.concatenate([f[name+"_pred"] for f in files])[order],gold) for name in models}
+    V=1<<meta["bits"]
+    gpu=read_counts(a.gpu_roots,"gpu-counts.jsonl",V,min(a.gpu_contexts,len(gold)),a.gpu_shots,meta,h,gold)
+    aer=read_counts(a.aer_roots,"aer-counts.jsonl",V,min(a.aer_contexts,len(gold)),a.aer_shots,meta,h,gold)
+    gates={"beats_unigram":result["quantum"]["nll"]+.01<=result["unigram"]["nll"],
+           "beats_bigram":result["quantum"]["nll"]+.01<=result["bigram"]["nll"],
+           "beats_trigram":result["quantum"]["nll"]+.01<=result["trigram"]["nll"],
+           "beats_matched_classical":result["quantum"]["nll"]+.01<=result["classical"]["nll"],
+           "no_majority_collapse":result["quantum"]["accuracy"]>result["unigram"]["accuracy"]+.01,
+           "diverse_gpu_outputs":gpu["distinct_bytes"]>=min(32,V) and gpu["distinct_pairs"]>=min(64,V*V),
+           "nonrepetitive_gpu":gpu["repeat_rate"]<=max(.10,gpu["gold_repeat_rate"]+.05),
+           "gpu_sampling_agreement":gpu["mean_marginal_tv"]<=min(.5,math.sqrt(V/a.gpu_shots)),
+           "aer_sampling_agreement":aer["mean_marginal_tv"]<=min(.65,math.sqrt(V/a.aer_shots)),
+           "aer_context_count":aer["contexts"]>=32,
+           "test_predictions":result["quantum"]["predictions"]>=100}
+    quality=not meta["synthetic"] and all(gates.values())
+    dump(out/"report.json",{"status":"SMOKE_COMPLETE" if meta["synthetic"] else ("QUALITY_PASS" if quality else "QUALITY_FAILED"),
+          "version":VERSION,"data_sha256":meta["data_sha256"],"selection":sel,"selection_sha256":h,
+          "test":result,"gpu_terminal_contraction_samples":gpu,"actual_aer_samples":aer,
+          "quality_gates":gates,"quality_gate_passed":quality,"physical_qpu":False,
+          "quantum_training":False,"full_qwen_model":False,"v622_weight_distillation":False,
+          "inference":"input-conditioned unitary; exact terminal Born contraction on GPU and independent Aer MPS circuit execution on CPU",
+          "metric_scope":"byte-level NLL, not comparable to full-vocabulary token perplexity",
+          "source_commit":meta["source_commit"]})
+    print("STATUS",read(out/"report.json")["status"],flush=True)
+    return 0 if meta["synthetic"] or quality else 2
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest="action",required=True)
+    q=sub.add_parser("prepare")
+    q.add_argument("--context",type=int,default=8); q.add_argument("--bits",type=int,default=8)
+    q.add_argument("--train-examples",type=int,default=65536); q.add_argument("--val-examples",type=int,default=4096)
+    q.add_argument("--test-examples",type=int,default=8192); q.add_argument("--synthetic",action="store_true")
+    q=sub.add_parser("train")
+    q.add_argument("--data",required=True); q.add_argument("--device",default="cuda:0")
+    q.add_argument("--memory",type=int,default=6); q.add_argument("--context",type=int,default=8)
+    q.add_argument("--rounds",type=int,default=2); q.add_argument("--kind",choices=("quantum","classical"),default="quantum")
+    q.add_argument("--no-entangle",action="store_true"); q.add_argument("--steps",type=int,default=2048)
+    q.add_argument("--eval-interval",type=int,default=256); q.add_argument("--batch",type=int,default=512)
+    q.add_argument("--lr",type=float,default=.003)
+    for name in ("eval-shard","aer-shard"):
+        q=sub.add_parser(name); q.add_argument("--data",required=True); q.add_argument("--selection",required=True)
+        q.add_argument("--worker",type=int,required=True); q.add_argument("--workers",type=int,required=True)
+        q.add_argument("--sample-contexts",type=int,required=True); q.add_argument("--shots",type=int,required=True)
+        q.add_argument("--device",default="cuda:0"); q.add_argument("--batch",type=int,default=64)
+    q=sub.add_parser("aggregate")
+    q.add_argument("--data",required=True); q.add_argument("--selection",required=True)
+    q.add_argument("--gpu-roots",nargs="+",required=True); q.add_argument("--aer-roots",nargs="+",required=True)
+    for name in ("gpu-contexts","gpu-shots","aer-contexts","aer-shots"): q.add_argument("--"+name,type=int,required=True)
+    for q in sub.choices.values():
+        q.add_argument("--output-dir",required=True); q.add_argument("--threads",type=int,default=4); q.add_argument("--seed",type=int,default=20261209)
+    a=p.parse_args()
+    if a.threads<1: p.error("Positive thread count")
+    torch.set_num_threads(a.threads)
+    if a.action=="prepare": prepare(a)
+    elif a.action=="train": train(a)
+    elif a.action=="eval-shard": eval_shard(a)
+    elif a.action=="aer-shard": aer_shard(a)
+    else: return aggregate(a)
+    return 0
+if __name__=="__main__": raise SystemExit(main())

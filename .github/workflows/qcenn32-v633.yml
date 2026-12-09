@@ -1,0 +1,40 @@
+name: QCeNN V6.3.3 byte-level parallel study
+on:
+  push:
+    paths:
+      - 'src/qcenn_qml/qcoherent_byte.py'
+      - 'scripts/run_qcenn32_v633.py'
+      - 'experiments/launch_qcenn32_v633.py'
+      - 'tests/test_qcenn32_v633.py'
+      - '.github/workflows/qcenn32-v633.yml'
+  pull_request:
+    paths:
+      - 'src/qcenn_qml/qcoherent_byte.py'
+      - 'scripts/run_qcenn32_v633.py'
+      - 'experiments/launch_qcenn32_v633.py'
+      - 'tests/test_qcenn32_v633.py'
+      - '.github/workflows/qcenn32-v633.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[test]'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m py_compile scripts/run_qcenn32_v633.py experiments/launch_qcenn32_v633.py
+      - run: python -m pytest -q tests/test_qcenn32_v633.py
+      - run: |
+          export PYTHONPATH=src:scripts
+          python scripts/run_qcenn32_v633.py prepare --synthetic --bits 2 --context 3 --train-examples 64 --val-examples 16 --test-examples 32 --output-dir results/smoke/data --threads 1
+          python scripts/run_qcenn32_v633.py train --data results/smoke/data --context 3 --memory 2 --rounds 1 --device cpu --steps 8 --batch 8 --eval-interval 4 --output-dir results/smoke/q --threads 1
+          python scripts/run_qcenn32_v633.py train --data results/smoke/data --context 3 --memory 2 --rounds 1 --kind classical --device cpu --steps 8 --batch 8 --eval-interval 4 --output-dir results/smoke/c --threads 1
+          python -c 'import json; json.dump({"models":{"quantum":"results/smoke/q","classical":"results/smoke/c"}},open("results/smoke/selection.json","w"))'
+          for i in 0 1; do
+            python scripts/run_qcenn32_v633.py eval-shard --data results/smoke/data --selection results/smoke/selection.json --device cpu --worker "$i" --workers 2 --sample-contexts 4 --shots 128 --output-dir "results/smoke/g$i" --threads 1
+            python scripts/run_qcenn32_v633.py aer-shard --data results/smoke/data --selection results/smoke/selection.json --device cpu --worker "$i" --workers 2 --sample-contexts 4 --shots 128 --output-dir "results/smoke/a$i" --threads 1
+          done
+          python scripts/run_qcenn32_v633.py aggregate --data results/smoke/data --selection results/smoke/selection.json --gpu-roots results/smoke/g0 results/smoke/g1 --aer-roots results/smoke/a0 results/smoke/a1 --gpu-contexts 4 --gpu-shots 128 --aer-contexts 4 --aer-shots 128 --output-dir results/smoke/final --threads 1

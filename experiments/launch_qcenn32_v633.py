@@ -1,0 +1,157 @@
+#!/usr/bin/env python
+"""Detached, process-sharded V6.3.3 study; independent CPU and GPU stages."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import hashlib
+
+ROOT=Path(__file__).resolve().parents[1]
+SCRIPT=ROOT/"scripts"/"run_qcenn32_v633.py"
+def read(p): return json.loads(Path(p).read_text())
+def dump(p,r):
+    p=Path(p); tmp=p.with_suffix(".tmp"); tmp.write_text(json.dumps(r,indent=2)+"\n"); tmp.replace(p)
+def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",default="results/qcenn32-v633-full")
+    p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=320)
+    p.add_argument("--steps",type=int,default=2048); p.add_argument("--batch",type=int,default=512)
+    p.add_argument("--train-examples",type=int,default=65536); p.add_argument("--val-examples",type=int,default=4096)
+    p.add_argument("--test-examples",type=int,default=8192)
+    p.add_argument("--gpu-contexts",type=int,default=512); p.add_argument("--gpu-shots",type=int,default=4096)
+    p.add_argument("--aer-contexts",type=int,default=64); p.add_argument("--aer-shots",type=int,default=256)
+    p.add_argument("--aer-workers",type=int,default=64); p.add_argument("--gpu-eval-threads",type=int,default=4)
+    a=p.parse_args()
+    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.gpu_contexts,a.gpu_shots,a.aer_contexts,a.aer_shots,a.aer_workers,a.gpu_eval_threads)<1:
+        p.error("This matched study requires eight allocated GPUs and positive budgets")
+    import torch
+    if torch.cuda.device_count()<a.gpus: raise RuntimeError("Eight visible allocated GPUs required")
+    cpus=sorted(os.sched_getaffinity(0))
+    if len(cpus)<a.cpus or a.cpus<a.gpus+a.aer_workers: raise RuntimeError("Insufficient allocated CPU affinity")
+    cpus=cpus[:a.cpus]
+    if a.gpu_eval_threads*a.gpus+a.aer_workers>a.cpus: raise RuntimeError("Evaluation CPU budget")
+    # Check GPU UUIDs against active compute processes. Do not start a
+    # second experiment on occupied GPUs; never terminate other processes.
+    props=[torch.cuda.get_device_properties(i) for i in range(a.gpus)]
+    uuids=[str(getattr(x,"uuid","")) for x in props]
+    if any(not x.startswith("GPU-") for x in uuids):
+        # Resolve logical visible IDs through nvidia-smi, respecting
+        # CUDA_VISIBLE_DEVICES. Fail closed if unable to map.
+        table=[tuple(x.strip() for x in line.split(",")) for line in subprocess.check_output(
+            ["nvidia-smi","--query-gpu=index,uuid","--format=csv,noheader,nounits"],text=True).splitlines()]
+        lookup=dict(table); visible=os.environ.get("CUDA_VISIBLE_DEVICES")
+        ids=visible.split(",") if visible else [i for i,u in table]
+        uuids=[lookup.get(x,x) for x in ids[:a.gpus]]
+    if len(set(uuids))!=a.gpus or any(not x.startswith("GPU-") for x in uuids): raise RuntimeError("Cannot verify GPU allocation mapping")
+    active=subprocess.check_output(["nvidia-smi","--query-compute-apps=gpu_uuid,pid","--format=csv,noheader,nounits"],text=True)
+    occupied=[line for line in active.splitlines() if line.split(",")[0].strip() in uuids]
+    if occupied: raise RuntimeError("Selected GPU already in use: "+str(occupied))
+    root=Path(a.root).resolve(); root.mkdir(parents=True,exist_ok=False)
+    env=os.environ.copy(); env["PYTHONPATH"]=str(ROOT/"src")+":"+str(ROOT/"scripts")
+    env["TOKENIZERS_PARALLELISM"]="false"
+    report={"status":"RUNNING","configuration":vars(a),"gpu_uuids":uuids,"cpus":cpus,"stages":{},
+            "source_commit":subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()}
+    dump(root/"pipeline-report.json",report)
+    running=[]; tick=time.perf_counter()
+    def launch(name,args,mask,device=None):
+        log=root/(name+".log"); f=log.open("w")
+        e=env.copy(); e["OMP_NUM_THREADS"]=str(len(mask)); e["MKL_NUM_THREADS"]=str(len(mask)); e["OPENBLAS_NUM_THREADS"]=str(len(mask))
+        if device is not None: e["CUDA_VISIBLE_DEVICES"]=uuids[device]
+        else: e["CUDA_VISIBLE_DEVICES"]=""
+        cmd=["taskset","-c",",".join(map(str,mask)),sys.executable,"-u",str(SCRIPT),*map(str,args),"--threads",str(len(mask))]
+        proc=subprocess.Popen(cmd,cwd=ROOT,env=e,stdout=f,stderr=subprocess.STDOUT); f.close()
+        running.append((name,proc))
+        print("START",name,proc.pid,"CPU",len(mask),"GPU",device,flush=True)
+        return proc
+    def wait_all(jobs,ok=(0,)):
+        failures=[]
+        for name,proc in jobs:
+            code=proc.wait(); print("EXIT",name,code,flush=True)
+            if code not in ok: failures.append((name,code))
+        if failures: raise RuntimeError("Worker failures: "+str(failures))
+    try:
+        start=time.perf_counter()
+        proc=launch("prepare",["prepare","--output-dir",root/"data","--train-examples",a.train_examples,
+                    "--val-examples",a.val_examples,"--test-examples",a.test_examples],cpus[:min(16,a.cpus)])
+        wait_all([("prepare",proc)]); report["stages"]["prepare_seconds"]=time.perf_counter()-start; dump(root/"pipeline-report.json",report)
+        # Each candidate/control gets the same training data and step
+        # budget. Primary quantum sweep only; controls are never candidates.
+        specs=[
+            ("q0",6,2,8,.003,"quantum",True),
+            ("q1",6,2,8,.005,"quantum",True),
+            ("q2",8,2,8,.003,"quantum",True),
+            ("q3",8,2,8,.005,"quantum",True),
+            ("short",6,2,2,.005,"quantum",True),
+            ("noent",6,2,8,.005,"quantum",False),
+            ("c6",6,2,8,.005,"classical",True),
+            ("c8",8,2,8,.005,"classical",True)]
+        masks=[cpus[i*a.cpus//8:(i+1)*a.cpus//8] for i in range(8)]
+        jobs=[]; start=time.perf_counter()
+        for i,(name,h,d,c,lr,kind,ent) in enumerate(specs):
+            args=["train","--data",root/"data","--output-dir",root/name,"--device","cuda:0","--memory",h,
+                  "--rounds",d,"--context",c,"--kind",kind,"--lr",lr,"--steps",a.steps,"--batch",a.batch,
+                  "--seed",20261209+i]
+            if not ent: args+=["--no-entangle"]
+            jobs.append((name,launch(name,args,masks[i],i)))
+        wait_all(jobs); report["stages"]["train_seconds"]=time.perf_counter()-start
+        rows={name:read(root/name/"report.json") for name,*_ in specs}
+        for name,r in rows.items():
+            if r["status"]!="COMPLETE" or r["angles_sha256"]!=sha(root/name/"angles.npz"): raise RuntimeError("Trial artifact mismatch")
+        winner=min(("q0","q1","q2","q3"),key=lambda k:(rows[k]["best"]["nll"],k))
+        classical="c"+str(rows[winner]["config"]["memory"])
+        if rows[classical]["parameters"]!=rows[winner]["parameters"]: raise RuntimeError("Classical parameter match failed")
+        sel={"selected":winner,"models":{"quantum":str(root/winner),"classical":str(root/classical),
+              "short_context":str(root/"short"),"no_entanglement":str(root/"noent")},
+             "trial_validation":{k:{"best":r["best"],"frozen_validation":r["frozen_validation"],
+                                     "config":r["config"],"parameters":r["parameters"],"angles_sha256":r["angles_sha256"]} for k,r in rows.items()},
+             "selection":"minimum primary quantum validation NLL; classical matched by memory and rounds; controls fixed"}
+        dump(root/"selection.json",sel); report["selection"]=sel; dump(root/"pipeline-report.json",report)
+        # Disjoint CPU affinity: eight GPU workers plus independently
+        # running Aer MPS workers. No serial final teacher stage.
+        gthreads=a.gpu_eval_threads; gcpus=cpus[:8*gthreads]; acpus=cpus[8*gthreads:]
+        nw=min(a.aer_workers,a.aer_contexts,a.test_examples,len(acpus))
+        gm=[gcpus[i*gthreads:(i+1)*gthreads] for i in range(8)]
+        am=[acpus[i*len(acpus)//nw:(i+1)*len(acpus)//nw] for i in range(nw)]
+        jobs=[]; groots=[]; aroots=[]; start=time.perf_counter()
+        common=["--data",root/"data","--selection",root/"selection.json"]
+        for i in range(8):
+            name="gpu-eval-"+str(i); groots.append(root/name)
+            args=["eval-shard",*common,"--output-dir",root/name,"--device","cuda:0","--worker",i,"--workers",8,
+                  "--sample-contexts",a.gpu_contexts,"--shots",a.gpu_shots]
+            jobs.append((name,launch(name,args,gm[i],i)))
+        for i in range(nw):
+            name="aer-eval-"+str(i); aroots.append(root/name)
+            args=["aer-shard",*common,"--output-dir",root/name,"--device","cpu","--worker",i,"--workers",nw,
+                  "--sample-contexts",a.aer_contexts,"--shots",a.aer_shots]
+            jobs.append((name,launch(name,args,am[i])))
+        report["evaluation_allocation"]={"gpu_workers":8,"gpu_cpu_threads":8*gthreads,
+                                         "aer_workers":nw,"aer_cpu_threads":len(acpus)}
+        dump(root/"pipeline-report.json",report)
+        wait_all(jobs); report["stages"]["parallel_eval_seconds"]=time.perf_counter()-start
+        args=["aggregate",*common,"--output-dir",root/"final","--gpu-roots",*groots,"--aer-roots",*aroots,
+              "--gpu-contexts",a.gpu_contexts,"--gpu-shots",a.gpu_shots,"--aer-contexts",a.aer_contexts,"--aer-shots",a.aer_shots]
+        proc=launch("aggregate",args,cpus[:min(8,a.cpus)])
+        wait_all([("aggregate",proc)],ok=(0,2))
+        report["status"]=read(root/"final"/"report.json")["status"]
+    except BaseException as e:
+        report["status"]="FAILED"; report["error"]=str(e)
+        # Only terminate this invocation's child Popen handles, never
+        # global process names or unrelated jobs.
+        for _,proc in running:
+            if proc.poll() is None: proc.terminate()
+        for _,proc in running:
+            if proc.poll() is None:
+                try: proc.wait(timeout=10)
+                except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+        raise
+    finally:
+        report["wall_seconds"]=time.perf_counter()-tick
+        dump(root/"pipeline-report.json",report)
+        print("STATUS",report["status"],flush=True)
+    return 0 if report["status"]=="QUALITY_PASS" else 2
+if __name__=="__main__": raise SystemExit(main())
