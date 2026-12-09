@@ -34,12 +34,15 @@ UTF-8 in isolation. No Qwen checkpoint or V6.2.2 token-distillation claim.
 Pinned WikiText-2 raw train/validation/test, nonoverlapping windows within
 original rows, byte-level NLL/BPB/accuracy and separate sampled statistics.
 65,536 training, 4,096 validation, 8,192 held-out windows by default.
-Four primary quantum candidates, two quantum ablations (short context,
-no entanglers), two parameter-matched classical controls. Select primary
-winner by validation NLL only, compare the classical model with the same
-latent count and rounds and trainable parameter count. Report differences
-in learning rates and seeds; this is a single-run matched comparison, not
-a multi-seed confidence interval. Unigram, smoothed bigram, trigram from
+Four primary quantum configurations and four equally budgeted
+parameter-matched classical configurations, two seeds each, plus four
+quantum controls (short context and no entanglers for each memory width).
+Twenty default trials, dynamically dispatched to free GPU slots. Select
+configuration by mean validation NLL across seeds, then best seed.
+Classical configuration independently selected on validation among the
+same width. Evaluate both seeds of each selected configuration and the
+matched-width controls. Paired held-out window bootstrap intervals for
+NLL differences are descriptive, not a population-wide proof. Unigram, smoothed bigram, trigram from
 training targets only. Quality gates include beating all three n-grams
 and the classical control, avoiding majority/repetition collapse and
 sampling agreement. A failure is an informative result, not a passing
@@ -48,10 +51,13 @@ model. No physical QPU, quantum training or quantum advantage claim.
 ## Resource allocation on QLM2
 Exclusive allocation of eight GPUs and 320 CPU threads required. Do not
 launch on the currently running V6.3.2 job's GPU. Launcher checks GPU
-UUIDs, existing compute processes and CPU affinity. Independent training
-processes each use one GPU and 40 disjoint CPU threads. Final stage runs
-eight GPU exact-score/terminal sampling shards with 4 CPU threads each,
-plus 64 CPU-only Aer shards sharing the other 288 threads. CPU partition
+UUIDs, existing compute processes and CPU affinity, and takes advisory
+GPU locks to prevent overlapping V6.3.3 invocations. Independent training
+processes each use one GPU and 40 disjoint CPU threads; GPU slots are
+refilled dynamically. Final stage runs eight GPU exact-score/batched
+terminal sampling shards (four contexts per contraction batch) with 4
+CPU threads each, plus 256 CPU-only Aer shards sharing the other 288
+threads (one or two threads each by default). CPU partition
 does not guarantee saturation; actual utilization depends on kernel
 size, memory bandwidth, I/O and available scheduler allocation. Stages
 have different resource requirements. No installation of a GPU Aer wheel.

@@ -157,32 +157,57 @@ def joint(m,x,device):
         raise RuntimeError("Invalid joint Born distribution")
     return q/q.sum()
 
+def coarse_tv(empirical,expected):
+    # Compare joint projections as well as marginals. Four groups for
+    # each byte, for both high and low bits, capture pair correlations
+    # without requiring dense 65,536-bin histograms at finite shots.
+    V=len(expected); bins=np.arange(V)
+    results=[]
+    for group in (bins//(V//4),bins%4):
+        matrix=np.eye(4)[group]
+        results.append(float(abs(matrix.T@(empirical-expected)@matrix).sum()/2))
+    return results
+
+@torch.no_grad()
 def gpu_sample(m,z,ids,a,out):
     import time
     V=m.cfg.vocab; rows=[]; tick=time.perf_counter()
-    for i in ids:
-        x=z[i,:-2]; y=z[i,-2:]
-        t=time.perf_counter(); q=joint(m,x,a.device)
-        # Exact terminal distribution from the complete coherent circuit;
-        # one multinomial over both outputs, no sampled intermediate state.
-        gen=torch.Generator(device=a.device).manual_seed(a.seed+int(i))
-        draw=torch.multinomial(q.flatten(),a.shots,replacement=True,generator=gen)
-        cnt=torch.bincount(draw,minlength=V*V).reshape(V,V).cpu().numpy()
-        expected=q.cpu().numpy()
-        p=m(tensor(x[None,:],a.device),tensor(y[None,:],a.device),all_probs=True).cpu().numpy()[0]
-        if np.max(abs(p[0]-expected.sum(1)))>2e-4 or (expected[y[0]].sum()>1e-12 and np.max(abs(p[1]-expected[y[0]]/expected[y[0]].sum()))>2e-4):
-            raise RuntimeError("Joint/conditional contraction disagreement")
-        keys=np.flatnonzero(cnt.flatten())
-        row={"index":int(i),"gold":y.tolist(),"counts":{str(int(k)):int(cnt.flat[k]) for k in keys},
-             "shots":a.shots,"seconds":time.perf_counter()-t,
-             "marginal_tv":[float(abs(cnt.sum(1)/a.shots-expected.sum(1)).sum()/2),
-                            float(abs(cnt.sum(0)/a.shots-expected.sum(0)).sum()/2)],
-             "exact_joint_entropy":float(-(expected*np.log2(np.maximum(expected,1e-30))).sum()),
-             "exact_repeat":float(np.trace(expected))}
-        rows.append(row)
-        with (out/"gpu-counts.jsonl").open("a") as f: f.write(json.dumps(row)+"\n")
-        if len(rows)%16==0: print("GPU SAMPLED",len(rows),"/",len(ids),flush=True)
-    return {"contexts":len(rows),"shots":len(rows)*a.shots,"seconds":time.perf_counter()-tick}
+    if a.device.startswith("cuda"): torch.cuda.reset_peak_memory_stats()
+    for start in range(0,len(ids),a.joint_batch):
+        batch_ids=ids[start:start+a.joint_batch]
+        x=z[batch_ids,:-2]; y=z[batch_ids,-2:]
+        t=time.perf_counter()
+        q=m.joint_batch(tensor(x,a.device)).double()
+        sums=q.sum((-1,-2),keepdim=True)
+        if not torch.isfinite(q).all() or (q<0).any() or torch.max(abs(sums-1))>2e-4:
+            raise RuntimeError("Invalid batched terminal distribution")
+        q=q/sums
+        exact=q.cpu().numpy()
+        p=m(tensor(x,a.device),tensor(y,a.device),all_probs=True).cpu().numpy()
+        batch_counts=[]
+        for j,i in enumerate(batch_ids):
+            gen=torch.Generator(device=a.device).manual_seed(a.seed+int(i))
+            draw=torch.multinomial(q[j].flatten(),a.shots,replacement=True,generator=gen)
+            batch_counts.append(torch.bincount(draw,minlength=V*V).reshape(V,V).cpu().numpy())
+        if a.device.startswith("cuda"): torch.cuda.synchronize()
+        elapsed=time.perf_counter()-t
+        for j,i in enumerate(batch_ids):
+            cnt=batch_counts[j]; expected=exact[j]; target=y[j]
+            if np.max(abs(p[j,0]-expected.sum(1)))>2e-4 or (expected[target[0]].sum()>1e-12 and np.max(abs(p[j,1]-expected[target[0]]/expected[target[0]].sum()))>2e-4):
+                raise RuntimeError("Joint/conditional contraction disagreement")
+            keys=np.flatnonzero(cnt.flatten()); emp=cnt/a.shots
+            row={"index":int(i),"gold":target.tolist(),"counts":{str(int(k)):int(cnt.flat[k]) for k in keys},
+                 "shots":a.shots,"seconds":elapsed/len(batch_ids),"batch_seconds":elapsed,
+                 "marginal_tv":[float(abs(emp.sum(1)-expected.sum(1)).sum()/2),
+                                float(abs(emp.sum(0)-expected.sum(0)).sum()/2)],
+                 "coarse_joint_tv":coarse_tv(emp,expected),
+                 "exact_joint_entropy":float(-(expected*np.log2(np.maximum(expected,1e-30))).sum()),
+                 "exact_repeat":float(np.trace(expected))}
+            rows.append(row)
+            with (out/"gpu-counts.jsonl").open("a") as f: f.write(json.dumps(row)+"\n")
+        print("GPU SAMPLED",len(rows),"/",len(ids),flush=True)
+    return {"contexts":len(rows),"shots":len(rows)*a.shots,"seconds":time.perf_counter()-tick,
+            "joint_batch":a.joint_batch,"gpu_peak_allocated_bytes":torch.cuda.max_memory_allocated() if a.device.startswith("cuda") else None}
 
 def eval_shard(a):
     out=fresh(a.output_dir); meta,data=load_data(a.data)
@@ -233,7 +258,8 @@ def aer_shard(a):
         row={"index":int(i),"gold":y.tolist(),"shots":a.shots,"seconds":time.perf_counter()-t,
              "counts":{str(int(k)):int(cnt.flat[k]) for k in keys},"resources":resources,
              "marginal_tv":[float(abs(cnt.sum(1)/a.shots-q.sum(1)).sum()/2),
-                            float(abs(cnt.sum(0)/a.shots-q.sum(0)).sum()/2)]}
+                            float(abs(cnt.sum(0)/a.shots-q.sum(0)).sum()/2)],
+             "coarse_joint_tv":coarse_tv(cnt/a.shots,q)}
         with (out/"aer-counts.jsonl").open("a") as f: f.write(json.dumps(row)+"\n")
         print("AER COMPLETE",int(i),flush=True)
     dump(out/"report.json",{"status":"COMPLETE","worker":a.worker,"workers":a.workers,
@@ -272,6 +298,7 @@ def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,g
             "mean_distinct_pairs_per_context":float(np.mean(support)),
             "repeat_rate":repeats/n,"gold_repeat_rate":float((gold[:expected_n,0]==gold[:expected_n,1]).mean()),
             "aggregate_entropy_bits":entropy,"mean_marginal_tv":float(np.mean([r["marginal_tv"] for r in rows])),
+            "mean_coarse_joint_tv":float(np.mean([r["coarse_joint_tv"] for r in rows])),
             "sampled_nll_laplace_half":float(np.mean(losses)),"sampled_accuracy":float(np.mean(acc)),
             "second_byte_conditioning_coverage":second_covered/expected_n,
             "mean_context_seconds":float(np.mean([r["seconds"] for r in rows])),
@@ -294,6 +321,16 @@ def aggregate(a):
     models=list(sel["models"])+["unigram","bigram","trigram"]
     result={name:metric(np.concatenate([f[name+"_loss"] for f in files])[order],
                         np.concatenate([f[name+"_pred"] for f in files])[order],gold) for name in models}
+    # Paired window bootstrap of NLL differences, not independent token
+    # resampling. Selection is already frozen; CIs are descriptive.
+    qloss=np.concatenate([f["quantum_loss"] for f in files])[order]
+    rng=np.random.default_rng(20261209); intervals={}
+    for name in models:
+        if name=="quantum": continue
+        diff=(qloss-np.concatenate([f[name+"_loss"] for f in files])[order]).mean(1)
+        draws=np.array([diff[rng.integers(len(diff),size=len(diff))].mean() for _ in range(1000)])
+        intervals[name]={"delta_nll_quantum_minus_comparator":float(diff.mean()),
+                         "paired_window_bootstrap_95pct":np.quantile(draws,[.025,.975]).tolist()}
     V=1<<meta["bits"]
     gpu=read_counts(a.gpu_roots,"gpu-counts.jsonl",V,min(a.gpu_contexts,len(gold)),a.gpu_shots,meta,h,gold)
     aer=read_counts(a.aer_roots,"aer-counts.jsonl",V,min(a.aer_contexts,len(gold)),a.aer_shots,meta,h,gold)
@@ -306,12 +343,14 @@ def aggregate(a):
            "nonrepetitive_gpu":gpu["repeat_rate"]<=max(.10,gpu["gold_repeat_rate"]+.05),
            "gpu_sampling_agreement":gpu["mean_marginal_tv"]<=min(.5,math.sqrt(V/a.gpu_shots)),
            "aer_sampling_agreement":aer["mean_marginal_tv"]<=min(.65,math.sqrt(V/a.aer_shots)),
+           "gpu_joint_agreement":gpu["mean_coarse_joint_tv"]<=min(.5,math.sqrt(16/a.gpu_shots)),
+           "aer_joint_agreement":aer["mean_coarse_joint_tv"]<=min(.5,math.sqrt(16/a.aer_shots)),
            "aer_context_count":aer["contexts"]>=32,
            "test_predictions":result["quantum"]["predictions"]>=100}
     quality=not meta["synthetic"] and all(gates.values())
     dump(out/"report.json",{"status":"SMOKE_COMPLETE" if meta["synthetic"] else ("QUALITY_PASS" if quality else "QUALITY_FAILED"),
           "version":VERSION,"data_sha256":meta["data_sha256"],"selection":sel,"selection_sha256":h,
-          "test":result,"gpu_terminal_contraction_samples":gpu,"actual_aer_samples":aer,
+          "test":result,"paired_nll_differences":intervals,"gpu_terminal_contraction_samples":gpu,"actual_aer_samples":aer,
           "quality_gates":gates,"quality_gate_passed":quality,"physical_qpu":False,
           "quantum_training":False,"full_qwen_model":False,"v622_weight_distillation":False,
           "inference":"input-conditioned unitary; exact terminal Born contraction on GPU and independent Aer MPS circuit execution on CPU",
@@ -338,6 +377,7 @@ def main():
         q.add_argument("--worker",type=int,required=True); q.add_argument("--workers",type=int,required=True)
         q.add_argument("--sample-contexts",type=int,required=True); q.add_argument("--shots",type=int,required=True)
         q.add_argument("--device",default="cuda:0"); q.add_argument("--batch",type=int,default=64)
+        q.add_argument("--joint-batch",type=int,default=4)
     q=sub.add_parser("aggregate")
     q.add_argument("--data",required=True); q.add_argument("--selection",required=True)
     q.add_argument("--gpu-roots",nargs="+",required=True); q.add_argument("--aer-roots",nargs="+",required=True)
@@ -346,6 +386,8 @@ def main():
         q.add_argument("--output-dir",required=True); q.add_argument("--threads",type=int,default=4); q.add_argument("--seed",type=int,default=20261209)
     a=p.parse_args()
     if a.threads<1: p.error("Positive thread count")
+    if a.action in ("eval-shard","aer-shard") and (not 0<=a.worker<a.workers or min(a.shots,a.sample_contexts,a.batch,a.joint_batch)<1):
+        p.error("Invalid evaluation shard configuration")
     torch.set_num_threads(a.threads)
     if a.action=="prepare": prepare(a)
     elif a.action=="train": train(a)

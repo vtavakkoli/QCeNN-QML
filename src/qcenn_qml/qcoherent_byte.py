@@ -48,6 +48,12 @@ class ByteModel(nn.Module):
         self.register_buffer("basis",basis,persistent=False)
         self.register_buffer("latent_bits",bits_of(basis,h).float(),persistent=False)
         self.register_buffer("codes",torch.arange(cfg.vocab),persistent=False)
+        self.register_buffer("flips",torch.stack([basis^(1<<j) for j in range(h)]),persistent=False)
+        ring=basis.clone()
+        for j in range(h):
+            flip=basis^(((basis>>j)&1)<<((j+1)%h))
+            ring=ring[flip]
+        self.register_buffer("ring",ring,persistent=False)
 
     @torch.no_grad()
     def init_prior(self,targets):
@@ -70,14 +76,11 @@ class ByteModel(nn.Module):
                 state=torch.tanh(state+a)
                 if self.cfg.entangle: state=(state+torch.roll(state,1,-1))/math.sqrt(2)
                 continue
+            cs=torch.cos(a/2); sn=torch.sin(a/2)
             for j in range(self.cfg.memory):
-                flip=self.basis^(1<<j)
                 sign=2*self.latent_bits[:,j]-1
-                state=state*torch.cos(a[:,j,None]/2)+state[:,flip]*sign*torch.sin(a[:,j,None]/2)
-            if self.cfg.entangle:
-                for j in range(self.cfg.memory):
-                    flip=self.basis^(((self.basis>>j)&1)<<((j+1)%self.cfg.memory))
-                    state=state[:,flip]
+                state=state*cs[:,j,None]+state[:,self.flips[j]]*sign*sn[:,j,None]
+            if self.cfg.entangle: state=state[:,self.ring]
         return state
 
     def initial(self,x):
@@ -136,18 +139,24 @@ class ByteModel(nn.Module):
         return torch.stack(out,1)
 
     @torch.no_grad()
-    def joint(self,x):
+    def joint_batch(self,x):
         """Exact two-output terminal Born distribution, ALL branches retained.
-        This is a contraction of the compiled unitary, not sequential sampling.
+        Batched independent input circuits; no intermediate sampling.
         """
-        if self.cfg.kind!="quantum": raise ValueError("Quantum circuit only")
-        x=x.reshape(1,-1); state=self.initial(x)
-        p,branch=self.conditional(state,x[:,-1],x[:,-2])
+        if self.cfg.kind!="quantum" or x.ndim!=2: raise ValueError("Quantum batch only")
+        B,V=len(x),self.cfg.vocab
+        state=self.initial(x)
+        _,branch=self.conditional(state,x[:,-1],x[:,-2])
         # Do not normalize/measure/sample the first register. Linearity
         # propagates all unnormalized branches through the controlled unitary.
-        state=self.mix(branch[0],self.codes)
-        q,_=self.conditional(state,self.codes,x[:,-1].expand(self.cfg.vocab))
-        return q
+        codes=self.codes.repeat(B)
+        state=self.mix(branch.reshape(B*V,-1),codes)
+        q,_=self.conditional(state,codes,x[:,-1].repeat_interleave(V))
+        return q.reshape(B,V,V)
+
+    @torch.no_grad()
+    def joint(self,x):
+        return self.joint_batch(x.reshape(1,-1))[0]
 
     def circuit(self,x,measure=True):
         if self.cfg.kind!="quantum": raise ValueError("Classical control is not a circuit")

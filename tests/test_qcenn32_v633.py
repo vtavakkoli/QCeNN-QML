@@ -51,3 +51,20 @@ def test_actual_aer_and_echo():
     echo.compose(u,inplace=True); echo.compose(u.inverse(),inplace=True)
     echo.measure(range(u.num_qubits),range(u.num_qubits))
     assert sim.run(echo,shots=16,seed_simulator=42).result().get_counts()=={"0"*u.num_qubits:16}
+
+
+def test_full_byte_batched_distribution():
+    torch.manual_seed(29)
+    m=ByteModel(Config(8,4,4,1))
+    x=torch.tensor([[0,1,128,255],[255,33,12,10]])
+    m.init_prior(torch.tensor([[65,66],[66,67],[10,32],[32,255]]))
+    joint=m.joint_batch(x)
+    assert joint.shape==(2,256,256)
+    torch.testing.assert_close(joint.sum((1,2)),torch.ones(2),atol=2e-5,rtol=0)
+    torch.testing.assert_close(joint[0],m.joint(x[0]),atol=1e-6,rtol=1e-5)
+    y=torch.tensor([[65,66],[32,255]])
+    p=m(x,y,all_probs=True)
+    torch.testing.assert_close(p[:,0],joint.sum(2),atol=2e-5,rtol=1e-5)
+    for i in range(2):
+        conditional=joint[i,y[i,0]]/joint[i,y[i,0]].sum()
+        torch.testing.assert_close(p[i,1],conditional,atol=2e-5,rtol=1e-5)

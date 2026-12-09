@@ -24,10 +24,12 @@ def main():
     p.add_argument("--train-examples",type=int,default=65536); p.add_argument("--val-examples",type=int,default=4096)
     p.add_argument("--test-examples",type=int,default=8192)
     p.add_argument("--gpu-contexts",type=int,default=512); p.add_argument("--gpu-shots",type=int,default=4096)
-    p.add_argument("--aer-contexts",type=int,default=64); p.add_argument("--aer-shots",type=int,default=256)
-    p.add_argument("--aer-workers",type=int,default=64); p.add_argument("--gpu-eval-threads",type=int,default=4)
+    p.add_argument("--aer-contexts",type=int,default=256); p.add_argument("--aer-shots",type=int,default=256)
+    p.add_argument("--aer-workers",type=int,default=256); p.add_argument("--gpu-eval-threads",type=int,default=4)
+    p.add_argument("--joint-batch",type=int,default=4)
+    p.add_argument("--replicates",type=int,choices=(1,2,3),default=2)
     a=p.parse_args()
-    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.gpu_contexts,a.gpu_shots,a.aer_contexts,a.aer_shots,a.aer_workers,a.gpu_eval_threads)<1:
+    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.gpu_contexts,a.gpu_shots,a.aer_contexts,a.aer_shots,a.aer_workers,a.gpu_eval_threads,a.joint_batch)<1:
         p.error("This matched study requires eight allocated GPUs and positive budgets")
     import torch
     if torch.cuda.device_count()<a.gpus: raise RuntimeError("Eight visible allocated GPUs required")
@@ -51,6 +53,16 @@ def main():
     active=subprocess.check_output(["nvidia-smi","--query-compute-apps=gpu_uuid,pid","--format=csv,noheader,nounits"],text=True)
     occupied=[line for line in active.splitlines() if line.split(",")[0].strip() in uuids]
     if occupied: raise RuntimeError("Selected GPU already in use: "+str(occupied))
+    # Advisory GPU lease across V6.3.3 invocations on this host. External
+    # programs still require exclusive scheduler ownership.
+    import fcntl
+    leases=[]
+    for u in sorted(uuids):
+        path=Path("/tmp")/("qcenn-v633-"+u+".lock")
+        lease=path.open("a")
+        try: fcntl.flock(lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError: raise RuntimeError("Another V6.3.3 job holds "+u)
+        leases.append(lease)
     root=Path(a.root).resolve(); root.mkdir(parents=True,exist_ok=False)
     env=os.environ.copy(); env["PYTHONPATH"]=str(ROOT/"src")+":"+str(ROOT/"scripts")
     env["TOKENIZERS_PARALLELISM"]="false"
@@ -79,37 +91,63 @@ def main():
         proc=launch("prepare",["prepare","--output-dir",root/"data","--train-examples",a.train_examples,
                     "--val-examples",a.val_examples,"--test-examples",a.test_examples],cpus[:min(16,a.cpus)])
         wait_all([("prepare",proc)]); report["stages"]["prepare_seconds"]=time.perf_counter()-start; dump(root/"pipeline-report.json",report)
-        # Each candidate/control gets the same training data and step
-        # budget. Primary quantum sweep only; controls are never candidates.
-        specs=[
-            ("q0",6,2,8,.003,"quantum",True),
-            ("q1",6,2,8,.005,"quantum",True),
-            ("q2",8,2,8,.003,"quantum",True),
-            ("q3",8,2,8,.005,"quantum",True),
-            ("short",6,2,2,.005,"quantum",True),
-            ("noent",6,2,8,.005,"quantum",False),
-            ("c6",6,2,8,.005,"classical",True),
-            ("c8",8,2,8,.005,"classical",True)]
+        # Equal train samples and optimizer budget, paired seeds and
+        # learning rates for primary quantum/classical models. Controls
+        # cover both memory widths. Dispatch dynamically as GPUs free.
+        specs=[]
+        for seed in range(a.replicates):
+            for h in (6,8):
+                for li,lr in enumerate((.003,.005)):
+                    for kind,prefix in (("quantum","q"),("classical","c")):
+                        specs.append((f"{prefix}{h}-lr{li}-s{seed}",h,2,8,lr,kind,True,20261209+seed))
+        for h in (6,8):
+            specs.extend([(f"short{h}",h,2,2,.005,"quantum",True,20261209),
+                          (f"noent{h}",h,2,8,.005,"quantum",False,20261209)])
         masks=[cpus[i*a.cpus//8:(i+1)*a.cpus//8] for i in range(8)]
-        jobs=[]; start=time.perf_counter()
-        for i,(name,h,d,c,lr,kind,ent) in enumerate(specs):
-            args=["train","--data",root/"data","--output-dir",root/name,"--device","cuda:0","--memory",h,
-                  "--rounds",d,"--context",c,"--kind",kind,"--lr",lr,"--steps",a.steps,"--batch",a.batch,
-                  "--seed",20261209+i]
-            if not ent: args+=["--no-entangle"]
-            jobs.append((name,launch(name,args,masks[i],i)))
-        wait_all(jobs); report["stages"]["train_seconds"]=time.perf_counter()-start
+        pending=list(specs); slots={}; start=time.perf_counter()
+        report["training_trials"]=[x[0] for x in specs]
+        dump(root/"pipeline-report.json",report)
+        while pending or slots:
+            for i in range(8):
+                if i in slots:
+                    name,proc=slots[i]
+                    code=proc.poll()
+                    if code is None: continue
+                    print("EXIT",name,code,flush=True)
+                    if code: raise RuntimeError("Training worker failed: "+name)
+                    del slots[i]
+                if not pending: continue
+                name,h,d,c,lr,kind,ent,seed=pending.pop(0)
+                args=["train","--data",root/"data","--output-dir",root/name,"--device","cuda:0","--memory",h,
+                      "--rounds",d,"--context",c,"--kind",kind,"--lr",lr,"--steps",a.steps,"--batch",a.batch,
+                      "--seed",seed]
+                if not ent: args+=["--no-entangle"]
+                slots[i]=(name,launch(name,args,masks[i],i))
+            if slots: time.sleep(.5)
+        report["stages"]["train_seconds"]=time.perf_counter()-start
         rows={name:read(root/name/"report.json") for name,*_ in specs}
         for name,r in rows.items():
             if r["status"]!="COMPLETE" or r["angles_sha256"]!=sha(root/name/"angles.npz"): raise RuntimeError("Trial artifact mismatch")
-        winner=min(("q0","q1","q2","q3"),key=lambda k:(rows[k]["best"]["nll"],k))
-        classical="c"+str(rows[winner]["config"]["memory"])
+        def group(prefix,h,li):
+            return [f"{prefix}{h}-lr{li}-s{s}" for s in range(a.replicates)]
+        def group_nll(names): return sum(rows[k]["best"]["nll"] for k in names)/len(names)
+        qgroup=min((group("q",h,li) for h in (6,8) for li in range(2)),key=lambda n:(group_nll(n),n))
+        winner=min(qgroup,key=lambda k:(rows[k]["best"]["nll"],k))
+        h=rows[winner]["config"]["memory"]
+        cgroup=min((group("c",h,li) for li in range(2)),key=lambda n:(group_nll(n),n))
+        classical=min(cgroup,key=lambda k:(rows[k]["best"]["nll"],k))
         if rows[classical]["parameters"]!=rows[winner]["parameters"]: raise RuntimeError("Classical parameter match failed")
-        sel={"selected":winner,"models":{"quantum":str(root/winner),"classical":str(root/classical),
-              "short_context":str(root/"short"),"no_entanglement":str(root/"noent")},
+        models={"quantum":str(root/winner),"classical":str(root/classical),
+                "short_context":str(root/f"short{h}"),"no_entanglement":str(root/f"noent{h}")}
+        for i,k in enumerate(qgroup):
+            if k!=winner: models[f"quantum_seed_{i}"]=str(root/k)
+        for i,k in enumerate(cgroup):
+            if k!=classical: models[f"classical_seed_{i}"]=str(root/k)
+        sel={"selected":winner,"models":models,"quantum_group":qgroup,"classical_group":cgroup,
+             "quantum_group_mean_validation_nll":group_nll(qgroup),"classical_group_mean_validation_nll":group_nll(cgroup),
              "trial_validation":{k:{"best":r["best"],"frozen_validation":r["frozen_validation"],
                                      "config":r["config"],"parameters":r["parameters"],"angles_sha256":r["angles_sha256"]} for k,r in rows.items()},
-             "selection":"minimum primary quantum validation NLL; classical matched by memory and rounds; controls fixed"}
+             "selection":"minimum mean primary validation NLL across seeds; best seed within frozen group; matched classical width selected independently by validation; controls fixed"}
         dump(root/"selection.json",sel); report["selection"]=sel; dump(root/"pipeline-report.json",report)
         # Disjoint CPU affinity: eight GPU workers plus independently
         # running Aer MPS workers. No serial final teacher stage.
@@ -122,7 +160,7 @@ def main():
         for i in range(8):
             name="gpu-eval-"+str(i); groots.append(root/name)
             args=["eval-shard",*common,"--output-dir",root/name,"--device","cuda:0","--worker",i,"--workers",8,
-                  "--sample-contexts",a.gpu_contexts,"--shots",a.gpu_shots]
+                  "--sample-contexts",a.gpu_contexts,"--shots",a.gpu_shots,"--joint-batch",a.joint_batch]
             jobs.append((name,launch(name,args,gm[i],i)))
         for i in range(nw):
             name="aer-eval-"+str(i); aroots.append(root/name)
