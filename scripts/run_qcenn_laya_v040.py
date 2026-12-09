@@ -19,7 +19,11 @@ DATASET="LocalLLaMA/typed-decisions"
 TEACHER="convaiinnovations/laya-typed-decisions"
 WORKFLOWS=("agent_trace_observability","customer_service","invoice_processing","security_incidents")
 SPLITS=("train","validation","test")
-def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def sha(p):
+    h=hashlib.sha256()
+    with Path(p).open("rb") as f:
+        for chunk in iter(lambda:f.read(1<<20),b""): h.update(chunk)
+    return h.hexdigest()
 def dump(p,r):
     p=Path(p); t=p.with_suffix(".tmp"); t.write_text(json.dumps(r,indent=2,ensure_ascii=False,allow_nan=False)+"\n"); t.replace(p)
 def read(p): return json.loads(Path(p).read_text())
@@ -111,6 +115,7 @@ def prepare(a):
     for split,rows in cases.items():
         b=[]; w=[]; counts=[]; g=[]; gold=[]; ids=[]; lens=[]; rec=[]
         for row in rows:
+            if not a.synthetic and len(row["questions"])!=5: raise ValueError("Unexpected official decision count")
             if set(row["questions"])!=set(row["gold"]): raise ValueError("Question/gold mismatch")
             for key,q in sorted(row["questions"].items()):
                 labels=schema(q); n=len(labels)
@@ -340,6 +345,10 @@ def aggregate(a):
         pair[name]={"delta_kl_quantum_minus_comparator":float(d.mean()),"case_bootstrap_95pct":np.quantile(dist,[.025,.975]).tolist()}
     tv=float(np.mean([r["tv"] for r in aer]))
     invalid=sum(r["invalid_shots"] for r in aer)
+    ai=np.array([r["index"] for r in aer]); sampled=np.asarray([r["counts"] for r in aer],dtype=np.float64)/a.shots
+    measured=metrics(sampled,g[ai],y[ai])
+    # Explicitly label the independently sampled subset and exact scores on the same subset.
+    measured["matched_exact"]=metrics(predictions["quantum"][ai],g[ai],y[ai])
     gates={"beats_prior_kl":result["quantum"]["kl_from_gold"]+.001<result["prior"]["kl_from_gold"],
            "beats_prior_accuracy":result["quantum"]["accuracy"]>result["prior"]["accuracy"],
            "beats_matched_classical_kl":result["quantum"]["kl_from_gold"]+.001<result["classical"]["kl_from_gold"],
@@ -353,7 +362,7 @@ def aggregate(a):
             "selected":s["selected"],"teacher":meta["teacher"],"test_cases":len(unique),"test_decisions":n,
             "predictions_sha256":sha(out/"predictions.npz"),"physical_qpu":False,"quantum_training":False,
             "aer":{"contexts":len(aer),"shots":sum(r["shots"] for r in aer),"mean_tv":tv,"invalid_shots":invalid,
-                   "representative_resources":aer[0]["resources"]},
+                   "representative_resources":aer[0]["resources"],"sampled_subset_metrics":measured},
             "scope":"specialist on four synthetic workflows; gold is teacher-derived; no general decision or quantum advantage claim"}
     dump(out/"report.json",report); dump(out/"measurements.json",aer)
     print("STATUS",report["status"],flush=True)

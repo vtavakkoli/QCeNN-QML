@@ -78,7 +78,9 @@ slots and 320 allocated CPU threads; actual utilization not guaranteed.
 Offline teacher preparation occupies one GPU; training fills slots
 dynamically. Independent CPU Aer statevector on 64 decisions x 1024
 shots, not physical QPU. Raw sampled outcomes are verified against
-exact Born marginals. Quality failure is a valid completed experiment.
+exact Born marginals. Report independently sampled subset metrics next to exact
+metrics on the same subset; no smoothing or probability fallback in raw metrics.
+Quality failure is a valid completed experiment.
 
     mkdir -p logs
     nohup "$PY" -u experiments/launch_qcenn_laya_v040.py \

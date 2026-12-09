@@ -62,5 +62,10 @@ def test_max_option_width():
     cfg=Config(memory=3,output_bits=8,features=16,blocks=1,rounds=1)
     m=DecisionModel(cfg); b,w,_=encode("state",{"type":"noul"},cfg)
     p=m(torch.tensor(b[None]),torch.tensor(w[None]),torch.tensor([255]))[0]
-    assert p.shape==(256,) and p[255]==0 and abs(float(p.sum())-1)<1e-5
+    assert p.shape==(256,) and p[255]==0 and abs(float(p.detach().sum())-1)<1e-5
     assert Config(memory=16,output_bits=8).width==24
+    from qiskit.quantum_info import Statevector
+    qc=m.circuit(b,w,255,measure=False)
+    raw=Statevector.from_instruction(qc).probabilities().reshape(256,8).sum(-1)
+    expected=np.array([raw[int(f"{i:08b}"[::-1],2)] for i in range(256)])
+    np.testing.assert_allclose(p.detach().numpy(),expected,rtol=2e-5,atol=2e-7)

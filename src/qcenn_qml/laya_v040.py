@@ -136,7 +136,7 @@ class DecisionModel(nn.Module):
             base=prefix*(1<<shift); half=1<<(shift-1)
             lo=(counts[:,None]-base[None,:]).clamp(0,half)
             hi=(counts[:,None]-base[None,:]-half).clamp(0,half)
-            p0=hi/(lo+hi).clamp_min(1); free=(lo>0)&(hi>0)
+            p0=hi.to(whole.dtype)/(lo+hi).clamp_min(1).to(whole.dtype); free=(lo>0)&(hi>0)
             node=(1<<j)-1+prefix
             if c.kind=="quantum":
                 mem=self.latent@self.head_m[node].T
