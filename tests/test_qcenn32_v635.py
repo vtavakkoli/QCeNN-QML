@@ -10,7 +10,7 @@ def test_strict_joint_exact():
     qc=m.circuit(x,3,"strict",measure=False)
     p=Statevector.from_instruction(qc).probabilities().reshape(4,4,4,8).sum(-1).transpose(2,1,0)
     y=torch.tensor([[i,j,k] for i in range(4) for j in range(4) for k in range(4)])
-    gold=m(torch.tensor([x]).expand(len(y),-1),y).prod((1,2)).detach().numpy().reshape(4,4,4)
+    gold=m(torch.tensor([x]).expand(len(y),-1),y).squeeze(-1).prod(1).detach().numpy().reshape(4,4,4)
     np.testing.assert_allclose(p,gold,atol=2e-9,rtol=1e-7)
     assert audit(m.circuit(x,3,"strict"),m.cfg,3,"strict")["intermediate_output_measurements"]==0
 
@@ -30,6 +30,14 @@ def test_actual_streaming_circuit_reuse():
     empirical=np.stack([np.bincount(samples[:,j],minlength=4)/len(samples) for j in range(steps)])
     assert np.max(abs(aer-empirical).sum(-1)/2)<.08
     assert abs(aer[0]-m.first(torch.tensor([x])).detach().numpy()[0]).sum()/2<.06
+    # Pair correlations after register reuse, not only individual marginals.
+    for j in range(steps-1):
+        ap=np.zeros((4,4))
+        for key,n in counts.items():
+            v=int(key.replace(" ",""),2)
+            ap[(v>>(2*j))&3,(v>>(2*(j+1)))&3]+=n/2048
+        ep=np.bincount(samples[:,j]*4+samples[:,j+1],minlength=16).reshape(4,4)/len(samples)
+        assert abs(ap-ep).sum()/2<.12
 
 def test_full_byte_strict_and_long_stream():
     torch.set_num_threads(1); torch.manual_seed(3); m=StreamModel(Config(8,8,4096))
@@ -55,3 +63,16 @@ def test_gradient_and_classical_matching():
         torch.testing.assert_close(p.gather(-1,y[...,None]),gold,atol=1e-6,rtol=1e-5)
         (-gold.log().mean()).backward()
         assert all(v.grad is not None and torch.isfinite(v.grad).all() for v in m.parameters())
+
+
+def test_full_prompt_diagnostic():
+    from fast_eval_qcenn32_v635 import prompts,evaluate
+    items=[("piqa",{"id":i,"question":q,"choices":["cat","dog"],"gold":i}) for i,q in enumerate(["first question","second query"])]
+    m=StreamModel(Config(8,3,32))
+    for _,item in items:
+        p=prompts(item)
+        assert len({len(v) for v in p.values()})==1
+        assert p["full_prompt"]!=p["question_blind"]
+    r=evaluate(m,items,"cpu")
+    assert r["overall"]["full_prompt"]["eligible"]==2
+    assert r["overall"]["full_prompt"]["unique_encoded_contexts"]==2

@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/qcenn_qml/qcoherent_stream.py'
       - 'scripts/run_qcenn32_v635.py'
+      - 'scripts/fast_eval_qcenn32_v635.py'
       - 'experiments/launch_qcenn32_v635.py'
       - 'tests/test_qcenn32_v635.py'
       - '.github/workflows/qcenn32-v635.yml'
@@ -11,6 +12,7 @@ on:
     paths:
       - 'src/qcenn_qml/qcoherent_stream.py'
       - 'scripts/run_qcenn32_v635.py'
+      - 'scripts/fast_eval_qcenn32_v635.py'
       - 'experiments/launch_qcenn32_v635.py'
       - 'tests/test_qcenn32_v635.py'
       - '.github/workflows/qcenn32-v635.yml'
@@ -25,7 +27,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install -e '.[test]'
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m py_compile scripts/run_qcenn32_v635.py experiments/launch_qcenn32_v635.py
+      - run: python -m py_compile scripts/run_qcenn32_v635.py experiments/launch_qcenn32_v635.py scripts/fast_eval_qcenn32_v635.py
       - run: OMP_NUM_THREADS=1 python -m pytest -q tests/test_qcenn32_v635.py
       - run: |
           export PYTHONPATH=src:scripts

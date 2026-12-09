@@ -155,7 +155,8 @@ def eval_shard(a):
     for i in sample_ids:
         w=tensor(data["test"][i:i+1],a.device); _,y=split(w,meta,2)
         rec={"index":int(i),"contexts":{}}
-        short,_=split(w,meta,min(8,meta["context"])); ref=m.first(short).detach()
+        short,_=split(w,meta,min(8,meta["context"]))
+        with torch.no_grad(): ref=m.first(short)
         for length in sorted(set(min(v,meta["context"]) for v in (8,32,128,512,1024,4096,m.cfg.context))):
             x,_=split(w,meta,length)
             with torch.no_grad():
@@ -194,24 +195,43 @@ def aer_shard(a):
                      mps_sample_measure_algorithm="mps_apply_measure")
     rows=[]; k=m.cfg.bits; V=m.cfg.vocab
     for i in ids:
-        x=data["test"][i,:meta["context"]][-min(a.aer_prefix,meta["context"]):].tolist()
-        for mode,steps in (("strict",min(3,a.aer_bytes)),("stream",a.aer_bytes)):
-            qc=m.circuit(x,steps,mode,max_gates=a.max_gates); resources=audit(qc,m.cfg,steps,mode)
-            if not rows or len(rows)==1:
+        full=data["test"][i,:meta["context"]].tolist()
+        short=full[-min(a.aer_prefix,meta["context"]):]
+        for mode,steps,x,backend in (("strict",min(3,a.aer_bytes),short,sim),
+                ("stream",a.aer_bytes,short,sim),
+                ("long_prefix",1,full,AerSimulator(method="statevector",max_parallel_threads=a.threads,
+                                    max_parallel_experiments=1,max_parallel_shots=1,max_memory_mb=2048))):
+            circuit_mode="strict" if mode=="long_prefix" else mode
+            qc=m.circuit(x,steps,circuit_mode,max_gates=a.max_gates); resources=audit(qc,m.cfg,steps,circuit_mode)
+            if len(rows)<3:
                 with (out/(mode+".qpy")).open("wb") as f: qpy.dump(qc,f)
-            t=time.perf_counter(); res=sim.run(qc,shots=a.shots,seed_simulator=a.seed+int(i)).result()
+            t=time.perf_counter(); res=backend.run(qc,shots=a.shots,seed_simulator=a.seed+int(i)).result()
             if not res.success: raise RuntimeError(str(res.status))
             counts=res.get_counts(); seq=[]
             for key,n in counts.items():
                 code=int(key.replace(" ",""),2); values=[(code>>(k*j))&(V-1) for j in range(steps)]
                 seq.extend([values]*n)
             if len(seq)!=a.shots: raise RuntimeError("Shot accounting")
-            # First marginal is an exact independent check of prefix encoding.
+            seq=np.asarray(seq)
             with torch.no_grad(): p=m.first(tensor([x],"cpu"))[0].numpy()
-            empirical=np.bincount(np.array(seq)[:,0],minlength=V)/a.shots
+            empirical=np.bincount(seq[:,0],minlength=V)/a.shots
+            # Later-position and adjacent-pair correlations, compared with
+            # exact instrument trajectories under matched input and weights.
+            # Coarse four-bin projections avoid sparse 256-bin histograms.
+            ref=m.generate(tensor([x],"cpu").expand(512,-1),steps,a.seed+int(i)+100000).numpy()
+            group=V//4; coarse=[]; pairs=[]
+            for j in range(steps):
+                f=np.bincount(seq[:,j]//group,minlength=4)/a.shots
+                g=np.bincount(ref[:,j]//group,minlength=4)/len(ref)
+                coarse.append(float(abs(f-g).sum()/2))
+                if j:
+                    f=np.bincount((seq[:,j-1]//group)*4+seq[:,j]//group,minlength=16)/a.shots
+                    g=np.bincount((ref[:,j-1]//group)*4+ref[:,j]//group,minlength=16)/len(ref)
+                    pairs.append(float(abs(f-g).sum()/2))
             rows.append({"index":int(i),"mode":mode,"prefix_bytes":len(x),"steps":steps,"shots":a.shots,
                          "resources":resources,"counts":counts,"seconds":time.perf_counter()-t,
-                         "first_marginal_tv":float(abs(empirical-p).sum()/2)})
+                         "first_marginal_tv":float(abs(empirical-p).sum()/2),"coarse_position_tv":coarse,
+                         "coarse_adjacent_pair_tv":pairs,"trajectory_reference_samples":len(ref)})
             print("AER COMPLETE",int(i),mode,flush=True)
     dump(out/"measurements.json",rows)
     dump(out/"report.json",{"status":"COMPLETE","data_sha256":meta["data_sha256"],"selection_sha256":sha(a.selection),
@@ -236,7 +256,7 @@ def aggregate(a):
     if not np.array_equal(gold,data["test"][:,-meta["targets"]:]): raise RuntimeError("Gold changed")
     for rows,n in ((probes,a.probe_contexts),(gen,a.generation_contexts)):
         if sorted(r["index"] for r in rows)!=list(range(min(n,len(gold)))): raise RuntimeError("Missing context")
-    if sorted((r["index"],r["mode"]) for r in aer)!=[(i,m) for i in range(min(a.aer_contexts,len(gold))) for m in ("stream","strict")]:
+    if sorted((r["index"],r["mode"]) for r in aer)!=[(i,m) for i in range(min(a.aer_contexts,len(gold))) for m in ("long_prefix","stream","strict")]:
         raise RuntimeError("Incomplete independent verification")
     for r in gen:
         if len(r["output_bytes"])!=a.generate_bytes or r["input_bytes"]!=meta["context"]: raise RuntimeError("Generation budget")
@@ -244,10 +264,16 @@ def aggregate(a):
                         np.concatenate([f[name+"_pred"] for f in files])[order],gold) for name in list(sel["models"])+["unigram","bigram","trigram"]}
     probe={k:{m:float(np.mean([r["contexts"][k][m] for r in probes])) for m in probes[0]["contexts"][k]} for k in probes[0]["contexts"]}
     samples=[r["output_bytes"] for r in gen]
-    tv={mode:float(np.mean([r["first_marginal_tv"] for r in aer if r["mode"]==mode])) for mode in ("strict","stream")}
+    modes=("strict","stream","long_prefix")
+    tv={mode:float(np.mean([r["first_marginal_tv"] for r in aer if r["mode"]==mode])) for mode in modes}
+    coarse={mode:float(np.mean([v for r in aer if r["mode"]==mode for v in r["coarse_position_tv"]])) for mode in modes}
+    pairs={mode:float(np.mean([v for r in aer if r["mode"]==mode for v in r["coarse_adjacent_pair_tv"]])) for mode in ("strict","stream") if any(r["mode"]==mode and r["coarse_adjacent_pair_tv"] for r in aer)}
     gates={f"beats_{name}":result["quantum"]["nll"]+.01<=result[name]["nll"] for name in ("unigram","bigram","trigram","classical")}
     gates.update(stream_length=all(len(s)==a.generate_bytes for s in samples),prefix_length=all(r["input_bytes"]==meta["context"] for r in gen),
                  aer_first_marginal_agreement=all(v<=min(.65,math.sqrt((1<<meta["bits"])/a.aer_shots)) for v in tv.values()),
+                 aer_coarse_position_agreement=all(v<=min(.65,math.sqrt(4/a.aer_shots+4/512)) for v in coarse.values()),
+                 aer_coarse_pair_agreement=all(v<=min(.8,math.sqrt(16/a.aer_shots+16/512)) for v in pairs.values()),
+                 independent_full_prefix=all(r["prefix_bytes"]==meta["context"] for r in aer if r["mode"]=="long_prefix"),
                  circuit_budget=all(r["resources"]["logical_qubits"]<=32 and r["resources"]["memory_resets"]==0 for r in aer),
                  real_eval_size=len(gold)*meta["targets"]>=100)
     quality=not meta["synthetic"] and all(gates.values())
@@ -259,8 +285,9 @@ def aggregate(a):
                         "strict_utf8_valid_fraction":float(np.mean([r["strict_utf8_valid"] for r in gen])) if meta["bits"]==8 else None,
                         "sum_context_seconds":sum(r["seconds"] for r in gen),"engine":"exact streaming quantum-instrument trajectories; not actual long Aer circuit shots"},
           "independent_aer":{"contexts":min(a.aer_contexts,len(gold)),"first_marginal_tv":tv,"shots":sum(r["shots"] for r in aer),
-                             "representative":{mode:next(r for r in aer if r["mode"]==mode)["resources"] for mode in ("strict","stream")},
-                             "scope":"shorter explicit circuits; not independent verification of all 4096-byte/512-byte trajectories"},
+                             "coarse_position_tv":coarse,"coarse_adjacent_pair_tv":pairs,
+                             "representative":{mode:next(r for r in aer if r["mode"]==mode)["resources"] for mode in modes},
+                             "scope":"full input length verified with one output; short strict and streaming output sequences verified independently; not an actual 512-byte Aer execution"},
           "physical_qpu":False,"quantum_training":False,"data_sha256":meta["data_sha256"],"selection_sha256":h,
           "test_scope":"new anchors in previously studied official WikiText splits; development comparison, not untouched confirmatory holdout"})
     dump(out/"generated.json",gen); dump(out/"probes.json",probes)

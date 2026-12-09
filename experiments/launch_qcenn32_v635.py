@@ -21,6 +21,7 @@ def main():
     p.add_argument("--root",default="results/qcenn32-v635-full")
     p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=320)
     p.add_argument("--steps",type=int,default=1024); p.add_argument("--batch",type=int,default=128)
+    p.add_argument("--max-encoding-steps",type=int,default=524288,help="Cap context length times optimizer steps per trial; 0 disables")
     p.add_argument("--lr",type=float,default=.004); p.add_argument("--replicates",type=int,choices=(1,2,3),default=2)
     p.add_argument("--contexts",type=int,nargs="+",default=[32,128,512,4096])
     p.add_argument("--train-examples",type=int,default=16384); p.add_argument("--val-examples",type=int,default=512); p.add_argument("--test-examples",type=int,default=1024)
@@ -30,7 +31,7 @@ def main():
     p.add_argument("--aer-prefix",type=int,default=32); p.add_argument("--aer-bytes",type=int,default=4); p.add_argument("--aer-shots",type=int,default=32)
     p.add_argument("--gpu-eval-threads",type=int,default=4)
     a=p.parse_args()
-    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.targets,a.probe_contexts,a.generation_contexts,a.generate_bytes,a.aer_contexts,a.aer_workers,a.aer_prefix,a.aer_bytes,a.aer_shots,a.gpu_eval_threads)<1 or a.lr<=0 or a.targets<2 or a.targets%2 or min(a.contexts)<2 or max(a.contexts)>4096 or len(set(a.contexts))!=len(a.contexts) or a.test_examples<8:
+    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.targets,a.probe_contexts,a.generation_contexts,a.generate_bytes,a.aer_contexts,a.aer_workers,a.aer_prefix,a.aer_bytes,a.aer_shots,a.gpu_eval_threads)<1 or a.lr<=0 or a.max_encoding_steps<0 or a.targets<2 or a.targets%2 or min(a.contexts)<2 or max(a.contexts)>4096 or len(set(a.contexts))!=len(a.contexts) or a.test_examples<8:
         p.error("Eight allocated GPUs and valid positive budgets required")
     # Inspect CUDA in a short-lived subprocess, not the orchestrator.
     # This avoids retaining a CUDA context on GPU 0 during CPU work.
@@ -152,6 +153,7 @@ def main():
                       "--seed",seed]
                 if not ent: args+=["--no-entangle"]
                 if c>=1024: args+=["--batch",min(a.batch,32)]
+                if a.max_encoding_steps: args+=["--steps",min(a.steps,max(1,a.max_encoding_steps//c))]
                 slots[i]=(name,launch(name,args,masks[i],i))
             if slots: time.sleep(.5)
         report["stages"]["train_seconds"]=time.perf_counter()-start
