@@ -1,0 +1,29 @@
+name: QCeNN V6.3.1 reversible pebbling
+on:
+  push:
+    paths:
+      - 'src/qcenn_qml/qcoherent_pebble.py'
+      - 'scripts/run_qcenn32_v631.py'
+      - 'experiments/run_qcenn32_v631.py'
+      - 'tests/test_qcenn32_v631.py'
+      - '.github/workflows/qcenn32-v631.yml'
+  pull_request:
+    paths:
+      - 'src/qcenn_qml/qcoherent_pebble.py'
+      - 'scripts/run_qcenn32_v631.py'
+      - 'experiments/run_qcenn32_v631.py'
+      - 'tests/test_qcenn32_v631.py'
+      - '.github/workflows/qcenn32-v631.yml'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e '.[test]'
+      - run: python -m py_compile scripts/run_qcenn32_v631.py src/qcenn_qml/qcoherent_pebble.py experiments/run_qcenn32_v631.py
+      - run: python -m pytest -q tests/test_qcenn32_v631.py
+      - run: PYTHONPATH=src:scripts python experiments/run_qcenn32_v631.py --synthetic --engine basis --max-qubits 1000 --output-dir results/ci-v631
