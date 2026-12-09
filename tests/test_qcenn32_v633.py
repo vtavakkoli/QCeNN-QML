@@ -68,3 +68,19 @@ def test_full_byte_batched_distribution():
     for i in range(2):
         conditional=joint[i,y[i,0]]/joint[i,y[i,0]].sum()
         torch.testing.assert_close(p[i,1],conditional,atol=2e-5,rtol=1e-5)
+
+
+def test_eight_bit_gate_circuit_independent_aer_statevector():
+    from qiskit_aer import AerSimulator
+    torch.manual_seed(23)
+    m=ByteModel(Config(8,2,2,1)).double()
+    x=[65,32]
+    qc=m.circuit(x,measure=False)
+    qc.save_probabilities()
+    sim=AerSimulator(method="statevector",max_parallel_threads=2)
+    res=sim.run(qc).result()
+    assert res.success
+    v=np.asarray(res.data(0)["probabilities"])
+    # Qiskit little-endian: latent bits low, byte 0 then byte 1.
+    p=v.reshape(256,256,4).sum(-1).T
+    np.testing.assert_allclose(p,m.joint(torch.tensor(x)).numpy(),atol=2e-9,rtol=1e-7)

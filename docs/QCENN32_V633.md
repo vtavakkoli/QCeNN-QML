@@ -24,11 +24,11 @@ UTF-8 in isolation. No Qwen checkpoint or V6.2.2 token-distillation claim.
   strong short-context controls. We retain unitary dynamics to respect
   the terminal-only contract, not their dissipative architecture.
 - Aer method support: https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html.
-  MPS is CPU-only. GPU path is our own exact differentiable real-amplitude
+  MPS is CPU-only. At 22/24 qubits the independent Aer verifier defaults to CPU dense statevector (bounded to 2 GiB per worker) so terminal shots need not re-collapse an MPS repeatedly; --aer-method matrix_product_state is available. GPU path is our own exact differentiable real-amplitude
   contraction of the explicit circuit. It sums all unnormalized first-byte
   branches into a joint two-byte terminal distribution before one joint
   multinomial draw; never substitutes a classical LM or samples an
-  intermediate model state. Actual Aer counts are independently recorded.
+  intermediate model state. Actual Aer counts are independently recorded and compared against the compact GPU Born projections only at aggregation, avoiding redundant CPU full-joint contractions.
 
 ## Study
 Pinned WikiText-2 raw train/validation/test, nonoverlapping windows within
@@ -61,7 +61,7 @@ threads (one or two threads each by default). CPU partition
 does not guarantee saturation; actual utilization depends on kernel
 size, memory bandwidth, I/O and available scheduler allocation. Stages
 have different resource requirements. No installation of a GPU Aer wheel.
-All reports, selected angle hashes, per-example predictions, raw sampled
+Resource telemetry (five-second sampling of allocated CPU and GPU utilization) is recorded in resource-telemetry.jsonl. All reports, selected angle hashes, per-example predictions, raw sampled
 counts and representative QPY files are retained. The final aggregator
 rejects missing/duplicate test or measurement shards.
 

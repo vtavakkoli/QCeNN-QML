@@ -27,20 +27,24 @@ def main():
     p.add_argument("--aer-contexts",type=int,default=256); p.add_argument("--aer-shots",type=int,default=256)
     p.add_argument("--aer-workers",type=int,default=256); p.add_argument("--gpu-eval-threads",type=int,default=4)
     p.add_argument("--joint-batch",type=int,default=4)
+    p.add_argument("--aer-method",choices=("statevector","matrix_product_state"),default="statevector")
+    p.add_argument("--aer-memory-mb",type=int,default=2048)
     p.add_argument("--replicates",type=int,choices=(1,2,3),default=2)
     a=p.parse_args()
-    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.gpu_contexts,a.gpu_shots,a.aer_contexts,a.aer_shots,a.aer_workers,a.gpu_eval_threads,a.joint_batch)<1:
+    if a.gpus!=8 or min(a.steps,a.batch,a.train_examples,a.val_examples,a.test_examples,a.gpu_contexts,a.gpu_shots,a.aer_contexts,a.aer_shots,a.aer_workers,a.gpu_eval_threads,a.joint_batch,a.aer_memory_mb)<1 or a.aer_contexts>a.gpu_contexts:
         p.error("This matched study requires eight allocated GPUs and positive budgets")
-    import torch
-    if torch.cuda.device_count()<a.gpus: raise RuntimeError("Eight visible allocated GPUs required")
+    # Inspect CUDA in a short-lived subprocess, not the orchestrator.
+    # This avoids retaining a CUDA context on GPU 0 during CPU work.
+    devices=json.loads(subprocess.check_output([sys.executable,"-c",
+        'import torch,json; print(json.dumps([str(getattr(torch.cuda.get_device_properties(i),"uuid","")) for i in range(torch.cuda.device_count())]))'],text=True))
+    if len(devices)<a.gpus: raise RuntimeError("Eight visible allocated GPUs required")
     cpus=sorted(os.sched_getaffinity(0))
     if len(cpus)<a.cpus or a.cpus<a.gpus+a.aer_workers: raise RuntimeError("Insufficient allocated CPU affinity")
     cpus=cpus[:a.cpus]
     if a.gpu_eval_threads*a.gpus+a.aer_workers>a.cpus: raise RuntimeError("Evaluation CPU budget")
     # Check GPU UUIDs against active compute processes. Do not start a
     # second experiment on occupied GPUs; never terminate other processes.
-    props=[torch.cuda.get_device_properties(i) for i in range(a.gpus)]
-    uuids=[str(getattr(x,"uuid","")) for x in props]
+    uuids=devices[:a.gpus]
     if any(not x.startswith("GPU-") for x in uuids):
         # Resolve logical visible IDs through nvidia-smi, respecting
         # CUDA_VISIBLE_DEVICES. Fail closed if unable to map.
@@ -69,7 +73,7 @@ def main():
     report={"status":"RUNNING","configuration":vars(a),"gpu_uuids":uuids,"cpus":cpus,"stages":{},
             "source_commit":subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()}
     dump(root/"pipeline-report.json",report)
-    running=[]; tick=time.perf_counter()
+    running=[]; tick=time.perf_counter(); stage="prepare"; last_sample=0.; prev_cpu=None
     def launch(name,args,mask,device=None):
         log=root/(name+".log"); f=log.open("w")
         e=env.copy(); e["OMP_NUM_THREADS"]=str(len(mask)); e["MKL_NUM_THREADS"]=str(len(mask)); e["OPENBLAS_NUM_THREADS"]=str(len(mask))
@@ -80,12 +84,43 @@ def main():
         running.append((name,proc))
         print("START",name,proc.pid,"CPU",len(mask),"GPU",device,flush=True)
         return proc
+    def monitor():
+        nonlocal last_sample,prev_cpu
+        now=time.monotonic()
+        if now-last_sample<5: return
+        last_sample=now
+        try:
+            active=idle=0
+            wanted=set(cpus)
+            for line in Path("/proc/stat").read_text().splitlines():
+                p=line.split()
+                if not p or not p[0].startswith("cpu") or not p[0][3:].isdigit() or int(p[0][3:]) not in wanted: continue
+                v=list(map(int,p[1:9])); active+=sum(v); idle+=v[3]+v[4]
+            busy=None
+            if prev_cpu and active>prev_cpu[0]:
+                busy=100*(1-(idle-prev_cpu[1])/(active-prev_cpu[0]))
+            prev_cpu=(active,idle)
+            smi=subprocess.check_output(["nvidia-smi","--query-gpu=uuid,utilization.gpu,memory.used,power.draw",
+                     "--format=csv,noheader,nounits"],text=True,timeout=10)
+            g=[]
+            for line in smi.splitlines():
+                u,util,mem,power=[x.strip() for x in line.split(",")]
+                if u in uuids: g.append({"uuid":u,"utilization_percent":util,"memory_mib":mem,"power_w":power})
+            with (root/"resource-telemetry.jsonl").open("a") as f:
+                f.write(json.dumps({"utc_epoch":time.time(),"stage":stage,"allocated_cpu_busy_percent":busy,"gpus":g})+"\n")
+        except Exception as e:
+            print("TELEMETRY WARNING",str(e),flush=True)
     def wait_all(jobs,ok=(0,)):
-        failures=[]
-        for name,proc in jobs:
-            code=proc.wait(); print("EXIT",name,code,flush=True)
-            if code not in ok: failures.append((name,code))
-        if failures: raise RuntimeError("Worker failures: "+str(failures))
+        pending=dict(jobs)
+        while pending:
+            monitor()
+            for name,proc in list(pending.items()):
+                code=proc.poll()
+                if code is None: continue
+                print("EXIT",name,code,flush=True)
+                if code not in ok: raise RuntimeError("Worker failed: "+name+" "+str(code))
+                del pending[name]
+            if pending: time.sleep(.5)
     try:
         start=time.perf_counter()
         proc=launch("prepare",["prepare","--output-dir",root/"data","--train-examples",a.train_examples,
@@ -104,10 +139,11 @@ def main():
             specs.extend([(f"short{h}",h,2,2,.005,"quantum",True,20261209),
                           (f"noent{h}",h,2,8,.005,"quantum",False,20261209)])
         masks=[cpus[i*a.cpus//8:(i+1)*a.cpus//8] for i in range(8)]
-        pending=list(specs); slots={}; start=time.perf_counter()
+        stage="training"; pending=list(specs); slots={}; start=time.perf_counter()
         report["training_trials"]=[x[0] for x in specs]
         dump(root/"pipeline-report.json",report)
         while pending or slots:
+            monitor()
             for i in range(8):
                 if i in slots:
                     name,proc=slots[i]
@@ -143,7 +179,8 @@ def main():
             if k!=winner: models[f"quantum_seed_{i}"]=str(root/k)
         for i,k in enumerate(cgroup):
             if k!=classical: models[f"classical_seed_{i}"]=str(root/k)
-        sel={"selected":winner,"models":models,"quantum_group":qgroup,"classical_group":cgroup,
+        sel={"selected":winner,"models":models,"model_hashes":{name:rows[Path(path).name]["angles_sha256"] for name,path in models.items()},
+             "quantum_group":qgroup,"classical_group":cgroup,
              "quantum_group_mean_validation_nll":group_nll(qgroup),"classical_group_mean_validation_nll":group_nll(cgroup),
              "trial_validation":{k:{"best":r["best"],"frozen_validation":r["frozen_validation"],
                                      "config":r["config"],"parameters":r["parameters"],"angles_sha256":r["angles_sha256"]} for k,r in rows.items()},
@@ -155,7 +192,7 @@ def main():
         nw=min(a.aer_workers,a.aer_contexts,a.test_examples,len(acpus))
         gm=[gcpus[i*gthreads:(i+1)*gthreads] for i in range(8)]
         am=[acpus[i*len(acpus)//nw:(i+1)*len(acpus)//nw] for i in range(nw)]
-        jobs=[]; groots=[]; aroots=[]; start=time.perf_counter()
+        stage="evaluation"; jobs=[]; groots=[]; aroots=[]; start=time.perf_counter()
         common=["--data",root/"data","--selection",root/"selection.json"]
         for i in range(8):
             name="gpu-eval-"+str(i); groots.append(root/name)
@@ -165,7 +202,7 @@ def main():
         for i in range(nw):
             name="aer-eval-"+str(i); aroots.append(root/name)
             args=["aer-shard",*common,"--output-dir",root/name,"--device","cpu","--worker",i,"--workers",nw,
-                  "--sample-contexts",a.aer_contexts,"--shots",a.aer_shots]
+                  "--sample-contexts",a.aer_contexts,"--shots",a.aer_shots,"--aer-method",a.aer_method,"--aer-memory-mb",a.aer_memory_mb]
             jobs.append((name,launch(name,args,am[i])))
         report["evaluation_allocation"]={"gpu_workers":8,"gpu_cpu_threads":8*gthreads,
                                          "aer_workers":nw,"aer_cpu_threads":len(acpus)}
@@ -173,7 +210,7 @@ def main():
         wait_all(jobs); report["stages"]["parallel_eval_seconds"]=time.perf_counter()-start
         args=["aggregate",*common,"--output-dir",root/"final","--gpu-roots",*groots,"--aer-roots",*aroots,
               "--gpu-contexts",a.gpu_contexts,"--gpu-shots",a.gpu_shots,"--aer-contexts",a.aer_contexts,"--aer-shots",a.aer_shots]
-        proc=launch("aggregate",args,cpus[:min(8,a.cpus)])
+        stage="aggregate"; proc=launch("aggregate",args,cpus[:min(8,a.cpus)])
         wait_all([("aggregate",proc)],ok=(0,2))
         report["status"]=read(root/"final"/"report.json")["status"]
     except BaseException as e:

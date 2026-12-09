@@ -123,10 +123,11 @@ def train(a):
         report["seconds"]=time.perf_counter()-tick; dump(out/"report.json",report)
         print("STATUS",report["status"],out,flush=True)
 
-def get_model(root,meta,device):
+def get_model(root,meta,device,expected_hash=None):
     root=Path(root); r=read(root/"report.json")
     if r["status"]!="COMPLETE" or r["data_sha256"]!=meta["data_sha256"] or r["angles_sha256"]!=sha(root/"angles.npz"):
         raise RuntimeError("Invalid frozen model "+str(root))
+    if expected_hash is not None and r["angles_sha256"]!=expected_hash: raise RuntimeError("Frozen selection changed")
     return restore(root/"angles.npz",Config(**r["config"]),device),r
 
 def ngrams(train,test,V):
@@ -157,16 +158,22 @@ def joint(m,x,device):
         raise RuntimeError("Invalid joint Born distribution")
     return q/q.sum()
 
-def coarse_tv(empirical,expected):
-    # Compare joint projections as well as marginals. Four groups for
-    # each byte, for both high and low bits, capture pair correlations
-    # without requiring dense 65,536-bin histograms at finite shots.
-    V=len(expected); bins=np.arange(V)
-    results=[]
+def distribution_summary(p):
+    # Compact projections for independently comparing actual Aer counts
+    # to the GPU-computed Born probabilities, without duplicate CPU
+    # contraction of every full joint state.
+    V=len(p); bins=np.arange(V)
+    coarse=[]
     for group in (bins//(V//4),bins%4):
         matrix=np.eye(4)[group]
-        results.append(float(abs(matrix.T@(empirical-expected)@matrix).sum()/2))
-    return results
+        coarse.append((matrix.T@p@matrix).tolist())
+    return {"marginals":[p.sum(1).tolist(),p.sum(0).tolist()],"coarse":coarse}
+
+def compare_summary(empirical,expected):
+    got=distribution_summary(empirical)
+    marg=[float(abs(np.array(a)-np.array(b)).sum()/2) for a,b in zip(got["marginals"],expected["marginals"],strict=True)]
+    coarse=[float(abs(np.array(a)-np.array(b)).sum()/2) for a,b in zip(got["coarse"],expected["coarse"],strict=True)]
+    return marg,coarse
 
 @torch.no_grad()
 def gpu_sample(m,z,ids,a,out):
@@ -196,11 +203,11 @@ def gpu_sample(m,z,ids,a,out):
             if np.max(abs(p[j,0]-expected.sum(1)))>2e-4 or (expected[target[0]].sum()>1e-12 and np.max(abs(p[j,1]-expected[target[0]]/expected[target[0]].sum()))>2e-4):
                 raise RuntimeError("Joint/conditional contraction disagreement")
             keys=np.flatnonzero(cnt.flatten()); emp=cnt/a.shots
+            summary=distribution_summary(expected)
+            marg,coarse=compare_summary(emp,summary)
             row={"index":int(i),"gold":target.tolist(),"counts":{str(int(k)):int(cnt.flat[k]) for k in keys},
                  "shots":a.shots,"seconds":elapsed/len(batch_ids),"batch_seconds":elapsed,
-                 "marginal_tv":[float(abs(emp.sum(1)-expected.sum(1)).sum()/2),
-                                float(abs(emp.sum(0)-expected.sum(0)).sum()/2)],
-                 "coarse_joint_tv":coarse_tv(emp,expected),
+                 "marginal_tv":marg,"coarse_joint_tv":coarse,"expected_projection":summary,
                  "exact_joint_entropy":float(-(expected*np.log2(np.maximum(expected,1e-30))).sum()),
                  "exact_repeat":float(np.trace(expected))}
             rows.append(row)
@@ -215,7 +222,7 @@ def eval_shard(a):
     z=data["test"]; ix=indices(len(z),a.worker,a.workers)
     arrays={"indices":ix,"gold":z[ix,-2:]}
     for name,root in sel["models"].items():
-        m,r=get_model(root,meta,a.device)
+        m,r=get_model(root,meta,a.device,sel.get("model_hashes",{}).get(name))
         l,p=score(m,z[ix],a.batch,a.device,full=True)
         arrays[name+"_loss"]=l; arrays[name+"_pred"]=p
         del m
@@ -223,7 +230,7 @@ def eval_shard(a):
         arrays[name+"_loss"]=l; arrays[name+"_pred"]=p
     np.savez(out/"predictions.npz",**arrays)
     ids=indices(min(a.sample_contexts,len(z)),a.worker,a.workers)
-    m,r=get_model(sel["models"]["quantum"],meta,a.device)
+    m,r=get_model(sel["models"]["quantum"],meta,a.device,sel.get("model_hashes",{}).get("quantum"))
     stats=gpu_sample(m,z,ids,a,out)
     dump(out/"report.json",{"status":"COMPLETE","worker":a.worker,"workers":a.workers,
          "data_sha256":meta["data_sha256"],"selection_sha256":sha(a.selection),
@@ -235,11 +242,16 @@ def aer_shard(a):
     from qiskit_aer import AerSimulator
     from qiskit import qpy
     out=fresh(a.output_dir); meta,data=load_data(a.data)
-    sel=read(a.selection); m,r=get_model(sel["models"]["quantum"],meta,"cpu")
+    sel=read(a.selection); m,r=get_model(sel["models"]["quantum"],meta,"cpu",sel.get("model_hashes",{}).get("quantum"))
     V=m.cfg.vocab; z=data["test"]; ids=indices(min(a.sample_contexts,len(z)),a.worker,a.workers)
-    sim=AerSimulator(method="matrix_product_state",max_parallel_threads=a.threads,
-        max_parallel_experiments=1,max_parallel_shots=1,matrix_product_state_truncation_threshold=1e-16,
-        mps_sample_measure_algorithm="mps_apply_measure")
+    options={"method":a.aer_method,"max_parallel_threads":a.threads,
+             "max_parallel_experiments":1,"max_parallel_shots":1,"max_memory_mb":a.aer_memory_mb}
+    if a.aer_method=="matrix_product_state":
+        options.update(matrix_product_state_truncation_threshold=1e-16,
+                       mps_sample_measure_algorithm="mps_apply_measure")
+    else:
+        options.update(precision="double",statevector_parallel_threshold=14)
+    sim=AerSimulator(**options)
     tick=time.perf_counter()
     for j,i in enumerate(ids):
         x=z[i,:-2]; y=z[i,-2:]
@@ -253,13 +265,10 @@ def aer_shard(a):
         for s,n in counts.items():
             code=int(s.replace(" ",""),2); cnt[code&(V-1),code>>m.cfg.bits]+=n
         if cnt.sum()!=a.shots: raise RuntimeError("Shot count")
-        q=joint(m,x,"cpu").numpy()
         keys=np.flatnonzero(cnt.flatten())
         row={"index":int(i),"gold":y.tolist(),"shots":a.shots,"seconds":time.perf_counter()-t,
              "counts":{str(int(k)):int(cnt.flat[k]) for k in keys},"resources":resources,
-             "marginal_tv":[float(abs(cnt.sum(1)/a.shots-q.sum(1)).sum()/2),
-                            float(abs(cnt.sum(0)/a.shots-q.sum(0)).sum()/2)],
-             "coarse_joint_tv":coarse_tv(cnt/a.shots,q)}
+             "aer_method":a.aer_method}
         with (out/"aer-counts.jsonl").open("a") as f: f.write(json.dumps(row)+"\n")
         print("AER COMPLETE",int(i),flush=True)
     dump(out/"report.json",{"status":"COMPLETE","worker":a.worker,"workers":a.workers,
@@ -267,7 +276,7 @@ def aer_shard(a):
          "contexts":len(ids),"shots":len(ids)*a.shots,"seconds":time.perf_counter()-tick,
          "affinity":sorted(os.sched_getaffinity(0))})
 
-def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,gold):
+def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,gold,projections=None):
     rows=[]
     for p in roots:
         p=Path(p); r=read(p/"report.json")
@@ -277,6 +286,7 @@ def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,g
     if sorted(r["index"] for r in rows)!=list(range(expected_n)):
         raise RuntimeError("Missing or duplicate measured context")
     agg=Counter(); repeats=0; losses=[]; acc=[]; second_covered=0; support=[]
+    own_projections={}
     for r in rows:
         cnt=np.zeros((V,V),np.int64)
         for k,v in r["counts"].items():
@@ -284,6 +294,14 @@ def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,g
             if not 0<=k<V*V or not isinstance(v,int) or v<1: raise RuntimeError("Invalid count")
             cnt.flat[k]=v; agg[k]+=v
         if cnt.sum()!=expected_shots or r["shots"]!=expected_shots or r["gold"]!=gold[r["index"]].tolist(): raise RuntimeError("Invalid shot/gold accounting")
+        if projections is None:
+            summary=r["expected_projection"]; own_projections[r["index"]]=summary
+        else: summary=projections[r["index"]]
+        for prob in summary["marginals"]+summary["coarse"]:
+            p=np.asarray(prob)
+            if not np.isfinite(p).all() or (p<0).any() or abs(p.sum()-1)>2e-5:
+                raise RuntimeError("Invalid expected Born projection")
+        r["marginal_tv"],r["coarse_joint_tv"]=compare_summary(cnt/expected_shots,summary)
         repeats+=int(np.trace(cnt)); support.append(int(np.count_nonzero(cnt)))
         y=r["gold"]; fc=cnt.sum(1); sc=cnt[y[0]]
         second_covered+=int(sc.sum()>0)
@@ -304,7 +322,7 @@ def read_counts(roots,filename,V,expected_n,expected_shots,meta,selection_hash,g
             "mean_context_seconds":float(np.mean([r["seconds"] for r in rows])),
             "sum_context_seconds":sum(r["seconds"] for r in rows),
             "most_common_pairs":[{"bytes":[k//V,k%V],"count":v} for k,v in agg.most_common(24)],
-            "representative_resources":rows[0].get("resources")}
+            "representative_resources":rows[0].get("resources"),"aer_method":rows[0].get("aer_method")},own_projections
 
 def aggregate(a):
     out=fresh(a.output_dir); meta,data=load_data(a.data); sel=read(a.selection)
@@ -332,8 +350,9 @@ def aggregate(a):
         intervals[name]={"delta_nll_quantum_minus_comparator":float(diff.mean()),
                          "paired_window_bootstrap_95pct":np.quantile(draws,[.025,.975]).tolist()}
     V=1<<meta["bits"]
-    gpu=read_counts(a.gpu_roots,"gpu-counts.jsonl",V,min(a.gpu_contexts,len(gold)),a.gpu_shots,meta,h,gold)
-    aer=read_counts(a.aer_roots,"aer-counts.jsonl",V,min(a.aer_contexts,len(gold)),a.aer_shots,meta,h,gold)
+    if a.aer_contexts>a.gpu_contexts: raise RuntimeError("Aer comparison requires matched GPU contexts")
+    gpu,projections=read_counts(a.gpu_roots,"gpu-counts.jsonl",V,min(a.gpu_contexts,len(gold)),a.gpu_shots,meta,h,gold)
+    aer,_=read_counts(a.aer_roots,"aer-counts.jsonl",V,min(a.aer_contexts,len(gold)),a.aer_shots,meta,h,gold,projections)
     gates={"beats_unigram":result["quantum"]["nll"]+.01<=result["unigram"]["nll"],
            "beats_bigram":result["quantum"]["nll"]+.01<=result["bigram"]["nll"],
            "beats_trigram":result["quantum"]["nll"]+.01<=result["trigram"]["nll"],
@@ -378,6 +397,8 @@ def main():
         q.add_argument("--sample-contexts",type=int,required=True); q.add_argument("--shots",type=int,required=True)
         q.add_argument("--device",default="cuda:0"); q.add_argument("--batch",type=int,default=64)
         q.add_argument("--joint-batch",type=int,default=4)
+        q.add_argument("--aer-method",choices=("statevector","matrix_product_state"),default="statevector")
+        q.add_argument("--aer-memory-mb",type=int,default=2048)
     q=sub.add_parser("aggregate")
     q.add_argument("--data",required=True); q.add_argument("--selection",required=True)
     q.add_argument("--gpu-roots",nargs="+",required=True); q.add_argument("--aer-roots",nargs="+",required=True)
@@ -386,7 +407,7 @@ def main():
         q.add_argument("--output-dir",required=True); q.add_argument("--threads",type=int,default=4); q.add_argument("--seed",type=int,default=20261209)
     a=p.parse_args()
     if a.threads<1: p.error("Positive thread count")
-    if a.action in ("eval-shard","aer-shard") and (not 0<=a.worker<a.workers or min(a.shots,a.sample_contexts,a.batch,a.joint_batch)<1):
+    if a.action in ("eval-shard","aer-shard") and (not 0<=a.worker<a.workers or min(a.shots,a.sample_contexts,a.batch,a.joint_batch,a.aer_memory_mb)<1):
         p.error("Invalid evaluation shard configuration")
     torch.set_num_threads(a.threads)
     if a.action=="prepare": prepare(a)
