@@ -31,7 +31,7 @@ used as model fallback. Quality failure is a valid result.
 ## Real experiment
 Use pinned WikiText-2 official train/validation/test splits. Vocabulary
 built only on train; disjoint nonoverlapping windows within corpus rows.
-Validation selects the angle checkpoint and trial; test is evaluated once.
+Validation selects the angle checkpoint and trial by validation gates, then bucket NLL + 0.25 conditional known-token NLL; test is evaluated once. Training adds a conditional known-token loss (default weight 0.5) to prevent the OTHER bucket from dominating the objective.
 Previous research used the same official test split, so it is held out
 from this training, not globally untouched.
 
@@ -54,3 +54,12 @@ Archive data.json, teacher-train.npz, trial reports and angles, selected
 angles, final report, measured-counts.jsonl and representative.qpy.
 Only real experiment results may establish model quality. Synthetic smoke
 data is labeled and cannot qualify the scientific gate.
+
+## Detached multi-GPU run (allocated devices only)
+
+    mkdir -p logs
+    nohup bash experiments/launch_qcenn32_v632.sh > logs/v632-full.log 2>&1 < /dev/null &
+    echo $! > logs/v632-full.pid
+    disown
+
+The launcher verifies GPU visibility and CPU affinity, prepares one training-only teacher bank, runs up to eight independent training trials (one per GPU) and evaluates the validation-selected winner once. It fails closed if any trial fails. The root must be fresh. Environment GPUS, THREADS, STEPS, TEACHER_EXAMPLES, AER_EXAMPLES, SHOTS, TEACHER_TEST_EXAMPLES can override the default allocated-run budgets before launch; these choices must be fixed before test.

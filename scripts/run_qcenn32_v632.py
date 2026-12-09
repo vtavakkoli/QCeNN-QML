@@ -189,6 +189,8 @@ def train(a):
     m=Student(cfg).to(a.device); opt=torch.optim.AdamW(m.parameters(),lr=a.lr)
     rows=data["splits"]["train"]; val=data["splits"]["validation"]
     x,y=arrays(rows,a.device)
+    _,val_y=arrays(val)
+    val_unigram=metrics(baselines(rows,val,cfg.vocab)["unigram"],val_y.numpy())
     teachers=None; mask=None
     if data["teacher"] is not None:
         f=Path(a.data)/"teacher-train.npz"
@@ -202,13 +204,19 @@ def train(a):
         teachers[ix]=torch.from_numpy(p).to(a.device); mask[ix]=True
     report={"version":VERSION,"status":"RUNNING","data_sha256":h,"config":vars(cfg),
             "seed":a.seed,"lr":a.lr,"steps":a.steps,"batch":a.batch,
-            "teacher_weight":a.teacher_weight,"training_semantics":"classical gradient optimization of exact unitary branch probabilities",
-            "parameters":sum(p.numel() for p in m.parameters()),"history":[],"best":None}
+            "teacher_weight":a.teacher_weight,"known_weight":a.known_weight,"training_semantics":"classical gradient optimization of exact unitary branch probabilities",
+            "parameters":sum(p.numel() for p in m.parameters()),"history":[],"best":None,
+            "validation_unigram":val_unigram,"selection_metric":"validation quality gates then bucket NLL + 0.25 conditional known NLL"}
     tick=time.perf_counter()
     def validate(step):
         p,t=predict(m,val,a.batch,a.device); q=metrics(p,t); q["step"]=step
+        known=q["conditional_known_nll"]
+        u=val_unigram["conditional_known_nll"]
+        q["score"]=q["nll"]+.25*(known if known is not None else math.log(cfg.vocab))
+        q["validation_gates_pass"]=q["nll"]+.01<=val_unigram["nll"] and known is not None and u is not None and known+.01<=u
         report["history"].append(q)
-        if report["best"] is None or q["nll"]<report["best"]["nll"]:
+        rank=lambda row:(not row["validation_gates_pass"],row["score"])
+        if report["best"] is None or rank(q)<rank(report["best"]):
             report["best"]=q; save_angles(out/"angles.npz",m)
             report["angles_sha256"]=sha(out/"angles.npz")
         dump(out/"report.json",report)
@@ -220,6 +228,12 @@ def train(a):
             prob=m(x[ix],y[ix])
             logp=prob.clamp_min(1e-12).log()
             loss=-logp.gather(-1,y[ix].unsqueeze(-1)).mean()
+            # Preserve predictive discrimination among actual retained tokens;
+            # OTHER still participates in the ordinary full bucket NLL.
+            known=y[ix]!=0
+            if known.any() and a.known_weight:
+                conditional=logp-logp[...,1:].logsumexp(-1,keepdim=True)
+                loss=loss-a.known_weight*conditional.gather(-1,y[ix].unsqueeze(-1)).squeeze(-1)[known].mean()
             if teachers is not None and mask[ix].any():
                 sel=mask[ix]
                 loss=loss-a.teacher_weight*(teachers[ix][sel]*logp[sel]).sum(-1).mean()
@@ -324,13 +338,13 @@ def test(a):
         root=Path(path); r=read(root/"report.json")
         if r["status"]!="COMPLETE" or r["data_sha256"]!=h or r["config"]!=vars(cfg) or sha(root/"angles.npz")!=r["angles_sha256"]:
             raise RuntimeError("Incomplete or mismatched trial: "+str(root))
-        trials.append((r["best"]["nll"],str(root),r))
+        trials.append(((not r["best"]["validation_gates_pass"],r["best"]["score"]),str(root),r))
     _,name,winner=min(trials,key=lambda t:(t[0],t[1]))
     m=restore(Path(name)/"angles.npz",cfg,a.device); m.eval()
     save_angles(out/"selected-angles.npz",m)
     # Freeze validation-only selection before reading/evaluating test labels.
     report={"version":VERSION,"status":"RUNNING","config":vars(cfg),"data_sha256":h,
-            "selection":"minimum validation bucket NLL; no test selection",
+            "selection":"validation quality gates then bucket NLL + 0.25 conditional known NLL; no test selection",
             "selected_trial":name,"selected_angles_sha256":sha(out/"selected-angles.npz"),
             "validation_trials":[{"path":n,"best":r["best"]} for _,n,r in trials],
             "teacher":data["teacher"],"synthetic":data["synthetic"],"physical_qpu":False,
@@ -384,6 +398,7 @@ def main():
     q.add_argument("--steps",type=int,default=1024); q.add_argument("--eval-interval",type=int,default=128)
     q.add_argument("--batch",type=int,default=32); q.add_argument("--lr",type=float,default=.003)
     q.add_argument("--teacher-weight",type=float,default=.25)
+    q.add_argument("--known-weight",type=float,default=.5)
     q=sub.add_parser("test")
     q.add_argument("--data",required=True); q.add_argument("--trials",nargs="+",required=True)
     q.add_argument("--device",default="cuda:0"); q.add_argument("--batch",type=int,default=32)
@@ -399,7 +414,7 @@ def main():
         if min(a.train_examples,a.val_examples,a.test_examples)<1 or a.teacher_examples<0: p.error("Invalid split sizes")
         prepare(a)
     elif a.action=="train":
-        if min(a.steps,a.eval_interval,a.batch)<1 or not 0<a.lr<1 or a.teacher_weight<0: p.error("Invalid optimizer configuration")
+        if min(a.steps,a.eval_interval,a.batch)<1 or not 0<a.lr<1 or min(a.teacher_weight,a.known_weight)<0: p.error("Invalid optimizer configuration")
         train(a)
     else:
         if min(a.batch,a.shots)<1 or min(a.aer_examples,a.teacher_test_examples)<0: p.error("Invalid test configuration")
