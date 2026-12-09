@@ -100,6 +100,14 @@ def main():
     try:
         g,outs,spec,generate,cases=(synthetic(a.seed,report) if a.synthetic else
                                   graph_from_reference(a.reference_run,report))
+        # Archive the exact frozen graph/scale artifacts for replay.
+        dump(out/"spec.json",spec)
+        dump(out/"scales.json",{"scales":g.scales,"raw_nodes":sorted(g.raw_nodes)})
+        report["replay_spec_sha256"]=sha(out/"spec.json")
+        report["replay_scales_sha256"]=sha(out/"scales.json")
+        if a.reference_run and (report["replay_spec_sha256"]!=report["spec_sha256"] or
+                                report["replay_scales_sha256"]!=report["scales_sha256"]):
+            raise RuntimeError("Frozen replay artifact serialization differs")
         report["baseline_segment80"]=plan_optimized(g,outs,segment_nodes=80)
         tick=perf_counter()
         bits=specialize(g,outs)

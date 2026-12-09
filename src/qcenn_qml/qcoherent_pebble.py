@@ -167,6 +167,8 @@ def schedule(bits, cleanup_budget=8, max_gates=20_000_000):
     direct = recomputed = rebuilt = 0
     peak = slots
     copy_count = sum(r != ZERO for r in bits.outputs)
+    if copy_count > max_gates:
+        raise GateBudgetExceeded("Output-copy gate budget exceeded")
 
     def toggle(r, slot):
         nonlocal gate_sum

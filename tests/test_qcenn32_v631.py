@@ -2,7 +2,7 @@ import itertools
 import pytest
 from qcenn_qml.qwen35_qcoherent import Format, decoder_graph, demo_spec, run_basis, circuit
 from qcenn_qml.qcoherent_scaled import ScaledGraph
-from qcenn_qml.qcoherent_pebble import specialize, schedule, choose_schedule, compile_schedule
+from qcenn_qml.qcoherent_pebble import BitGraph, ZERO, ONE, specialize, schedule, choose_schedule, compile_schedule
 from qcenn_qml.qcoherent_compile import compile_optimized
 from run_qcenn32_v63_coherent import audit
 
@@ -83,3 +83,30 @@ def test_phase_witness_small_actual_aer():
     assert len(z)==1
     del echo.data[z[0]]
     assert sim.run(echo,shots=8,seed_simulator=42).result().get_counts()=={"0":8}
+
+
+def test_recomputed_controls_and_nontrivial_phase():
+    # 2 = a XOR b; 3 = 2 XOR a; 4 = 3 AND b.
+    # After 3, 2 can be cleared; erasing 3 later requires rebuilding 2.
+    bits=BitGraph(2,{2:((0,),(1,)),3:((0,),(2,)),4:((1,3),)},(4,),{})
+    scheduled=schedule(bits,1)
+    assert scheduled[0]["recomputation_uncomputations"]>=1
+    assert scheduled[0]["recomputed_bits"]>=1
+    p=compile_schedule(bits,scheduled,max_qubits=32)
+    for packed in range(4):
+        assert run_basis(p,packed)==((packed>>1)&1,True)
+    from qiskit_aer import AerSimulator
+    q=circuit(p,0,second=2,phase_probe=0)
+    assert audit(q)["intermediate_measurements"]==0
+    sim=AerSimulator(method="matrix_product_state",max_parallel_threads=1)
+    assert sim.run(q,shots=8,seed_simulator=42).result().get_counts()=={"1":8}
+
+
+def test_constant_output_gate_budget():
+    bits=BitGraph(1,{},(ONE,ONE,ZERO),{})
+    plan,trials=choose_schedule(bits,(0,),max_gates=1)
+    assert plan is None and trials[0]["status"]=="BLOCKED_GATE_BUDGET"
+    plan=schedule(bits,0,max_gates=2)
+    p=compile_schedule(bits,plan,max_qubits=4,max_gates=2)
+    assert run_basis(p,0)==(3,True)
+    assert run_basis(p,1)==(3,True)
