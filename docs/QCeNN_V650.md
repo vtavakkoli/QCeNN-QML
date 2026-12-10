@@ -34,3 +34,21 @@ PYTHONPATH=src:scripts timeout -k 10s 900s /absolute/path/to/.venv-qcenn/bin/pyt
 When the original teacher checkpoint is supplied, the launcher also runs the seven matched teacher evaluations in parallel (same shuffled items, exact same rolling context and continuation token scoring). The full teacher is loaded **only** by the separate comparison workers. The paired accuracy drop gate defaults to at most 2 percentage points on all 350 items; an exact unadjusted McNemar statistic is descriptive. Use `--skip-teacher-eval` for a faster preliminary diagnostic; this cannot pass the knowledge-retention gate. The original full-context benchmark numbers are not automatically comparable. Full-token QPY export is independent of the teacher; actual full-width sampling is optional, and skipping it keeps the circuit gate unverified. For a full development-gate run pass `--full-aer` (may be expensive). The exported student checks all recorded file hashes and binds its token rotation table once during restore.
 
 Full-width Aer agreement checks leading and trailing token-code marginals plus all individual bit marginals against separately simulated exact quantum trajectories (8,192 reference draws); invalid measured token IDs fail. This is a sampled diagnostic, not exhaustive full-vocabulary parity. Benchmark manifests and the exact shuffled question/choice/gold hashes are matched. Individual evaluation timeouts preserve other completed workers. Full deployment remains blocked pending confirmatory data and hardware evidence.
+
+## Package the standalone Hugging Face model
+
+Run from the checkout after V6.5 writes its `standalone/` folder. Adjust the run directory to the LRZ result you intend to publish. The exporter packages the selected stage-25 checkpoint, tokenizer, inference code, runtime requirements, notices, and available benchmark and circuit reports. The upstream tokenizer license is retrieved at its pinned revision. Missing evaluations and the original run status appear in the model card.
+
+```bash
+(
+  set -e
+  .venv-qcenn/bin/python scripts/export_qcenn_v650_hf.py \
+    --run results/qcenn-v650 --output results/QCeNN-Qwen35-0.8B-V650
+  HF_USER=$(.venv-qcenn/bin/python -c \
+    'from huggingface_hub import HfApi; print(HfApi().whoami()["name"])')
+  .venv-qcenn/bin/hf upload "$HF_USER/QCeNN-Qwen35-0.8B-V650" \
+    results/QCeNN-Qwen35-0.8B-V650 --repo-type model
+)
+```
+
+Sign in with a write-enabled token before uploading. The uploaded model card includes a one-token Aer inference command. The bundle preserves diagnostic status, including a partial run, and carries no teacher weights or activation caches.
