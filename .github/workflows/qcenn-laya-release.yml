@@ -1,0 +1,115 @@
+name: Publish QCeNN-Laya 1.0.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/qcenn-laya-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qcenn-laya-release-1.0.0
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build source distribution and wheel
+        working-directory: packages/qcenn-laya
+        run: |
+          set -euo pipefail
+          python -m pip install build twine pytest threadpoolctl
+          python -m build
+          python -m twine check dist/*
+          test -f dist/qcenn_laya-1.0.0-py3-none-any.whl
+          test -f dist/qcenn_laya-1.0.0.tar.gz
+      - name: Install wheel and test measured circuits
+        working-directory: packages/qcenn-laya
+        run: |
+          set -euo pipefail
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.2'
+          python -m pip install dist/qcenn_laya-1.0.0-py3-none-any.whl
+          test "$(qcenn-laya --version)" = "1.0.0"
+          python -m pytest -q
+          python -m pip check
+          cd dist
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qcenn-laya-1.0.0
+          path: packages/qcenn-laya/dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qcenn-laya-1.0.0
+          path: dist
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS)
+          tag=qcenn-laya-v1.0.0
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting published assets."
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets
+            exit 0
+          fi
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "QCeNN-Laya v1.0.0 — Towards Quantum-Native Decision Intelligence" --notes-file packages/qcenn-laya/CHANGELOG.md
+
+  container:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qcenn-laya-1.0.0
+          path: container-context/dist
+      - name: Build and verify container
+        run: |
+          set -euo pipefail
+          (cd container-context/dist && sha256sum -c SHA256SUMS)
+          cp packages/qcenn-laya/Dockerfile container-context/Dockerfile
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/qcenn-laya:1.0.0
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" container-context
+          test "$(docker run --rm "$image" --version)" = "1.0.0"
+      - name: Publish container to GitHub Packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/qcenn-laya:1.0.0
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image" >/dev/null 2>&1; then
+            echo "Versioned image already exists; not overwriting."
+          else
+            docker push "$image"
+          fi
+          docker manifest inspect "$image" >/dev/null
+          docker logout ghcr.io

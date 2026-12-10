@@ -45,3 +45,11 @@ The upstream snapshot is [f5f643c50154](https://github.com/vtavakkoli/QCeNN-QML/
 ## License and citation
 
 QCeNN-QML — Vahid Tavakkoli (2026), https://github.com/vtavakkoli/QCeNN-QML. Research/software authors: Vahid Tavakkoli and Kabeh Mohsenzadegan. This is source-available software under the existing custom non-commercial research / paid-commercial license, not an OSI-approved open-source license. Commercial use requires a separate paid written license. Third-party dependencies and models retain their own licenses. Preserve LICENSE, NOTICE.md and CITATION.cff and cite the underlying QCeNN-QML research as required by LICENSE.
+
+## Versioned distribution
+
+The [release workflow](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows/qcenn-laya-release.yml) builds and tests the wheel before publishing Python distribution files and checksums to [GitHub Releases](https://github.com/vtavakkoli/QCeNN-QML/releases). It also publishes the CPU simulator container to GitHub Container Registry as `ghcr.io/vtavakkoli/qcenn-laya:1.0.0`. Container access follows GitHub Packages visibility settings; private packages require authentication. The container does not include trained checkpoint files or physical QPU access.
+
+```bash
+docker run --rm ghcr.io/vtavakkoli/qcenn-laya:1.0.0 --version
+```
