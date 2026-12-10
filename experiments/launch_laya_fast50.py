@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import random
 import sys
+import subprocess
 import tempfile
 import time
 
@@ -137,12 +138,17 @@ def teacher_worker(slot, gpu_id, mask, threads, batches, snapshot, cache):
     tick = time.monotonic()
     with allocation(device, threads):
         agent = laya.load(snapshot, device=device)
+        if gpu_id is not None:
+            torch.cuda.reset_peak_memory_stats()
+        batch_seconds = defaultdict(float)
+        processed = defaultdict(int)
         count = retries = 0
         for batch in batches:
             pending = [batch]
             while pending:
                 chunk = pending.pop()
-                _, _, _, questions = chunk[0]
+                _, (split, _), _, questions = chunk[0]
+                began = time.perf_counter()
                 try:
                     with torch.inference_mode():
                         outputs = agent.predict_batch([j[2] for j in chunk], questions, batch_size=len(chunk))
@@ -154,6 +160,10 @@ def teacher_worker(slot, gpu_id, mask, threads, batches, snapshot, cache):
                     pending.extend([chunk[mid:], chunk[:mid]])
                     torch.cuda.empty_cache()
                     continue
+                if gpu_id is not None:
+                    torch.cuda.synchronize()
+                batch_seconds[split] += time.perf_counter()-began
+                processed[split] += len(chunk)
                 for (key, _, _, _), res in zip(chunk, outputs, strict=True):
                     q = questions["answer"]
                     p = probs(res["answers"]["answer"], q, sorted(q["criteria"]))
@@ -163,6 +173,9 @@ def teacher_worker(slot, gpu_id, mask, threads, batches, snapshot, cache):
                 count += len(chunk)
             print("TEACHER", slot, count, flush=True)
         return dict(slot=slot, device=gpu_id or "cpu", cpu_threads=threads, questions=count,
+                    hardware=torch.cuda.get_device_name(0) if gpu_id is not None else "CPU",
+                    peak_cuda_allocated_bytes=torch.cuda.max_memory_allocated() if gpu_id is not None else 0,
+                    predict_worker_seconds=dict(batch_seconds), predicted_per_split=dict(processed),
                     oom_batch_splits=retries, seconds=time.monotonic()-tick)
 
 
@@ -180,13 +193,13 @@ def teacher(rows, args, mask):
         key = fingerprint([state, q])
         keys.append(key)
         if not (cache/(key+".json")).is_file():
-            jobs[key] = (key, len(row["choices"]), state, q)
+            split = row["task"] if row["task"] in ("arc-train", "arc-validation") else "test"
+            jobs[key] = (key, (split, len(row["choices"])), state, q)
     stats = []
     if jobs:
         ids = [None]
         if args.gpus:
             # Query in a short-lived process: parent never acquires CUDA contexts.
-            import subprocess
             n = int(subprocess.check_output([sys.executable, "-c",
                     "import torch; print(torch.cuda.device_count())"], text=True, timeout=60))
             if n < args.gpus:
@@ -222,16 +235,21 @@ def eval_one(job):
     row, f, teacher_p = job
     tick = time.perf_counter()
     p, spec = predict(f, WIDTH, QUANTUM, True)
+    bound = time.perf_counter()
     ref = predict(f, WIDTH, CLASSICAL, False)[0]
+    classical_seconds = time.perf_counter()-bound
     h = fingerprint([row["question"], row["choices"]])
     seed = int(fingerprint([SEED, row["task"], row["id"], h])[:8], 16)
+    began = time.perf_counter()
     counts, resources = aer_counts(SIM, *spec, SHOTS, seed)
+    aer_seconds = time.perf_counter()-began
     measured = counts / SHOTS
     choices = dict(zip(MODELS, map(prediction, (teacher_p, counts, ref))))
     return dict(task=row["task"], id=row["id"], item_sha256=h, gold=row["gold"], choices=len(p),
                 predictions=choices, teacher=teacher_p.tolist(), classical=ref.tolist(), exact=p.tolist(),
                 counts=counts.tolist(), aer_tv=float(abs(p-measured).sum()/2), circuit=resources,
-                seconds=time.perf_counter()-tick)
+                classical_seconds=classical_seconds, quantum_binding_seconds=bound-tick,
+                aer_seconds=aer_seconds, seconds=time.perf_counter()-tick)
 
 
 def summarize(rows, shots):
@@ -255,7 +273,12 @@ def run(args, report):
     mask = sorted(os.sched_getaffinity(0))[:args.cpus]
     if len(mask) < max(1, args.gpus):
         raise ValueError("Insufficient allocated CPU slots for teacher workers")
-    os.sched_setaffinity(0, mask)
+    # Spawned processes import numerical libraries before their initializer.
+    # Limit native pools at import time as well as inside each worker.
+    worker_env(mask, 1)
+    report["source_commit"] = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                                             capture_output=True, text=True).stdout.strip() or None
+    report["versions"] = {p: version(p) for p in ("numpy", "qiskit-aer", "torch", "laya")}
     # Reserve CPU time for simultaneous feature encoding and teacher inference.
     reserve = max(args.gpus, min(max(1, len(mask)-1), max(1, args.gpus)*args.host_threads))
     tmask, fmask = mask[:reserve], mask[reserve:] or mask
@@ -266,6 +289,9 @@ def run(args, report):
     m = manifest(args)
     write_json(args.root/"manifest.json", m)
     report["manifest_sha256"] = digest(args.root/"manifest.json")
+    report["data_sources"] = {k:m[k] for k in ("train_source", "test_sources") if k in m}
+    report["cohort_seed"] = m.get("seed")
+
     report["timings"]["data"] = time.perf_counter()-tick
     train, valid = m["train"], m["validation"]
     test = [r for t in TASKS for r in m["tasks"][t]]
@@ -285,6 +311,7 @@ def run(args, report):
         fit_args = (fs[:len(train)], targets[:len(train)], fs[len(train):cut], targets[len(train):])
         width, qp, qhist = fit_family(*fit_args, args.qubits, True)
         _, cp, chist = fit_family(*fit_args, [width], False)
+    print("FIT selected", width, "qubits on validation;", len(qp), "coefficients per student", flush=True)
     model = args.root/"model.npz"
     np.savez(model, quantum=qp, classical=cp, width=width)
     report.update(selected_qubits=width, coefficients_per_student=len(qp), checkpoint_sha256=digest(model),
@@ -296,13 +323,19 @@ def run(args, report):
     workers = min(args.cpu_workers, len(mask), len(test))
     with ProcessPoolExecutor(workers, mp_context=CTX, initializer=initialize_eval,
                              initargs=(mask, model, width, args.shots, args.seed)) as pool:
-        measured = list(pool.map(eval_one, zip(test, fs[cut:], ys[cut:], strict=True), chunksize=2))
+        measured = []
+        for result in pool.map(eval_one, zip(test, fs[cut:], ys[cut:], strict=True), chunksize=2):
+            measured.append(result)
+            if len(measured) % 50 == 0:
+                print("EVAL", len(measured), "/", len(test), flush=True)
     report["timings"]["evaluation"] = time.perf_counter()-tick
     tasks, ok = summarize(measured, args.shots)
     write_json(args.root/"predictions.json", measured)
     report.update(tasks=tasks, predictions_sha256=digest(args.root/"predictions.json"),
                   measured_circuits=len(measured), total_shots=len(measured)*args.shots,
                   status="COMPLETE_DIAGNOSTIC" if ok else "SIMULATION_CHECK_FAILED")
+    report["evaluation_worker_seconds"] = {k:sum(r[k] for r in measured)
+                                           for k in ("quantum_binding_seconds", "aer_seconds", "classical_seconds")}
     print("task             Laya     quantum  classical   n")
     for t, s in tasks.items():
         print(f"{t:15}", *(f"{s['accuracy'][k]:8.1%}" for k in MODELS), s["n"], flush=True)

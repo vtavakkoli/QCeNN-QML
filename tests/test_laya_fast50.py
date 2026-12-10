@@ -1,4 +1,7 @@
+from concurrent.futures import ProcessPoolExecutor
+import importlib.util
 import os
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import sys
 import unittest
@@ -8,7 +11,7 @@ from threadpoolctl import threadpool_limits
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/"experiments"), str(ROOT/"src")]
-from launch_laya_fast50 import teacher_batches, summarize
+from launch_laya_fast50 import CTX, eval_one, initialize_eval, teacher_batches, summarize
 from qcenn_qml.laya_fast50 import (TASKS, cohort, features, fit_family, predict, prediction, teacher_input)
 
 
@@ -58,3 +61,19 @@ class Fast50Tests(unittest.TestCase):
         self.assertEqual(tasks["piqa"]["correct"], {"laya_teacher":50, "quantum":0, "classical":50})
         with self.assertRaises(ValueError):
             summarize(rows[1:], 4)
+
+    @unittest.skipUnless(importlib.util.find_spec("qiskit_aer"), "Aer is required for native readout")
+    def test_spawned_native_evaluation(self):
+        rows = [dict(self.row(i, n), task="ceval") for i, n in enumerate((2, 5, 10))]
+        with TemporaryDirectory() as tmp:
+            model = Path(tmp)/"model.npz"
+            np.savez(model, quantum=np.zeros(513), classical=np.zeros(513), width=32)
+            jobs = [(r, features(r), np.ones(len(r["choices"]))/len(r["choices"])) for r in rows]
+            mask = sorted(os.sched_getaffinity(0))[:2]
+            with ProcessPoolExecutor(2, mp_context=CTX, initializer=initialize_eval,
+                                     initargs=(mask, model, 32, 512, 99)) as pool:
+                results = list(pool.map(eval_one, jobs))
+            for r in results:
+                self.assertEqual(sum(r["counts"]), 512)
+                self.assertEqual(r["circuit"]["width"], 32)
+                self.assertLess(r["aer_tv"], .13)
