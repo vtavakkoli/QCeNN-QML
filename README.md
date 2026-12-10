@@ -348,3 +348,5 @@ Batched sampled experiments for all recurrent heads across test windows, all six
 ## QCeNN-Laya typed decisions
 
 [QCeNN-Laya v0.6.0](docs/QCeNN_LAYA_V060.md) trains and checks a 24–32-qubit circuit student on LRZ. The guide includes the v0.5.0 cache import, measured speed, held-out agreement with Laya and frozen-checkpoint inference.
+
+[LRZ Laya FastEval-50](docs/LAYA_FAST50_LRZ.md) runs the Laya teacher, a 24–32-qubit circuit student and a matched classical student on 50 questions per benchmark. The guide includes the eight-A30 launch command and measured CPU reference results.

@@ -31,3 +31,19 @@ Laya answers one typed choice per question. Each student fits the same mixture o
 ```bash
 jq -r '.tasks | to_entries[] | [.key, .value.n, .value.accuracy.laya_teacher, .value.accuracy.quantum, .value.accuracy.classical] | @tsv' results/laya-fast50-a30/report.json
 ```
+
+## Verified CPU reference
+
+The [reference run and trained checkpoints](https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48619788400) used four CPU slots, 384 ARC training cases, 64 validation cases and the default seed. Validation selected 24 qubits. Gold accuracy below was recomputed from all 300 saved predictions. The circuit used 1,024 Aer shots per question, 307,200 in total.
+
+| Task | Questions | Laya teacher | Quantum student | Classical student |
+|---|---:|---:|---:|---:|
+| MMLU-Pro | 50 | 14% | 12% | 12% |
+| PIQA | 50 | 60% | 54% | 54% |
+| MMMLU-DE | 50 | 30% | 36% | 36% |
+| MMLU-Redux-OK | 50 | 28% | 14% | 12% |
+| C-Eval | 50 | 22% | 16% | 12% |
+| SuperGPQA | 50 | 14% | 8% | 6% |
+| Overall | 300 | 28.0% | 23.3% | 22.0% |
+
+Data loading took 87.3 s, teacher inference plus encoding 530.6 s, fitting and freezing both students 0.60 s, and evaluation 21.0 s. These are CPU timings. The quantum student answered 13 questions correctly that the classical student missed, and the classical student answered 9 that the quantum student missed. This four-answer difference is too small to establish an advantage. The earlier 100-question aggregate table used a different cohort and model comparison.
