@@ -16,7 +16,6 @@
 [![Qwen3.5](https://img.shields.io/badge/Qwen3.5-0.8B-615CED)](docs/QWEN35_ATTENTION.md)
 [![Research](https://img.shields.io/badge/QCeNN--24-experimental-0D9488)](docs/QWEN35_HYBRID.md)
 [![License](https://img.shields.io/badge/license-source%20available%20%7C%20NC-amber)](LICENSE)
-[![DOI](https://zenodo.org/badge/github/1432677763.svg)](https://doi.org/10.5281/zenodo.25073043)
 [![QCeNN-Laya v1.0.0 DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25073044-blue)](https://doi.org/10.5281/zenodo.25073044)
 [![Citation](https://img.shields.io/badge/cite-CITATION.cff-2563EB)](CITATION.cff)
 
