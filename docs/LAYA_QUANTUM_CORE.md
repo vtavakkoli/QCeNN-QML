@@ -15,3 +15,17 @@ The four tasks can run concurrently on four allocated A30s. Each task receives i
 The Python environment needs PyTorch, Qiskit Aer, datasets, huggingface_hub, threadpoolctl and the Laya SDK. Use a fresh output directory. Reports include dataset revisions, case IDs, exact-to-measured circuit checks, accuracy, Brier score against the hard labels and checkpoint hashes. Prediction files retain the count vectors and both reference predictions. A completed diagnostic reports the measured result independently of relative accuracy.
 
 For frozen inference, use the same launcher with `--root results/laya-quantum-core-50 --tasks ag-news --request input.json`. The JSON contains a `state` string. For Typed Decisions add the workflow, question name as `name`, and the original question object as `question`. This path reads the frozen gate parameters and uses terminal counts for the answer.
+
+## Publish the standalone bundle on Hugging Face
+
+From the repository root on LRZ, replace `YOUR_HF_USERNAME` and authenticate with a token with write access using `.venv-qcenn/bin/hf auth login`.
+
+```bash
+.venv-qcenn/bin/python scripts/export_laya_quantum_core.py \
+  --run results/laya-quantum-core-50 \
+  --output results/QCeNN-Laya-Quantum-Core-50 &&
+.venv-qcenn/bin/hf upload YOUR_HF_USERNAME/QCeNN-Laya-Quantum-Core-50 \
+  results/QCeNN-Laya-Quantum-Core-50 --repo-type model
+```
+
+The exporter verifies all four reports and checkpoint and prediction hashes. The output folder includes inference code, runtime requirements, license and citation files, all four checkpoints, and the per-item predictions and shot counts. Its model card reads the metrics from the LRZ report and includes an inference command for the downloaded folder.
