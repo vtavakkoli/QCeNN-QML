@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded instruction training and independent per-GPU FastEval workers."""
-import argparse, fcntl, hashlib, json, os, signal, subprocess, sys, time
+import argparse, fcntl, hashlib, json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCRIPT=ROOT/"scripts/run_qcenn_instruct_v640.py"
@@ -9,9 +9,37 @@ def read(p): return json.loads(Path(p).read_text())
 def dump(p,v):
     p=Path(p); t=p.with_suffix(".tmp"); t.write_text(json.dumps(v,indent=2)+"\n"); t.replace(p)
 def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def reuse_prepared(source,root,a):
+    source=Path(source).resolve(); root=Path(root).resolve()
+    if source==root: raise ValueError("Recovery requires a fresh destination")
+    manifest=source/"data.json"; digest=sha(manifest); meta=read(manifest)
+    if meta["version"]!="qcenn-instruct-v6.4.0" or meta["model"]!=a.model or meta["dataset"]!="HuggingFaceH4/ultrachat_200k" or meta["max_length"]!=a.max_length:
+        raise RuntimeError("Prepared dataset configuration mismatch")
+    for key in ("model_revision","dataset_revision"):
+        if not re.fullmatch(r"[0-9a-f]{40}",meta[key]): raise RuntimeError("Unpinned "+key)
+    seen=set()
+    for split,count in (("train_sft",a.examples),("test_sft",a.validation)):
+        filename=split+".json"; path=source/filename
+        if sha(path)!=meta[split+"_sha256"]: raise RuntimeError("Prepared file hash mismatch: "+filename)
+        rows=read(path)
+        if not isinstance(rows,list) or len(rows)!=count: raise RuntimeError("Prepared row count: "+split)
+        for row in rows:
+            ids=row["ids"]; start=row["start"]; key=row["prompt_sha256"]
+            if not isinstance(ids,list) or not all(type(v) is int and v>=0 for v in ids) or type(start) is not int or not 1<=start<=len(ids)-4 or len(ids)>a.max_length:
+                raise RuntimeError("Invalid prepared tokens: "+split)
+            if not re.fullmatch(r"[0-9a-f]{64}",key) or key in seen: raise RuntimeError("Duplicate or invalid prompt hash")
+            seen.add(key)
+        shutil.copyfile(path,root/filename)
+        if sha(root/filename)!=meta[split+"_sha256"]: raise RuntimeError("Copied file hash mismatch")
+    shutil.copyfile(manifest,root/"data.json")
+    if sha(root/"data.json")!=digest: raise RuntimeError("Prepared manifest changed")
+    print("PREPARED_REUSED",str(source),"train",a.examples,"validation",a.validation,flush=True)
+    return {"source":str(source),"manifest_sha256":digest,"model_revision":meta["model_revision"],"dataset_revision":meta["dataset_revision"]}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root",default="results/qcenn-instruct-v640")
+    p.add_argument("--prepared-from",help="Reuse hash-verified tokenized V6.4.0 train/validation files from another run")
     p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=1000)
     p.add_argument("--model",default="HuggingFaceTB/SmolLM2-135M-Instruct")
     p.add_argument("--examples",type=int,default=1024); p.add_argument("--validation",type=int,default=64)
@@ -72,7 +100,11 @@ def main():
             if queue or slots: time.sleep(.5)
         report["stages"][name]=time.monotonic()-tick; dump(root/"pipeline-report.json",report)
     try:
-        stage("prepare",[("prepare",["prepare","--model",a.model,"--examples",a.examples,"--validation",a.validation,"--max-length",a.max_length])])
+        if a.prepared_from:
+            tick=time.monotonic(); report["prepared_recovery"]=reuse_prepared(a.prepared_from,root,a)
+            report["stages"]["prepare"]=time.monotonic()-tick; dump(root/"pipeline-report.json",report)
+        else:
+            stage("prepare",[("prepare",["prepare","--model",a.model,"--examples",a.examples,"--validation",a.validation,"--max-length",a.max_length])])
         specs=[]; jobs=[]
         for q in a.qubits:
             for seed in range(a.replicates):

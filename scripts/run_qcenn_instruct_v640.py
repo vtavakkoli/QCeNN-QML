@@ -115,7 +115,9 @@ def train(a):
         if i%a.eval_interval==0 or i==a.steps: validate(i)
     report.update(status="COMPLETE",seconds=time.monotonic()-tick); dump(out/"report.json",report)
 def selected(root):
-    root=Path(root); sel=read(root/"selection.json")
+    root=Path(root); path=root/"selection.json"
+    if not path.is_file(): raise RuntimeError("No selected adapter yet. Finish instruction training first; inspect "+str(root/"pipeline-report.json"))
+    sel=read(path)
     if sel["data_sha256"]!=sha(root/"data.json"): raise RuntimeError("Selection data hash")
     return sel
 def restore(root,m,kind,device):
@@ -185,7 +187,9 @@ def chat_generate(m,ad,t,prompt,device,new_tokens):
             y.append(v)
     return t.decode(y,skip_special_tokens=True)
 def generate(a):
-    root=Path(a.root); meta=read(root/"data.json"); m=base_model(meta,a.device); t=tokenizer(meta)
+    root=Path(a.root); meta=read(root/"data.json")
+    if a.kind!="base": selected(root)
+    m=base_model(meta,a.device); t=tokenizer(meta)
     ad=None if a.kind=="base" else restore(root,m,a.kind,a.device)
     print(chat_generate(m,ad,t,a.prompt,a.device,a.new_tokens),flush=True)
 def verify(a):

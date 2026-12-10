@@ -15,3 +15,11 @@ PYTHONPATH=src:scripts .venv-qcenn/bin/python scripts/run_qcenn_instruct_v640.py
 The residual is only at the final hidden state; it does not replace transformer attention or its KV cache. An improved benchmark result is not proof of quantum advantage. No full QPU execution; real language competence derives primarily from the frozen pretrained backbone. This implementation has not been run on LRZ yet.
 
 FastEval reuses one backbone forward per candidate batch across all three variants. The eighth evaluation worker also records assistant-token validation loss for the unmodified model and both selected adapters, three qualitative greedy chat examples, and an explicit Aer Z-expectation agreement flag (0.08 max absolute sampling-error threshold). These validation results are not an untouched instruction test.\n
+## Recover from streaming cleanup failure
+
+If all three prepared files exist and the old launcher remains in preparation, stop only that launcher with SIGTERM and verify its child processes and GPU leases are gone. Use a fresh destination. Recovery validates both file hashes, pinned model/dataset revisions, row counts, token boundaries, prompt-hash uniqueness across splits and copied manifest hash. The original run is not modified. No dataset streaming is performed in this mode.
+
+```bash
+nohup .venv-qcenn/bin/python -u experiments/launch_qcenn_instruct_v640.py --root results/qcenn-instruct-v640-recovered --prepared-from results/qcenn-instruct-v640 --gpus 8 --cpus 1000 --examples 1024 --validation 64 --max-length 256 --steps 128 --batch 4 --limit 50 > logs/instruct-v640-recovered.log 2>&1 &
+```
+Only use the new root for generation once selection.json exists. Benchmark data downloads and pretrained checkpoint loading still require cached files or network access.
