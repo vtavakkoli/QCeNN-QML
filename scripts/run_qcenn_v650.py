@@ -52,7 +52,7 @@ def prepare(a):
     bank=load_bank(m,ck,MODEL,rev,a.device); layers=decoder_modules(m)
     if len(layers)!=24: raise RuntimeError("Expected 24 text layers")
     V=max(tok.get_vocab().values())+1
-    if V>m.config.text_config.vocab_size or (V-1).bit_length()+a.max_memory>32: raise RuntimeError("Vocabulary/width")
+    if V>m.config.text_config.vocab_size or (V-1).bit_length()+a.max_memory+int(V&(V-1)!=0)>32: raise RuntimeError("Vocabulary/width")
     tok.save_pretrained(root/"tokenizer")
     opts=SimpleNamespace(chat_file=a.chat_file,chat_revision=a.chat_revision,chat_train_windows=a.examples,
          chat_val_windows=a.validation,chat_seq_len=a.max_length,seed=a.seed)
@@ -60,7 +60,10 @@ def prepare(a):
     # Fixed projections are training-only compression targets; not exported.
     g=torch.Generator().manual_seed(a.seed)
     h=m.config.text_config.hidden_size
-    proj=[(torch.randn(h,a.max_memory,generator=g)/math.sqrt(h)).to(a.device) for _ in range(25)]
+    # Identical projection across boundaries reduces arbitrary coordinate
+    # changes when inserting the next near-identity quantum block.
+    projection=(torch.randn(h,a.max_memory,generator=g)/math.sqrt(h)).to(a.device)
+    proj=[projection]*25
     output={}
     for split,rows in conversations.items():
         dest={k:[] for k in ("ids","bridge","gold","teacher","weights","teacher_nll","teacher_top_mass")}
@@ -138,8 +141,23 @@ def train(a):
     if a.qubits>meta["max_memory"]: raise ValueError("Cache bridge width")
     torch.manual_seed(a.seed); rng=np.random.default_rng(a.seed)
     m=model_from(meta,a.qubits).to(a.device)
+    # Transfer static token gate initialization from the teacher embedding
+    # bridge on TRAIN tokens only; no teacher is consulted at inference.
+    with torch.no_grad():
+        tr=data["train"]; token_ids=tr["ids"].reshape(-1); angles=tr["bridge"][:,0,:,:a.qubits].reshape(-1,a.qubits)
+        sums=torch.zeros(meta["vocab"],a.qubits); counts=torch.zeros(meta["vocab"])
+        sums.index_add_(0,token_ids,angles); counts.index_add_(0,token_ids,torch.ones_like(token_ids,dtype=torch.float32))
+        seen=counts>0; initial=(sums[seen]/counts[seen,None]/math.pi).clamp(-.999,.999).atanh()
+        m.token_angles[seen.to(a.device)]=initial.to(a.device)
+        # Unconditional train-only bit frequency initializes trainable gate
+        # coefficients; no context-dependent classical prior remains.
+        gold=tr["gold"]; prefix=torch.zeros_like(gold)
+        for j in range(m.bits):
+            bit=(gold>>(m.bits-j-1))&1; idx=prefix&((1<<m.depth)-1)
+            count=torch.bincount(idx*2+bit,minlength=2*(1<<m.depth)).reshape(-1,2).float()+.5
+            p=count[:,1]/count.sum(1); m.bias[j].copy_((2*p.sqrt().asin()).to(a.device)); prefix=prefix*2+bit
     opt=torch.optim.AdamW(m.parameters(),lr=a.lr)
-    report={"version":VERSION,"status":"RUNNING","qubits":a.qubits,"full_token_qubits":m.qubits+m.bits,"seed":a.seed,
+    report={"version":VERSION,"status":"RUNNING","qubits":a.qubits,"full_token_qubits":m.qubits+m.bits+m.flag,"seed":a.seed,
         "cache_sha256":meta["cache_sha256"],"stages":[],"parameters":sum(p.numel() for p in m.parameters())}
     tick=time.monotonic(); previous=None
     # Stage 0 learns the quantum readout of the teacher's final hidden state.
@@ -191,6 +209,24 @@ def restore(root,device):
     m=model_from(meta,sel["qubits"]).to(device)
     m.load_state_dict(torch.load(p,map_location=device,weights_only=True),strict=True); return m.eval(),meta
 
+def export_student(root):
+    root=Path(root); sel=read(root/"selection.json"); meta=read(root/"cache.json")
+    src=root/sel["name"]/"quantum-only.pt"
+    if sha(src)!=sel["checkpoint_sha256"] or sel["stages"][-1]["teacher_bridge"]: raise RuntimeError("Not a final independent student")
+    out=root/"standalone"; out.mkdir(exist_ok=False); weights=out/"weights"; weights.mkdir()
+    shutil.copyfile(src,weights/"quantum-only.pt")
+    if sha(weights/"quantum-only.pt")!=sel["checkpoint_sha256"]: raise RuntimeError("Export weight hash")
+    shutil.copytree(root/"tokenizer",out/"tokenizer")
+    # No teacher weights, cached activations or training dataset included.
+    dump(out/"cache.json",{k:meta[k] for k in ("version","vocab","context","cache_sha256")})
+    dump(out/"selection.json",{k:v for k,v in sel.items() if k not in ("all_trials","name")}|{"name":"weights"})
+    source=Path(__file__).resolve().parents[1]
+    (out/"src"/"qcenn_qml").mkdir(parents=True); (out/"scripts").mkdir()
+    shutil.copyfile(source/"src/qcenn_qml/quantum_decoder_v650.py",out/"src/qcenn_qml/quantum_decoder_v650.py")
+    shutil.copyfile(Path(__file__),out/"scripts/run_qcenn_v650.py")
+    dump(out/"manifest.json",{"version":VERSION,"scope":"research candidate; no pretrained teacher required","files":{str(p.relative_to(out)):sha(p) for p in out.rglob("*") if p.is_file()}})
+    print("EXPORTED",out,flush=True)
+
 @torch.no_grad()
 def score(m,prefix,answer,context,device,batch):
     if not prefix or not answer: raise ValueError("Empty continuation")
@@ -231,9 +267,23 @@ def evaluate(a):
 @torch.no_grad()
 def generate(a):
     root=Path(a.root); m,meta=restore(root,a.device); tok=tokenizer(root); x=chat(tok,a.prompt); output=[]
+    if a.engine=="aer":
+        from qiskit import transpile
+        from qiskit_aer import AerSimulator
+        sim=AerSimulator(method="statevector",precision="single",max_parallel_threads=a.threads,max_memory_mb=4096)
     for i in range(a.new_tokens):
-        ids=torch.tensor([x[-a.eval_context:]],device=a.device); s=m.decode_state(m.encode(ids))
-        y=int(m.sample(s,a.seed+i)[0])
+        tail=x[-a.eval_context:]
+        if a.engine=="aer":
+            qc=transpile(m.circuit(tail),sim,optimization_level=0)
+            result=sim.run(qc,shots=1,seed_simulator=a.seed+i).result()
+            if not result.success: raise RuntimeError(str(result.status))
+            counts=result.get_counts()
+            if sum(counts.values())!=1: raise RuntimeError("Shot accounting")
+            y=int(next(iter(counts)).replace(" ",""),2)
+            if y>=m.vocab: raise RuntimeError("Invalid circuit token")
+        else:
+            ids=torch.tensor([tail],device=a.device); s=m.decode_state(m.encode(ids))
+            y=int(m.sample(s,a.seed+i)[0])
         if y==tok.eos_token_id: break
         output.append(y); x.append(y)
     print(tok.decode(output,skip_special_tokens=True),flush=True)
@@ -299,7 +349,7 @@ def verify(a):
        "scope":"Real RY/CX and controlled RY gates, full next-token circuit terminal measurements; conditional segment injection simulator only; no physical QPU"})
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","eval","generate","verify"))
+    p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","eval","generate","verify","export"))
     p.add_argument("--root",required=True); p.add_argument("--teacher-checkpoint"); p.add_argument("--teacher-sha",default=REFERENCE_SHA)
     p.add_argument("--chat-file"); p.add_argument("--chat-revision"); p.add_argument("--examples",type=int,default=128); p.add_argument("--validation",type=int,default=32)
     p.add_argument("--max-length",type=int,default=256); p.add_argument("--context",type=int,default=16); p.add_argument("--max-memory",type=int,default=8)
@@ -311,9 +361,10 @@ def main():
     p.add_argument("--task",choices=TASKS,default="piqa"); p.add_argument("--limit",type=int,default=50); p.add_argument("--benchmark-seed",type=int,default=12345)
     p.add_argument("--eval-context",type=int,default=64); p.add_argument("--device",default="cuda:0"); p.add_argument("--threads",type=int,default=4)
     p.add_argument("--prompt",default="Explain quantum computing in simple words."); p.add_argument("--new-tokens",type=int,default=64)
-    p.add_argument("--full-aer",action="store_true"); p.add_argument("--shots",type=int,default=1024)
+    p.add_argument("--full-aer",action="store_true"); p.add_argument("--shots",type=int,default=1024); p.add_argument("--engine",choices=("exact","aer"),default="exact")
     a=p.parse_args(); torch.set_num_threads(a.threads)
     if min(a.examples,a.validation,a.context,a.max_length,a.topk,a.targets_per_example,a.stage_steps,a.final_steps,a.batch,a.eval_interval,a.eval_context,a.limit,a.threads,a.shots)<1 or not 0<=a.distill_weight<=1 or not 3<=a.max_memory<=10 or a.lr<=0: p.error("Invalid budget")
     if a.action=="prepare" and not a.teacher_checkpoint: p.error("--teacher-checkpoint required")
-    {"prepare":prepare,"train":train,"eval":evaluate,"generate":generate,"verify":verify}[a.action](a)
+    if a.action=="export": export_student(a.root)
+    else: {"prepare":prepare,"train":train,"eval":evaluate,"generate":generate,"verify":verify}[a.action](a)
 if __name__=="__main__": main()

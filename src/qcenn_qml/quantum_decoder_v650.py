@@ -17,9 +17,10 @@ class QuantumDecoder(nn.Module):
             raise ValueError("Invalid quantum decoder dimensions")
         self.vocab,self.qubits,self.layers,self.depth=vocab,qubits,layers,depth
         self.bits=(vocab-1).bit_length()
-        if self.bits+qubits>32: raise ValueError("32 logical-qubit budget")
+        self.flag=int(vocab!=(1<<self.bits))
+        if self.bits+qubits+self.flag>32: raise ValueError("32 logical-qubit budget")
         self.token_angles=nn.Parameter(torch.randn(vocab,qubits)*.12)
-        self.layer_angles=nn.Parameter(torch.randn(layers,2,qubits)*.06)
+        self.layer_angles=nn.Parameter(torch.randn(layers,2,qubits)*.005)
         self.bias=nn.Parameter(torch.zeros(self.bits,1<<depth))
         self.head=nn.Parameter(torch.randn(self.bits,1<<depth,qubits)*.025)
         i=torch.arange(1<<qubits); b=(i[:,None]>>torch.arange(qubits))&1
@@ -29,6 +30,7 @@ class QuantumDecoder(nn.Module):
         perm=i.clone()
         for j in reversed(range(qubits)): perm=perm^(((perm>>j)&1)<<((j+1)%qubits))
         self.register_buffer("perm",perm,persistent=False)
+        self.register_buffer("inverse_perm",torch.argsort(perm),persistent=False)
 
     def ry(self,s,a):
         for j in range(self.qubits):
@@ -56,7 +58,10 @@ class QuantumDecoder(nn.Module):
         n=self.layers if replaced is None else replaced
         if not 0<=n<=self.layers: raise ValueError("Replacement depth")
         for i in range(self.layers-n,self.layers):
-            for r in range(2): s=self.ry(s,self.layer_angles[i,r])[:,self.perm]
+            # Near-identity insertion: entangler and inverse cancel when
+            # both trainable angle rows are zero.
+            s=self.ry(s,self.layer_angles[i,0])[:,self.perm]
+            s=self.ry(s,self.layer_angles[i,1])[:,self.inverse_perm]
         return s
 
     def bit_angle(self,j,prefix):
@@ -100,12 +105,12 @@ class QuantumDecoder(nn.Module):
     def memory_circuit(self,ids):
         from qiskit import QuantumCircuit
         q=QuantumCircuit(self.qubits)
-        def block(angles):
+        def block(angles,inverse=False):
             for j,a in enumerate(angles): q.ry(float(a),j)
-            for j in range(self.qubits): q.cx(j,(j+1)%self.qubits)
+            for j in (reversed(range(self.qubits)) if inverse else range(self.qubits)): q.cx(j,(j+1)%self.qubits)
         for a in self.angles(torch.as_tensor(ids,device=self.bias.device)).cpu().tolist(): block(a)
         for layer in self.layer_angles.cpu().tolist():
-            for a in layer: block(a)
+            for r,a in enumerate(layer): block(a,inverse=r==1)
         return q
 
     @torch.no_grad()
@@ -114,9 +119,9 @@ class QuantumDecoder(nn.Module):
         Gate count before decomposition is not physical gate count.
         """
         from qiskit import QuantumCircuit
-        from qiskit.circuit.library import RYGate
+        from qiskit.circuit.library import RYGate,MCXGate
         h,k=self.qubits,self.bits
-        qc=QuantumCircuit(h+k,k if measure else 0)
+        qc=QuantumCircuit(h+k+self.flag,k if measure else 0)
         qc.compose(self.memory_circuit(ids),qubits=list(range(h)),inplace=True)
         bias=self.bias.detach().cpu().numpy(); weights=self.head.detach().cpu().numpy()
         def add(theta,controls,target,state):
@@ -133,8 +138,16 @@ class QuantumDecoder(nn.Module):
             boundary=(self.vocab-1)>>(remaining+1)
             if ((2*boundary+1)<<remaining)>=self.vocab:
                 allctrl=list(range(h+j-1,h-1,-1)); p=boundary&((1<<d)-1)
-                add(-bias[j,p],allctrl,target,boundary)
-                for u in range(h): add(-weights[j,p,u],allctrl+[u],target,boundary+(1<<j))
+                # Compute the equality flag once, then use at most two
+                # controls for correction and uncompute. Avoid synthesizing
+                # a separate exponentially large multi-controlled RY for each
+                # memory wire. The clean flag is never measured or retained.
+                flag=h+k
+                match=MCXGate(j,ctrl_state=boundary)
+                qc.append(match,allctrl+[flag])
+                add(-bias[j,p],[flag],target,1)
+                for u in range(h): add(-weights[j,p,u],[flag,u],target,3)
+                qc.append(match,allctrl+[flag])
         # MSB-first wire order -> ordinary integer in measured classical bits.
         if measure: qc.measure(list(range(h,h+k)),list(reversed(range(k))))
         return qc

@@ -21,7 +21,9 @@ def test_full_circuit_parity():
         x=[0,1,2]
         p=m(torch.tensor([x]),torch.arange(vocab)[None,:]).exp().detach().numpy()[0]
         qc=m.circuit(x,measure=False)
-        state=Statevector.from_instruction(qc).data.reshape(1<<m.bits,1<<m.qubits)
+        whole=Statevector.from_instruction(qc).data.reshape(1<<m.flag,1<<m.bits,1<<m.qubits)
+        if m.flag: assert np.sum(abs(whole[1])**2)<1e-10
+        state=whole[0]
         # Physical output wires carry generated MSB first, so reverse bits.
         raw=(abs(state)**2).sum(1)
         q=np.array([raw[int(f"{i:0{m.bits}b}"[::-1],2)] for i in range(1<<m.bits)])
@@ -36,3 +38,10 @@ def test_progressive_bridge_removed():
         assert torch.isfinite(m(x,y,bridge=bridge,replaced=stage)).all()
     # Final path does not use a bridge or teacher.
     assert torch.isfinite(m(x,y)).all()
+
+
+def test_identity_insert():
+    m=QuantumDecoder(13,3,layers=24,depth=2)
+    with torch.no_grad(): m.layer_angles.zero_()
+    s=m.encode(torch.tensor([[0,1,2]]))
+    torch.testing.assert_close(m.decode_state(s),s)

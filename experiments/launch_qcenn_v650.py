@@ -104,6 +104,7 @@ def main():
         q=min(a.qubits,key=lambda q:sum(r["final_nll"] for r in rows if r["qubits"]==q)/a.replicates)
         best=min((r for r in rows if r["qubits"]==q),key=lambda r:r["final_nll"])
         dump(root/"selection.json",{**best,"selection_rule":"minimum mean final validation NLL by width, best validation seed","all_trials":rows})
+        stage("export",[("export",["export","--device","cpu"])])
         v=["verify","--device","cpu"]
         if a.full_aer: v.append("--full-aer")
         failed=stage("evaluation",[("eval-"+t,["eval","--task",t,"--limit",a.limit,"--eval-context",a.eval_context,"--batch",a.batch]) for t in a.tasks]+[("verify",v)],partial=True)
