@@ -38,10 +38,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pip install -e . datasets laya threadpoolctl
+      - run: python -m pip install -e . datasets laya==0.6.0 threadpoolctl
       - name: Compare real checkpoint on frozen pilot
         run: |
-          python -u experiments/launch_qcenn_laya_v060.py --device cpu --threads 2 --root results/pilot || {
+          python -u experiments/launch_qcenn_laya_v060.py --device cpu --threads 2 --train-per-workflow 240 --exclude-pilot-cases --dataset-revision 1d1b030867a4c6c921bd257965c66d0c96c6abce --teacher-revision 4d97aac55f30519d9a992818523e81cd33eedc94 --root results/pilot || {
             code=$?
             test "$code" -eq 2
             python -c "import json; assert json.load(open('results/pilot/report.json'))['status']=='PILOT_QUALITY_FAILED'"

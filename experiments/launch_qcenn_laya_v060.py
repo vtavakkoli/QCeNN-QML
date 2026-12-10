@@ -306,6 +306,7 @@ def main():
     parser.add_argument("--train-per-workflow", type=int, default=64)
     parser.add_argument("--validation-per-workflow", type=int, default=12)
     parser.add_argument("--test-per-workflow", type=int, default=8)
+    parser.add_argument("--exclude-pilot-cases", action="store_true", help="Exclude the first real pilot's 32 test cases")
     parser.add_argument("--teacher-train-per-workflow", type=int, default=8)
     parser.add_argument("--teacher-batch", type=int, default=8)
     parser.add_argument("--aer-contexts", type=int, default=12)
@@ -326,6 +327,8 @@ def main():
         parser.error("Expected positive budgets and a nonnegative seed")
     if bool(args.run) != bool(args.request):
         parser.error("--run and --request must be supplied together")
+    if args.synthetic and args.exclude_pilot_cases:
+        parser.error("The original pilot exclusion applies to real cases only")
     if args.run:
         with allocation("cpu", args.threads):
             return infer(args)
@@ -364,7 +367,7 @@ def main():
                 else:
                     print("CACHE preparation incomplete; starting bounded fresh pilot", flush=True)
             if cache:
-                sets, enc, report["source"] = cached(cache, limits, args.seed)
+                sets, enc, report["source"] = cached(cache, limits, args.seed, args.exclude_pilot_cases)
             else:
                 sets, enc, report["source"] = fresh_data(args, limits)
             report["splits"] = {s: {"case_ids": sorted({r.case for r in rows}), "decisions": len(rows),

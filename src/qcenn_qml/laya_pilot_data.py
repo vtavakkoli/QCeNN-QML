@@ -58,6 +58,19 @@ def selected(rows, limit, seed):
     return ids
 
 
+def split_ids(rows, split, limit, seed, exclude_pilot):
+    rows = list(rows)
+    excluded = set()
+    if split == "test" and exclude_pilot:
+        # Fixed selection used by the first real v0.6.0 pilot. Keep this
+        # independent of the confirmation seed and requested sample size.
+        excluded = selected(rows, 8, 20261210 + SPLITS.index("test"))
+        rows = [(w, case) for w, case in rows if case not in excluded]
+        if not rows:
+            raise ValueError("No unseen test cases remain after the original pilot")
+    return selected(rows, limit, seed), sorted(excluded)
+
+
 def distribution(p, n):
     p = np.asarray(p, dtype=np.float64)
     if p.shape != (n,) or not np.isfinite(p).all() or p.min() < 0 or abs(p.sum() - 1) > 1e-5:
@@ -65,7 +78,8 @@ def distribution(p, n):
     return p / p.sum()
 
 
-def cached(path, limits, seed):
+def cached(path, limits, seed, exclude_pilot=False):
+    exclusions = []
     print("CACHE verifying completed v0.5.0 preparation", path, flush=True)
     m = json.loads((path / "manifest.json").read_text())
     if (m["version"] != "qcenn-laya-v0.50" or m["synthetic"] or m["dataset"] != DATASET
@@ -83,7 +97,9 @@ def cached(path, limits, seed):
             rec = records[split]
             if {r["workflow"] for r in rec} != set(WORKFLOWS):
                 raise ValueError("Incomplete official workflow coverage in v0.5.0 cache")
-            ids = selected(((r["workflow"], r["case"]) for r in rec), limits[i], seed + i)
+            ids, removed = split_ids(((r["workflow"], r["case"]) for r in rec), split,
+                                     limits[i], seed + i, exclude_pilot)
+            exclusions.extend(removed)
             names = ("case", "whole", "gold", "labels", "teacher", "counts")
             case, x, gold, label, teacher, counts = [z[split + "_" + n] for n in names]
             if any(len(a) != len(rec) for a in (case, x, gold, label, teacher, counts)):
@@ -105,7 +121,7 @@ def cached(path, limits, seed):
             sets[split] = rows
     encoding = {k: m["encoding"][k] for k in ("features", "blocks", "max_bytes")}
     source = {k: m[k] for k in ("dataset", "dataset_revision", "data_sha256", "records_sha256", "teacher")}
-    return sets, encoding, {**source, "mode": "v050_cache"}
+    return sets, encoding, {**source, "mode": "v050_cache", "excluded_original_pilot_cases": exclusions}
 
 
 def fresh_data(args, limits):
@@ -131,7 +147,10 @@ def fresh_data(args, limits):
             raise ValueError("Duplicate case ID or state leakage across splits")
         seen_ids.update(ids)
         seen_states.update(states)
-        take = selected(((r["workflow"], r["id"]) for r in all_rows), limits[i], args.seed + i)
+        take, removed = split_ids(((r["workflow"], r["id"]) for r in all_rows), split, limits[i],
+                                  args.seed + i, args.exclude_pilot_cases)
+        if split == "test":
+            source["excluded_original_pilot_cases"] = removed
         cases[split] = [r for r in all_rows if r["id"] in take]
         print("SELECT", split, len(cases[split]), "cases", flush=True)
     answers = {}

@@ -20,6 +20,10 @@ The default selects **64 train, 12 validation and 8 test cases per workflow**. A
 
 Use `--qubits 32` with another output root to run the upper width. The default tests 160 decisions with 1,024 terminal shots each. It also checks up to 12 decisions across workflows and question types using independent CPU Aer MPS simulation. For broader evidence, increase `--test-per-workflow` up to 100 and freeze the choice of width and fitting protocol before that evaluation.
 
+The first 24-qubit CPU pilot matched 103 of 160 held-out Laya answers (64.4%, case-bootstrap interval 56.3–71.9%). The training prior matched 47.5%. Mean teacher TV was 0.186, above the 0.10 gate. Preparation took 365.27 s, fit and freeze 0.082 s, and evaluation 0.599 s. This run used 64 training cases per workflow. [Run and trained checkpoint](https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48552473267)
+
+For a separate confirmation, pass `--train-per-workflow 240 --exclude-pilot-cases`. This uses 960 training cases, excludes the original 32 pilot cases before sampling the official test split, and retains the original thresholds. The report lists the excluded IDs. With a completed v0.5.0 cache this fits with Laya targets on all 960 training cases. With fresh data the default teacher budget remains 64 cases.
+
 ## Model and interpretation
 
 Each memory wire receives a feature-dependent RY. A CX chain computes each cell's parity. A prefix-controlled RY binds the fitted angle on each output wire and another controlled rotation flips its outcome on odd parity for legal branches. All output measurements are terminal. The feature hash, angle fitting, circuit construction, simulation and label decoding run on conventional hardware. The design has limited entanglement and admits efficient classical simulation. It does not execute Laya's original weights or establish quantum advantage.

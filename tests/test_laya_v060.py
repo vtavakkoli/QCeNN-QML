@@ -9,7 +9,7 @@ import unittest
 from tempfile import TemporaryDirectory
 
 from qcenn_qml.laya_cases import SPLITS, TEACHER, DATASET, WORKFLOWS
-from qcenn_qml.laya_pilot_data import cached, digest
+from qcenn_qml.laya_pilot_data import cached, digest, split_ids
 from qcenn_qml.laya_v060 import Layout, aer_counts, bind, emit_gates, exact, fit, sample
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -159,3 +159,12 @@ class TestLayaPilot(unittest.TestCase):
                 f.write(b"x")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 cached(root, (2, 1, 1), 42)
+
+    def test_confirmation_disjoint_from_original_pilot(self):
+        rows = [(w, f"{w}-{i}") for w in WORKFLOWS for i in range(100)]
+        pilot, _ = split_ids(rows, "test", 8, 20261212, False)
+        confirmation, removed = split_ids(rows, "test", 16, 123, True)
+        self.assertEqual(len(pilot), 32)
+        self.assertEqual(len(confirmation), 64)
+        self.assertEqual(set(removed), pilot)
+        self.assertFalse(pilot & confirmation)
