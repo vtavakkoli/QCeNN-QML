@@ -10,3 +10,8 @@ authors:
 version: "1.0.0"
 repository-code: "https://github.com/vtavakkoli/QCeNN-QML"
 url: "https://github.com/vtavakkoli/QCeNN-QML/tree/main/packages/qcenn-laya"
+doi: "10.5281/zenodo.25073044"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25073043"
+    description: "Repository-wide Zenodo badge target"

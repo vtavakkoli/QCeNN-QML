@@ -13,3 +13,10 @@ authors:
 repository-code: "https://github.com/vtavakkoli/QCeNN-QML"
 url: "https://github.com/vtavakkoli/QCeNN-QML"
 version: "0.6.1"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25073043"
+    description: "Repository-wide Zenodo DOI supplied by the release owner; latest-version badge target"
+  - type: doi
+    value: "10.5281/zenodo.25073044"
+    description: "QCeNN-Laya 1.0.0 archived release DOI supplied by the release owner"

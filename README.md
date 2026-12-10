@@ -16,6 +16,8 @@
 [![Qwen3.5](https://img.shields.io/badge/Qwen3.5-0.8B-615CED)](docs/QWEN35_ATTENTION.md)
 [![Research](https://img.shields.io/badge/QCeNN--24-experimental-0D9488)](docs/QWEN35_HYBRID.md)
 [![License](https://img.shields.io/badge/license-source%20available%20%7C%20NC-amber)](LICENSE)
+[![DOI](https://zenodo.org/badge/github/1432677763.svg)](https://doi.org/10.5281/zenodo.25073043)
+[![QCeNN-Laya v1.0.0 DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25073044-blue)](https://doi.org/10.5281/zenodo.25073044)
 [![Citation](https://img.shields.io/badge/cite-CITATION.cff-2563EB)](CITATION.cff)
 
 [Research overview](#research-overview) · [QCeNN-24](#qcenn-24-hybrid-architecture) · [Results](#reported-exploratory-results) · [Quick start](#quick-start-qwen35) · [Measured circuits](#measured-quantum-research) · [Citation & license](#license-attribution-and-commercial-use)
@@ -350,3 +352,8 @@ Batched sampled experiments for all recurrent heads across test windows, all six
 [QCeNN-Laya v0.6.0](docs/QCeNN_LAYA_V060.md) trains and checks a 24–32-qubit circuit student on LRZ. The guide includes the v0.5.0 cache import, measured speed, held-out agreement with Laya and frozen-checkpoint inference.
 
 [LRZ Laya FastEval-50](docs/LAYA_FAST50_LRZ.md) runs the Laya teacher, a 24–32-qubit circuit student and a matched classical student on 50 questions per benchmark. The guide includes the eight-A30 launch command and measured CPU reference results.
+
+
+### QCeNN-Laya archival release
+
+[QCeNN-Laya 1.0.0](https://github.com/vtavakkoli/QCeNN-QML/releases/tag/qcenn-laya-v1.0.0) · DOI: [10.5281/zenodo.25073044](https://doi.org/10.5281/zenodo.25073044). See [layer construction and experimental evidence](packages/qcenn-laya/docs/EXPERIMENTAL_EVIDENCE.md).

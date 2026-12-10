@@ -2,6 +2,11 @@
 
 **Version 1.0.0 — initial research source package**
 
+[![DOI](https://zenodo.org/badge/github/1432677763.svg)](https://doi.org/10.5281/zenodo.25073043)
+[![QCeNN-Laya v1.0.0 DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25073044-blue)](https://doi.org/10.5281/zenodo.25073044)
+
+Archive DOI: [10.5281/zenodo.25073044](https://doi.org/10.5281/zenodo.25073044). [Release assets](https://github.com/vtavakkoli/QCeNN-QML/releases/tag/qcenn-laya-v1.0.0).
+
 QCeNN-Laya investigates measurement-based decision circuits using 24–32 logical qubits. The fixed-gate quantum core supports binary, typed and multiclass decisions (up to 77 labels). The separate FastEval architecture uses classical input-dependent rotation compilation. The original Laya neural network is not needed for frozen quantum-core inference. Classical encoding, optimization, circuit compilation and decoding remain part of the system.
 
 ## Installation
@@ -53,3 +58,6 @@ The [release workflow](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows
 ```bash
 docker run --rm ghcr.io/vtavakkoli/qcenn-laya:1.0.0 --version
 ```
+
+
+See [experimental evidence and layerwise design](docs/EXPERIMENTAL_EVIDENCE.md) for all currently documented Laya measurements.
