@@ -16,7 +16,7 @@ import torch
 from qcenn_qml.laya_v050 import VERSION,Config,DecisionModel,canonical,schema,encode,audit,save,restore
 
 from qcenn_qml.laya_cases import (DATASET, TEACHER, WORKFLOWS, SPLITS, collect_teacher,
-                                 official_cases, probs, synthetic_cases)
+                                 obj, official_cases, probs, synthetic_cases)
 
 def sha(p):
     h=hashlib.sha256()

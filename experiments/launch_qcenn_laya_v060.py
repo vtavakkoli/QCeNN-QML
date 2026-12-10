@@ -36,14 +36,27 @@ def allocation(device, threads):
             import fcntl
             import torch
             index = torch.device(device).index or 0
-            uuid = str(torch.cuda.get_device_properties(index).uuid)
+            props = torch.cuda.get_device_properties(index)
+            torch.set_num_threads(threads)
+            uuid = str(getattr(props, "uuid", ""))
             if not uuid.startswith("GPU-"):
                 try:
                     uuid = "GPU-" + str(UUID(uuid))
                 except ValueError:
                     pass
             if not uuid.startswith("GPU-"):
-                raise RuntimeError("Cannot map visible CUDA device to the LRZ GPU lease")
+                # Older CUDA builds omit UUID. Respect numeric and UUID
+                # CUDA_VISIBLE_DEVICES mappings, as in the v0.5 launcher.
+                table = subprocess.check_output(
+                    ["nvidia-smi", "--query-gpu=index,uuid", "--format=csv,noheader,nounits"],
+                    text=True, timeout=10)
+                lookup = dict(tuple(part.strip() for part in line.split(",")) for line in table.splitlines())
+                visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+                ids = visible.split(",") if visible else list(lookup)
+                physical = ids[index].strip()
+                uuid = lookup.get(physical, physical)
+                if uuid not in lookup.values():
+                    raise RuntimeError("Cannot map visible CUDA device to the LRZ GPU lease")
             with Path("/tmp", "qcenn-v633-" + uuid + ".lock").open("a") as lease:
                 fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 yield
@@ -142,7 +155,7 @@ def summary(records):
     out = {"decisions": len(records), "cases": len({r["case"] for r in records})}
     for key in ("gold_accuracy", "teacher_agreement", "teacher_tv", "prior_teacher_tv",
                 "prior_teacher_agreement", "exact_teacher_agreement", "gold_brier", "gold_soft_cross_entropy",
-                "teacher_brier", "teacher_gold_accuracy", "sampling_tv"):
+                "teacher_brier", "teacher_gold_accuracy", "score_expected_level_mae", "noul_probability_mae", "sampling_tv"):
         vals = [r[key] for r in records if key in r]
         if vals:
             out[key] = float(np.mean(vals))
@@ -172,6 +185,7 @@ def evaluate(rows, models, args):
     sim = make_aer(args.threads) if audits else None
     records = []
     parity_ok = True
+    sample_seconds = aer_seconds = 0.
     for i, row in enumerate(rows):
         if row.signature not in models:
             raise ValueError("Unseen test question schema: " + row.signature)
@@ -179,7 +193,9 @@ def evaluate(rows, models, args):
         layout = Layout(args.qubits, len(row.labels))
         memory, angles = bind(row.x, coef, layout)
         p = exact(memory, angles, layout)
+        began = time.perf_counter()
         counts = sample(memory, angles, layout, args.shots, rng)
+        sample_seconds += time.perf_counter() - began
         if len(counts) != layout.labels or counts.sum() != args.shots:
             raise RuntimeError("Invalid sampled label or shot count")
         q = counts / args.shots
@@ -203,13 +219,22 @@ def evaluate(rows, models, args):
                      prior_teacher_agreement=int(prior.argmax()) == int(teacher.argmax()),
                      prior_teacher_tv=float(abs(prior - teacher).sum() / 2),
                      teacher_tv=float(abs(q - teacher).sum() / 2))
+            if row.kind == "score":
+                r["score_expected_level_mae"] = float(abs((q - teacher) @ np.arange(layout.labels)))
+            elif row.kind == "noul":
+                r["noul_probability_mae"] = float(abs(q[1] - teacher[1]))
         if i in audits:
+            began = time.perf_counter()
             raw, resources = aer_counts(sim, memory, angles, layout, args.shots, args.seed + i)
+            aer_seconds += time.perf_counter() - began
             aer_tv = float(abs(raw / args.shots - p).sum() / 2)
             r["aer"] = {"counts": raw.tolist(), "tv_to_exact": aer_tv, "bound": bound, **resources}
             parity_ok &= aer_tv <= bound
         records.append(r)
     result = summary(records)
+    result["simulation"] = {"shots_per_decision": args.shots, "factorized_seconds": sample_seconds,
+                            "factorized_shots": args.shots * len(rows), "aer_contexts": len(audits),
+                            "aer_compile_and_run_seconds": aer_seconds, "aer_shots": args.shots * len(audits)}
     result["by_workflow"] = {w: summary([r for r in records if r["workflow"] == w])
                              for w in sorted({r["workflow"] for r in records})}
     result["by_type"] = {t: summary([r for r in records if r["type"] == t])
@@ -229,7 +254,14 @@ def evaluate(rows, models, args):
 
 
 def infer(args):
-    m, models = restore(Path(args.run))
+    root = Path(args.run)
+    m, models = restore(root)
+    report = json.loads((root / "report.json").read_text())
+    if (report.get("checkpoint_sha256") != m["sha256"]
+            or report["settings"]["qubits"] != m["width"]
+            or ("manifest_sha256" in report and report["manifest_sha256"] != digest(root / "model.json"))
+            or report["status"] not in ("PILOT_PASS", "PILOT_QUALITY_FAILED", "SMOKE_COMPLETE")):
+        raise ValueError("Require a frozen, verified checkpoint from a completed pilot")
     data = json.loads(Path(args.request).read_text())
     rng = np.random.default_rng(args.seed)
     answers = {}
@@ -257,7 +289,8 @@ def infer(args):
         else:
             answer["choice"] = pred
         answers[name] = answer
-    print(json.dumps({"version": VERSION, "synthetic_checkpoint": m["synthetic"], "shots": args.shots,
+    print(json.dumps({"version": VERSION, "synthetic_checkpoint": m["synthetic"], "pilot_status": report["status"],
+                      "shots": args.shots,
                       "engine": "Aer MPS" if sim else "factorized terminal sampler", "answers": answers}, indent=2))
     return 0
 
@@ -281,6 +314,7 @@ def main():
     parser.add_argument("--teacher-revision", default="main")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--v050-data", type=Path, help="Verified completed real v0.5.0 data directory")
+    modes.add_argument("--prefer-v050-data", type=Path, help="Reuse a finished cache, or start a bounded fresh pilot")
     modes.add_argument("--synthetic", action="store_true", help="Offline fixture for execution testing")
     parser.add_argument("--run", help="Frozen v0.6.0 checkpoint directory for inference")
     parser.add_argument("--request", help="JSON with state and questions; use with --run")
@@ -323,8 +357,14 @@ def main():
         with allocation(args.device, args.threads):
             if args.aer_contexts:
                 make_aer(args.threads)  # Fail before paying for teacher calls.
-            if args.v050_data:
-                sets, enc, report["source"] = cached(args.v050_data, limits, args.seed)
+            cache = args.v050_data
+            if args.prefer_v050_data:
+                if (args.prefer_v050_data / "manifest.json").is_file():
+                    cache = args.prefer_v050_data
+                else:
+                    print("CACHE preparation incomplete; starting bounded fresh pilot", flush=True)
+            if cache:
+                sets, enc, report["source"] = cached(cache, limits, args.seed)
             else:
                 sets, enc, report["source"] = fresh_data(args, limits)
             report["splits"] = {s: {"case_ids": sorted({r.case for r in rows}), "decisions": len(rows),
@@ -335,6 +375,7 @@ def main():
             checkpoint(root, models, args.qubits, enc, args.synthetic)
             manifest, models = restore(root)
             report["checkpoint_sha256"] = manifest["sha256"]
+            report["manifest_sha256"] = digest(root / "model.json")
             tick = stage("fit_and_freeze", tick)
         with allocation("cpu", args.threads):
             records, report["test"], gates = evaluate(sets["test"], models, args)

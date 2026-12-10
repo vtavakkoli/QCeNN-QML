@@ -4,17 +4,17 @@ This pilot trains a schema-specific quantum circuit student that returns typed a
 
 ## Run on qlm2
 
-From the repository root in the existing v0.5.0 environment, choose a **new output directory** on each run. The fast path can use a finished v0.5.0 preparation even while its later GPU training is still running. Check for `data/manifest.json`, which v0.5.0 publishes last. Use CPU fitting on a few allocated CPU threads for this path.
+From the repository root in the existing v0.5.0 environment, choose a **new output directory** on each run. The fast path can use a finished v0.5.0 preparation even while its later GPU training is still running. The command checks for `data/manifest.json`, which v0.5.0 publishes last. If preparation is still running, it starts a bounded live pilot on the CPU. Use CPU fitting on a few allocated CPU threads for this path.
 
 ```bash
 mkdir -p logs
 nohup timeout -s INT -k 20s 20m .venv-qcenn/bin/python -u experiments/launch_qcenn_laya_v060.py \
-  --v050-data results/qcenn-laya-v050-full/data --device cpu --threads 4 \
+  --prefer-v050-data results/qcenn-laya-v050-full/data --device cpu --threads 4 \
   --qubits 24 --root results/qcenn-laya-v060-fast > logs/laya-v060-fast.log 2>&1 &
 tail -f logs/laya-v060-fast.log
 ```
 
-For a fresh run, omit `--v050-data`. With one free allocated GPU, use `--device cuda:0`. CPU also supports the real teacher. Existing v0.5.0 GPU leases are respected. In addition to NumPy and Qiskit Aer, the pilot needs `threadpoolctl`. A fresh live run requires the Laya Python SDK, datasets, huggingface_hub, PyTorch and access to their public model/data snapshots. A cold download can dominate wall time. Use `--dataset-revision SHA --teacher-revision SHA` to repeat specific live snapshots.
+For strict cache-only execution, use `--v050-data` in place of `--prefer-v050-data`. For an unconditional fresh run, omit both flags. With one free allocated GPU, use `--device cuda:0`. CPU also supports the real teacher. Existing v0.5.0 GPU leases are respected. In addition to NumPy and Qiskit Aer, the pilot needs `threadpoolctl`. A fresh live run requires the Laya Python SDK, datasets, huggingface_hub, PyTorch and access to their public model/data snapshots. A cold download can dominate wall time. Use `--dataset-revision SHA --teacher-revision SHA` to repeat specific live snapshots.
 
 The default selects **64 train, 12 validation and 8 test cases per workflow**. All five answers from a case stay together. For a fresh run only eight train and eight test cases per workflow go through Laya (64 cases total). Predictions are saved atomically per input, keyed by checkpoint revision, dataset revision and SDK version. For other training cases the student fits the benchmark's soft targets. An imported cache uses all available teacher targets on the selected cases. Where both are available, the fitting target is their equal mixture. Validation uses the same target rule. The report lists every split case ID, actual teacher coverage and data source.
 

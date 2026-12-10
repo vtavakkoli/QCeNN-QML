@@ -8,6 +8,8 @@ import numpy as np
 import unittest
 from tempfile import TemporaryDirectory
 
+from qcenn_qml.laya_cases import SPLITS, TEACHER, DATASET, WORKFLOWS
+from qcenn_qml.laya_pilot_data import cached, digest
 from qcenn_qml.laya_v060 import Layout, aer_counts, bind, emit_gates, exact, fit, sample
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,3 +129,33 @@ class TestLayaPilot(unittest.TestCase):
             f.write(b"x")
         bad = subprocess.run(args + ["--run", str(root), "--request", str(request)], capture_output=True)
         assert bad.returncode and b"checksum" in bad.stderr
+
+    def test_import_verified_v050_rows(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            records, arrays = {}, {}
+            for split in SPLITS:
+                rec = [{"case": f"{split}-{w}-{i}", "workflow": w, "question": "triage",
+                        "type": "choice", "labels": ["a", "b", "c"]} for w in WORKFLOWS for i in range(3)]
+                records[split] = rec
+                n = len(rec)
+                soft = np.tile([.3, .5, .2, 0.], (n, 1))
+                for key, arr in dict(whole=np.zeros((n, 32)), case=[r["case"] for r in rec],
+                                     gold=soft, teacher=soft, labels=np.ones(n), counts=np.full(n, 3)).items():
+                    arrays[split + "_" + key] = arr
+            np.savez(root / "data.npz", **arrays)
+            (root / "records.json").write_text(json.dumps(records))
+            manifest = {"version": "qcenn-laya-v0.50", "synthetic": False, "dataset": DATASET,
+                        "dataset_revision": "fixture-revision", "teacher": {"repo": TEACHER, "revision": "fixture"},
+                        "encoding": {"features": 32, "blocks": 2, "max_bytes": 4096},
+                        "data_sha256": digest(root / "data.npz"), "records_sha256": digest(root / "records.json")}
+            (root / "manifest.json").write_text(json.dumps(manifest))
+            sets, enc, source = cached(root, (2, 1, 1), 42)
+            self.assertEqual(source["mode"], "v050_cache")
+            self.assertEqual(enc["features"], 32)
+            self.assertEqual([len(sets[s]) for s in SPLITS], [8, 4, 4])
+            np.testing.assert_allclose(sets["test"][0].teacher, [.3, .5, .2])
+            with (root / "data.npz").open("ab") as f:
+                f.write(b"x")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                cached(root, (2, 1, 1), 42)

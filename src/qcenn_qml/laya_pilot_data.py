@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 
 import numpy as np
 
-from .laya_cases import DATASET, SPLITS, TEACHER, collect_teacher, official_cases, probs, synthetic_cases
+from .laya_cases import DATASET, SPLITS, TEACHER, WORKFLOWS, collect_teacher, official_cases, probs, synthetic_cases
 from .laya_encoding import canonical, encode, schema
 
 
@@ -81,6 +81,8 @@ def cached(path, limits, seed):
     with np.load(path / "data.npz", allow_pickle=False) as z:
         for i, split in enumerate(SPLITS):
             rec = records[split]
+            if {r["workflow"] for r in rec} != set(WORKFLOWS):
+                raise ValueError("Incomplete official workflow coverage in v0.5.0 cache")
             ids = selected(((r["workflow"], r["case"]) for r in rec), limits[i], seed + i)
             names = ("case", "whole", "gold", "labels", "teacher", "counts")
             case, x, gold, label, teacher, counts = [z[split + "_" + n] for n in names]
@@ -95,6 +97,8 @@ def cached(path, limits, seed):
                     raise ValueError("Misaligned v0.5.0 cache")
                 if r["case"] in ids:
                     n = int(counts[j])
+                    if not (2 <= n <= 16 and 0 <= label[j] < n and np.isfinite(x[j]).all()):
+                        raise ValueError("Invalid cached feature or label")
                     rows.append(Decision(r["case"], r["workflow"], r["question"], r["type"], r["labels"],
                                          x[j].astype(float), distribution(gold[j, :n], n), int(label[j]),
                                          distribution(teacher[j, :n], n)))
@@ -134,6 +138,8 @@ def fresh_data(args, limits):
     if not args.synthetic:
         from huggingface_hub import snapshot_download
         import laya
+        import torch
+        torch.set_num_threads(args.threads)
         revision = api.model_info(TEACHER, revision=args.teacher_revision).sha
         if not revision:
             raise RuntimeError("Teacher revision missing")
