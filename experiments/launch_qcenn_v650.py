@@ -66,8 +66,19 @@ def main():
             for i,(n,proc,stop) in list(slots.items()):
                 rc=proc.poll()
                 if rc is None:
-                    if now>=stop: raise TimeoutError(n)
-                    continue
+                    if now<stop: continue
+                    if not partial: raise TimeoutError(n)
+                    # Preserve other completed diagnostics if a single
+                    # evaluation exceeds its worker budget.
+                    for sig in (signal.SIGTERM,signal.SIGKILL):
+                        if proc.poll() is not None: break
+                        try: os.killpg(proc.pid,sig)
+                        except ProcessLookupError: pass
+                        try: proc.wait(timeout=5)
+                        except subprocess.TimeoutExpired: pass
+                    if proc.poll() is None: raise TimeoutError("Unreaped "+n)
+                    failed[n]="TIMEOUT"; del slots[i]
+                    print("TIMEOUT",n,flush=True); continue
                 print("EXIT",n,rc,flush=True); del slots[i]
                 if rc:
                     failed[n]=rc

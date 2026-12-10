@@ -23,6 +23,8 @@ def dump(p,v):
     p=Path(p); t=p.with_suffix(".tmp"); t.write_text(json.dumps(v,indent=2,allow_nan=False)+"\n"); t.replace(p)
 def save(p,v):
     p=Path(p); t=p.with_suffix(".tmp"); torch.save(v,t); t.replace(p)
+def item_hash(item):
+    return hashlib.sha256(json.dumps([item["question"],item["choices"],int(item["gold"])],ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
 def chat(tok,prompt):
     text=tok.apply_chat_template([{"role":"user","content":prompt}],tokenize=False,add_generation_prompt=True,enable_thinking=False)
     return tok.encode(text,add_special_tokens=False)
@@ -259,7 +261,7 @@ def evaluate(a):
         l=chat(tok,mc_prompt(item,True)+" Reply with only the letter.")
         scores=[score(m,p,tok.encode(c,add_special_tokens=False),a.eval_context,a.device,a.batch) for c in item["choices"]]
         labels=[score(m,l,tok.encode(chr(65+j),add_special_tokens=False),a.eval_context,a.device,a.batch) for j in range(len(scores))]
-        rows.append({"id":str(item["id"]),"gold":int(item["gold"]),"scores":scores,"label_scores":labels,
+        rows.append({"id":str(item["id"]),"gold":int(item["gold"]),"item_sha256":item_hash(item),"scores":scores,"label_scores":labels,
           "correct":int(np.argmax(scores))==item["gold"],"label_correct":int(np.argmax(labels))==item["gold"],
           "prompt_tokens":len(p),"rolling_context":a.eval_context,"prefix_truncated":len(p)>a.eval_context})
         if (i+1)%5==0: print("EVAL",a.task,i+1,len(items),flush=True)
@@ -286,7 +288,7 @@ def teacher_eval(a):
     out=root/("teacher-"+a.task); out.mkdir(exist_ok=False)
     with hybrid_kernel(model,bank,list(range(24)),calls):
         for i,(item,sr) in enumerate(zip(items,student["rows"],strict=True)):
-            if str(item["id"])!=sr["id"] or int(item["gold"])!=sr["gold"] or sr["rolling_context"]!=a.eval_context:
+            if str(item["id"])!=sr["id"] or item_hash(item)!=sr["item_sha256"] or int(item["gold"])!=sr["gold"] or sr["rolling_context"]!=a.eval_context:
                 raise RuntimeError("Paired question or context mismatch")
             cache={}
             def continuation(prefix,answer):
@@ -395,8 +397,29 @@ def verify(a):
         empirical=np.zeros(1<<k)
         for v,n in values.items(): empirical[v>>(m.bits-k)]+=n/a.shots
         tv=float(np.sum(abs(empirical-np.array(probs)))/2)
-        full={"executed":True,"shots":a.shots,"prefix_bits":k,"prefix_tv":tv,"invalid_shots":sum(n for v,n in values.items() if v>=m.vocab),
-              "agreement":tv<=min(.5,2*math.sqrt((1<<k)/a.shots)) and all(v<m.vocab for v in values),"transpiled_gates":len(compiled.data)}
+        # Also compare every bit and trailing nibble. A leading-prefix-only
+        # comparison would miss errors in later controlled rotations.
+        reference_shots=8192
+        initial=torch.tensor(state,dtype=m.bias.dtype)[None,:]
+        ref_samples=[]
+        for i in range(0,reference_shots,256):
+            ref_samples.extend(m.sample(initial.expand(256,-1),a.seed+1000+i).tolist())
+        samples=np.array(ref_samples,dtype=np.int64)
+        bit_err=[]
+        for j in range(m.bits):
+            empirical_bit=sum(n for v,n in values.items() if (v>>j)&1)/a.shots
+            bit_err.append(abs(empirical_bit-float(((samples>>j)&1).mean())))
+        tail_ref=np.bincount(samples&((1<<k)-1),minlength=1<<k)/reference_shots
+        tail_emp=np.zeros(1<<k)
+        for v,n in values.items(): tail_emp[v&((1<<k)-1)]+=n/a.shots
+        tail_tv=float(abs(tail_ref-tail_emp).sum()/2)
+        bit_threshold=min(.5,max(.03,4*math.sqrt(.25*(1/a.shots+1/reference_shots))))
+        tv_threshold=min(.5,2*math.sqrt((1<<k)*(1/a.shots+1/reference_shots)))
+        full={"executed":True,"shots":a.shots,"prefix_bits":k,"prefix_tv":tv,"suffix_tv":tail_tv,
+              "reference_trajectory_samples":reference_shots,"max_bit_marginal_error":max(bit_err),"bit_error_threshold":bit_threshold,
+              "coarse_tv_threshold":tv_threshold,"invalid_shots":sum(n for v,n in values.items() if v>=m.vocab),
+              "agreement":tv<=tv_threshold and tail_tv<=tv_threshold and max(bit_err)<=bit_threshold and all(v<m.vocab for v in values),
+              "transpiled_gates":len(compiled.data)}
     segment_pass=memory_error<2e-5 and max(errors)<2e-5 and abs(joint-ref)<2e-5
     dump(root/"circuit-report.json",{"status":"COMPLETE","logical_qubits":width,"logical_operations":len(circuit.data),
        "memory_state_max_error":memory_error,"max_bit_probability_error":max(errors),"target_probability_error":abs(joint-ref),
