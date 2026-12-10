@@ -24,6 +24,8 @@ The first 24-qubit CPU pilot matched 103 of 160 held-out Laya answers (64.4%, ca
 
 For a separate confirmation, pass `--train-per-workflow 240 --exclude-pilot-cases`. This uses 960 training cases, excludes the original 32 pilot cases before sampling the official test split, and retains the original thresholds. The report lists the excluded IDs. With a completed v0.5.0 cache this fits with Laya targets on all 960 training cases. With fresh data the default teacher budget remains 64 cases.
 
+The 24-qubit confirmation matched 104 of 160 Laya answers (65.0%, case-bootstrap interval 56.9–72.5%). The training prior matched 48.1%. Mean teacher TV was 0.187. The run passed independent Aer checks and finished with `PILOT_QUALITY_FAILED`. CPU timings were 609.52 s for preparation, 0.255 s for fitting and freezing, and 0.713 s for evaluation. All 32 confirmation cases were distinct from the first pilot. [Confirmation report and trained checkpoint](https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48554265976)
+
 ## Model and interpretation
 
 Each memory wire receives a feature-dependent RY. A CX chain computes each cell's parity. A prefix-controlled RY binds the fitted angle on each output wire and another controlled rotation flips its outcome on odd parity for legal branches. All output measurements are terminal. The feature hash, angle fitting, circuit construction, simulation and label decoding run on conventional hardware. The design has limited entanglement and admits efficient classical simulation. It does not execute Laya's original weights or establish quantum advantage.

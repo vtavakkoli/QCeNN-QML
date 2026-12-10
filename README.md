@@ -344,3 +344,7 @@ Shot-aware classical adapter fine-tuning with ideal binomial noise, clean preser
 ## QCeNN-32 V5.3
 
 Batched sampled experiments for all recurrent heads across test windows, all six full-attention layers, and budget-gated full-model hybrid arithmetic. See [V5.3 experiment protocol and boundaries](docs/QCENN32_V53.md).
+
+## QCeNN-Laya typed decisions
+
+[QCeNN-Laya v0.6.0](docs/QCeNN_LAYA_V060.md) trains and checks a 24–32-qubit circuit student on LRZ. The guide includes the v0.5.0 cache import, measured speed, held-out agreement with Laya and frozen-checkpoint inference.
