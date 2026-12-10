@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qcenn-laya"
+version = "1.0.0"
+description = "QCeNN-Laya: towards quantum-native decision intelligence"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Vahid Tavakkoli"}, {name = "Kabeh Mohsenzadegan"}]
+license = "LicenseRef-QCeNN-QML-NC-Commercial"
+license-files = ["LICENSE", "NOTICE.md"]
+dependencies = ["numpy>=1.26,<3", "torch>=2.2", "qiskit>=1.2,<3", "qiskit-aer>=0.15,<1"]
+keywords = ["quantum-machine-learning", "qiskit", "knowledge-distillation", "decision-intelligence", "qcenn", "laya"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "threadpoolctl>=3"]
+training = ["datasets", "huggingface_hub", "threadpoolctl>=3"]
+
+[project.scripts]
+qcenn-laya = "qcenn_laya.cli:main"
+
+[project.urls]
+Repository = "https://github.com/vtavakkoli/QCeNN-QML"
+Documentation = "https://github.com/vtavakkoli/QCeNN-QML/tree/main/packages/qcenn-laya"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

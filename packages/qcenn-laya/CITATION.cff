@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "Please cite this software and retain the mandatory QCeNN-QML attribution. See LICENSE."
+type: software
+title: "QCeNN-Laya: Towards Quantum-Native Decision Intelligence"
+authors:
+  - family-names: Tavakkoli
+    given-names: Vahid
+  - family-names: Mohsenzadegan
+    given-names: Kabeh
+version: "1.0.0"
+repository-code: "https://github.com/vtavakkoli/QCeNN-QML"
+url: "https://github.com/vtavakkoli/QCeNN-QML/tree/main/packages/qcenn-laya"
