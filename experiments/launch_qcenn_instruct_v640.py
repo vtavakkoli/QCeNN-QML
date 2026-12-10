@@ -92,7 +92,7 @@ def main():
             r=read(root/("eval-"+t)/"report.json")
             if r["status"]!="COMPLETE" or r["selection_sha256"]!=sha(root/"selection.json"): raise RuntimeError("Benchmark provenance")
             tasks[t]=r["summary"]
-        dump(root/"report.json",{"status":"COMPLETE_DIAGNOSTIC","selection":read(root/"selection.json"),"tasks":tasks,"aer":read(root/"aer.json"),
+        dump(root/"report.json",{"status":"COMPLETE_DIAGNOSTIC","selection":read(root/"selection.json"),"tasks":tasks,"aer":read(root/"aer.json"),"instruction_evaluation":read(root/"instruction-eval.json"),
              "protocol":"Frozen instruction LM; mean token answer-text continuation likelihood, secondary letter likelihood; skipped prompts count as wrong; not official leaderboard. Benchmarks not used for adapter training; pretrained-model contamination unknown. Exact statevector adapter inference, not physical QPU."})
         report["status"]="COMPLETE"
     except BaseException as e:

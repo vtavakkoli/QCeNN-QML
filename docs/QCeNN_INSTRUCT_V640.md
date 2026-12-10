@@ -13,3 +13,5 @@ For a smaller smoke run use a new --root, --gpus 1 --qubits 4 --replicates 1 --e
 PYTHONPATH=src:scripts .venv-qcenn/bin/python scripts/run_qcenn_instruct_v640.py generate --root results/qcenn-instruct-v640 --kind quantum --prompt 'Explain photosynthesis in three sentences.' --new-tokens 64
 ```
 The residual is only at the final hidden state; it does not replace transformer attention or its KV cache. An improved benchmark result is not proof of quantum advantage. No full QPU execution; real language competence derives primarily from the frozen pretrained backbone. This implementation has not been run on LRZ yet.
+
+FastEval reuses one backbone forward per candidate batch across all three variants. The eighth evaluation worker also records assistant-token validation loss for the unmodified model and both selected adapters, three qualitative greedy chat examples, and an explicit Aer Z-expectation agreement flag (0.08 max absolute sampling-error threshold). These validation results are not an untouched instruction test.\n

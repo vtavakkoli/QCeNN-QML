@@ -27,7 +27,11 @@ def tokenizer(meta):
     if t.pad_token_id is None or t.chat_template is None: raise RuntimeError("Need pad token and chat template")
     return t
 def ids(t,msg,gen=False):
-    return t.apply_chat_template(msg,tokenize=True,add_generation_prompt=gen)
+    result=t.apply_chat_template(msg,tokenize=True,add_generation_prompt=gen)
+    if hasattr(result,"keys"): result=result["input_ids"]
+    if hasattr(result,"tolist"): result=result.tolist()
+    if result and isinstance(result[0],list): result=result[0]
+    return list(result)
 def prepare(a):
     from huggingface_hub import HfApi
     from datasets import load_dataset
@@ -120,25 +124,27 @@ def restore(root,m,kind,device):
     ad=Adapter(m.config.hidden_size,r["qubits"],kind).to(device)
     ad.load_state_dict(torch.load(p,map_location=device,weights_only=True)); return ad.eval()
 @torch.no_grad()
-def score_candidates(m,ad,t,question,choices,device,max_context,batch_size):
+def score_candidates(m,adapters,t,question,choices,device,max_context,batch_size):
     # Score the answer text with a fixed shared chat prefix, without
     # inserting a gold answer into the prompt. Label score is separate.
     prompt=question+"\n"+"\n".join(f"{chr(65+i)}. {c}" for i,c in enumerate(choices))+"\nGive the correct answer."
     prefix=ids(t,[{"role":"user","content":prompt}],True)
-    result=[]
+    result={name:[] for name in adapters}
     for variants in (choices,[chr(65+i) for i in range(len(choices))]):
         rows=[]
         for c in variants:
             ans=t.encode(" "+c,add_special_tokens=False)
             if not ans or len(prefix)+len(ans)>max_context: return None
             rows.append({"ids":prefix+ans,"start":len(prefix)})
-        scores=[]
+        scores={name:[] for name in adapters}
         for i in range(0,len(rows),batch_size):
             x,mask,y=batch(rows[i:i+batch_size],t.pad_token_id,device); y=y[:,1:]
-            h=hidden(m,x,mask)[:,:-1]; valid=y!=-100
-            l=F.cross_entropy(logits(m,ad,h[valid]),y[valid],reduction="none")
-            for n in valid.sum(1).tolist(): scores.append(-float(l[:n].mean())); l=l[n:]
-        result.append(scores)
+            h=hidden(m,x,mask)[:,:-1]; valid=y!=-100; features=h[valid]; target=y[valid]
+            lengths=valid.sum(1).tolist()
+            for name,ad in adapters.items():
+                l=F.cross_entropy(logits(m,ad,features),target,reduction="none")
+                scores[name].extend([-float(chunk.mean()) for chunk in l.split(lengths)])
+        for name in adapters: result[name].append(scores[name])
     return result
 def evaluate(a):
     from types import SimpleNamespace
@@ -152,9 +158,10 @@ def evaluate(a):
     rows=[]
     for j,item in enumerate(items):
         r={"id":str(item["id"]),"gold":int(item["gold"]),"choices":len(item["choices"]),"models":{}}
-        for name,ad in adapters.items():
-            s=score_candidates(m,ad,t,item["question"],item["choices"],a.device,a.max_context,a.batch)
-            if s is None: r["models"][name]={"eligible":False}; continue
+        scores=score_candidates(m,adapters,t,item["question"],item["choices"],a.device,a.max_context,a.batch)
+        for name in adapters:
+            if scores is None: r["models"][name]={"eligible":False}; continue
+            s=scores[name]
             r["models"][name]={"eligible":True,"text_correct":int(np.argmax(s[0]))==r["gold"],
                "label_correct":int(np.argmax(s[1]))==r["gold"],"text_scores":s[0],"label_scores":s[1]}
         rows.append(r)
@@ -166,18 +173,21 @@ def evaluate(a):
                         "label_accuracy":sum(r["label_correct"] for r in eligible)/len(rows)}
     dump(out/"report.json",{"status":"COMPLETE","task":a.task,"version":VERSION,"manifest":manifest,
           "selection_sha256":sha(root/"selection.json"),"summary":summary,"rows":rows})
-def generate(a):
-    root=Path(a.root); meta=read(root/"data.json"); m=base_model(meta,a.device); t=tokenizer(meta)
-    ad=None if a.kind=="base" else restore(root,m,a.kind,a.device)
-    x=torch.tensor([ids(t,[{"role":"user","content":a.prompt}],True)],device=a.device)
+@torch.no_grad()
+def chat_generate(m,ad,t,prompt,device,new_tokens):
+    x=torch.tensor([ids(t,[{"role":"user","content":prompt}],True)],device=device)
     past=None; y=[]
     with torch.no_grad():
-        for _ in range(a.new_tokens):
+        for _ in range(new_tokens):
             r=m.model(input_ids=x,past_key_values=past,use_cache=True,return_dict=True); past=r.past_key_values
             x=logits(m,ad,r.last_hidden_state[:,-1]).argmax(-1)[:,None]; v=int(x.item())
             if v==t.eos_token_id or v in t.all_special_ids: break
             y.append(v)
-    print(t.decode(y,skip_special_tokens=True),flush=True)
+    return t.decode(y,skip_special_tokens=True)
+def generate(a):
+    root=Path(a.root); meta=read(root/"data.json"); m=base_model(meta,a.device); t=tokenizer(meta)
+    ad=None if a.kind=="base" else restore(root,m,a.kind,a.device)
+    print(chat_generate(m,ad,t,a.prompt,a.device,a.new_tokens),flush=True)
 def verify(a):
     from qiskit_aer import AerSimulator
     root=Path(a.root); meta=read(root/"data.json"); m=base_model(meta,a.device); t=tokenizer(meta)
@@ -196,7 +206,15 @@ def verify(a):
             got+=n*np.array([1-2*((v>>j)&1) for j in range(ad.qubits)])
         if sum(counts.values())!=4096: raise RuntimeError("Shot accounting")
         records.append({"qubits":ad.qubits,"shots":4096,"max_z_error":float(abs(got/4096-ref).max()),"gates":dict(qc.count_ops())})
-    dump(root/"aer.json",{"status":"COMPLETE","records":records,"physical_qpu":False})
+    dump(root/"aer.json",{"status":"COMPLETE","records":records,"physical_qpu":False,"max_z_error":max(r["max_z_error"] for r in records),"sampling_agreement":all(r["max_z_error"]<=.08 for r in records)})
+    adapters={"base":None,"quantum":ad,"classical":restore(root,m,"classical",a.device)}
+    a.batch=4; valid=read(root/"test_sft.json")
+    heldout={name:val(m,adapter,valid,t.pad_token_id,a) for name,adapter in adapters.items()}
+    prompts=["Explain photosynthesis in three sentences.","Write a Python function that returns the larger of two numbers.","Nenne drei Vorteile des öffentlichen Verkehrs auf Deutsch."]
+    chats=[]
+    for prompt in prompts:
+        chats.append({"prompt":prompt,"outputs":{name:chat_generate(m,adapter,t,prompt,a.device,64) for name,adapter in adapters.items()}})
+    dump(root/"instruction-eval.json",{"status":"COMPLETE","assistant_token_validation_nll":heldout,"generation_examples":chats,"scope":"selection validation split, not independent test; qualitative examples are not scored instruction-following benchmarks"})
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","eval","generate","verify"))
     p.add_argument("--root",required=True); p.add_argument("--model",default=MODEL); p.add_argument("--model-revision",default="main"); p.add_argument("--dataset-revision",default="main")
