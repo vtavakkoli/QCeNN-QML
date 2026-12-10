@@ -31,6 +31,7 @@ class QuantumDecoder(nn.Module):
         for j in reversed(range(qubits)): perm=perm^(((perm>>j)&1)<<((j+1)%qubits))
         self.register_buffer("perm",perm,persistent=False)
         self.register_buffer("inverse_perm",torch.argsort(perm),persistent=False)
+        self.register_buffer("bound_token_angles",None,persistent=False)
 
     def ry(self,s,a):
         for j in range(self.qubits):
@@ -43,7 +44,14 @@ class QuantumDecoder(nn.Module):
         return s
 
     def angles(self,ids):
+        if self.bound_token_angles is not None: return self.bound_token_angles[ids]
         return math.pi*torch.tanh(self.token_angles[ids])
+
+    @torch.no_grad()
+    def freeze_gate_table(self):
+        """Bind static token rotation coefficients once, not a neural forward."""
+        self.bound_token_angles=math.pi*torch.tanh(self.token_angles.detach())
+        return self
 
     def encode(self,ids=None,bridge=None):
         if (ids is None)==(bridge is None): raise ValueError("Exactly one encoding input")

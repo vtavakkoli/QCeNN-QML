@@ -204,10 +204,14 @@ def train(a):
 
 def restore(root,device):
     root=Path(root); meta=read(root/"cache.json"); sel=read(root/"selection.json")
+    if (root/"manifest.json").is_file():
+        manifest=read(root/"manifest.json")
+        for name,digest in manifest["files"].items():
+            if sha(root/name)!=digest: raise RuntimeError("Standalone artifact hash: "+name)
     p=root/sel["name"]/"quantum-only.pt"
     if sel["cache_sha256"]!=meta["cache_sha256"] or sha(p)!=sel["checkpoint_sha256"]: raise RuntimeError("Checkpoint provenance")
     m=model_from(meta,sel["qubits"]).to(device)
-    m.load_state_dict(torch.load(p,map_location=device,weights_only=True),strict=True); return m.eval(),meta
+    m.load_state_dict(torch.load(p,map_location=device,weights_only=True),strict=True); return m.eval().freeze_gate_table(),meta
 
 def export_student(root):
     root=Path(root); sel=read(root/"selection.json"); meta=read(root/"cache.json")
@@ -263,6 +267,57 @@ def evaluate(a):
     dump(out/"report.json",{"version":VERSION,"status":"COMPLETE_DIAGNOSTIC","task":a.task,"manifest":manifest,
        "selection_sha256":sha(root/"selection.json"),"n":len(rows),"accuracy":sum(r["correct"] for r in rows)/len(rows),
        "label_accuracy":sum(r["label_correct"] for r in rows)/len(rows),"rows":rows})
+
+@torch.no_grad()
+def teacher_eval(a):
+    """Separate teacher-only comparison; never called by student inference."""
+    from qcenn_qml.qwen35_fast_eval import load_model,check_calls
+    from qcenn_qml.qwen35_hybrid import load_bank,hybrid_kernel
+    from evaluate_qwen35_reference import get_task,mc_prompt
+    root=Path(a.root); meta=read(root/"cache.json"); ck=Path(a.teacher_checkpoint)
+    if sha(ck)!=meta["teacher_sha256"]: raise RuntimeError("Wrong teacher checkpoint")
+    student=read(root/("eval-"+a.task)/"report.json")
+    if student["selection_sha256"]!=sha(root/"selection.json"): raise RuntimeError("Student benchmark provenance")
+    items,manifest=get_task(a.task,SimpleNamespace(limit=a.limit,seed=a.benchmark_seed,gpqa_csv=None))
+    if manifest!=student["manifest"] or len(items)!=len(student["rows"]): raise RuntimeError("Benchmark manifest changed")
+    tok,model,rev,_,_=load_model(SimpleNamespace(model=MODEL,revision=meta["revision"],seed=a.seed,threads=a.threads,device=a.device))
+    bank=load_bank(model,ck,MODEL,rev,a.device)
+    V=meta["vocab"]; rows=[]; calls={}
+    out=root/("teacher-"+a.task); out.mkdir(exist_ok=False)
+    with hybrid_kernel(model,bank,list(range(24)),calls):
+        for i,(item,sr) in enumerate(zip(items,student["rows"],strict=True)):
+            if str(item["id"])!=sr["id"] or int(item["gold"])!=sr["gold"] or sr["rolling_context"]!=a.eval_context:
+                raise RuntimeError("Paired question or context mismatch")
+            cache={}
+            def continuation(prefix,answer):
+                history=list(prefix); values=[]
+                for token in answer:
+                    tail=tuple(history[-a.eval_context:])
+                    if tail not in cache:
+                        x=torch.tensor([tail],device=a.device)
+                        z=model(input_ids=x,use_cache=False,logits_to_keep=1).logits[0,-1,:V].float()
+                        cache[tail]=z.log_softmax(-1)
+                    values.append(float(cache[tail][token]))
+                    history.append(token)
+                if not values: raise RuntimeError("Empty option")
+                return float(np.mean(values))
+            p=chat(tok,mc_prompt(item,letters=a.task!="piqa"))
+            l=chat(tok,mc_prompt(item,True)+" Reply with only the letter.")
+            scores=[continuation(p,tok.encode(c,add_special_tokens=False)) for c in item["choices"]]
+            labels=[continuation(l,tok.encode(chr(65+j),add_special_tokens=False)) for j in range(len(scores))]
+            correct=int(np.argmax(scores))==item["gold"]; label=int(np.argmax(labels))==item["gold"]
+            rows.append({"id":sr["id"],"teacher_correct":bool(correct),"student_correct":sr["correct"],
+                "teacher_label_correct":bool(label),"student_label_correct":sr["label_correct"]})
+            if (i+1)%5==0: print("TEACHER_EVAL",a.task,i+1,len(items),flush=True)
+            dump(out/"partial.json",{"rows":rows})
+    check_calls(list(range(24)),calls)
+    n=len(rows); wins=sum(r["student_correct"] and not r["teacher_correct"] for r in rows); losses=sum(r["teacher_correct"] and not r["student_correct"] for r in rows)
+    d=wins+losses; p=min(1.,2*sum(math.comb(d,j) for j in range(min(wins,losses)+1))/2**d) if d else 1.
+    dump(out/"report.json",{"version":VERSION,"status":"COMPLETE_DIAGNOSTIC","task":a.task,"n":n,
+        "teacher_accuracy":sum(r["teacher_correct"] for r in rows)/n,"student_accuracy":sum(r["student_correct"] for r in rows)/n,
+        "teacher_label_accuracy":sum(r["teacher_label_correct"] for r in rows)/n,"student_label_accuracy":sum(r["student_label_correct"] for r in rows)/n,
+        "student_wins":wins,"teacher_wins":losses,"mcnemar_exact_p_unadjusted":p,
+        "teacher_checkpoint_sha256":meta["teacher_sha256"],"student_report_sha256":sha(root/("eval-"+a.task)/"report.json"),"rows":rows})
 
 @torch.no_grad()
 def generate(a):
@@ -349,7 +404,7 @@ def verify(a):
        "scope":"Real RY/CX and controlled RY gates, full next-token circuit terminal measurements; conditional segment injection simulator only; no physical QPU"})
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","eval","generate","verify","export"))
+    p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","eval","teacher-eval","generate","verify","export"))
     p.add_argument("--root",required=True); p.add_argument("--teacher-checkpoint"); p.add_argument("--teacher-sha",default=REFERENCE_SHA)
     p.add_argument("--chat-file"); p.add_argument("--chat-revision"); p.add_argument("--examples",type=int,default=128); p.add_argument("--validation",type=int,default=32)
     p.add_argument("--max-length",type=int,default=256); p.add_argument("--context",type=int,default=16); p.add_argument("--max-memory",type=int,default=8)
@@ -364,7 +419,7 @@ def main():
     p.add_argument("--full-aer",action="store_true"); p.add_argument("--shots",type=int,default=1024); p.add_argument("--engine",choices=("exact","aer"),default="exact")
     a=p.parse_args(); torch.set_num_threads(a.threads)
     if min(a.examples,a.validation,a.context,a.max_length,a.topk,a.targets_per_example,a.stage_steps,a.final_steps,a.batch,a.eval_interval,a.eval_context,a.limit,a.threads,a.shots)<1 or not 0<=a.distill_weight<=1 or not 3<=a.max_memory<=10 or a.lr<=0: p.error("Invalid budget")
-    if a.action=="prepare" and not a.teacher_checkpoint: p.error("--teacher-checkpoint required")
+    if a.action in ("prepare","teacher-eval") and not a.teacher_checkpoint: p.error("--teacher-checkpoint required")
     if a.action=="export": export_student(a.root)
-    else: {"prepare":prepare,"train":train,"eval":evaluate,"generate":generate,"verify":verify}[a.action](a)
+    else: {"prepare":prepare,"train":train,"eval":evaluate,"teacher-eval":teacher_eval,"generate":generate,"verify":verify}[a.action](a)
 if __name__=="__main__": main()

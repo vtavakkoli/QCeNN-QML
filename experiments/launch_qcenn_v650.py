@@ -25,6 +25,7 @@ def main():
     p.add_argument("--lr",type=float,default=.003); p.add_argument("--distill-weight",type=float,default=.5)
     p.add_argument("--max-stage-delta",type=float,default=.15); p.add_argument("--max-teacher-delta",type=float,default=.3); p.add_argument("--strict-stages",action="store_true")
     p.add_argument("--eval-context",type=int,default=64); p.add_argument("--limit",type=int,default=50); p.add_argument("--tasks",nargs="+",choices=TASKS,default=list(TASKS))
+    p.add_argument("--skip-teacher-eval",action="store_true"); p.add_argument("--max-benchmark-drop",type=float,default=.02)
     p.add_argument("--timeout",type=int,default=3600); p.add_argument("--total-timeout",type=int,default=10800); p.add_argument("--full-aer",action="store_true")
     a=p.parse_args()
     if not a.prepared_from and not a.teacher_checkpoint: p.error("Provide verified hybrid teacher checkpoint or prepared cache")
@@ -116,15 +117,27 @@ def main():
                 if r["selection_sha256"]!=sha(root/"selection.json"): raise RuntimeError("Benchmark provenance")
                 tasks[t]={k:v for k,v in r.items() if k!="rows"}
             else: tasks[t]={"status":"FAILED","exit_code":failed.get("eval-"+t)}
+        paired={}
+        if a.teacher_checkpoint and not a.skip_teacher_eval:
+            jobs=[("teacher-"+t,["teacher-eval","--task",t,"--teacher-checkpoint",str(Path(a.teacher_checkpoint).resolve()),"--limit",a.limit,"--eval-context",a.eval_context]) for t in a.tasks if tasks[t].get("status")=="COMPLETE_DIAGNOSTIC"]
+            failed.update(stage("teacher-comparison",jobs,partial=True))
+            for t in a.tasks:
+                path=root/("teacher-"+t)/"report.json"
+                if path.exists() and "teacher-"+t not in failed:
+                    r=read(path)
+                    if r["teacher_checkpoint_sha256"]!=meta["teacher_sha256"] or r["student_report_sha256"]!=sha(root/("eval-"+t)/"report.json"): raise RuntimeError("Teacher comparison provenance")
+                    paired[t]={k:v for k,v in r.items() if k!="rows"}
+        benchmark_delta=(sum((r["student_accuracy"]-r["teacher_accuracy"])*r["n"] for r in paired.values())/sum(r["n"] for r in paired.values())) if paired else None
+        benchmark_ok=len(paired)==len(a.tasks) and benchmark_delta>=-a.max_benchmark_drop
         c=read(root/"circuit-report.json") if (root/"circuit-report.json").exists() else {}
         quality=best["all_stage_gates"] and best["final_quality_gate"]
         circuit_ok=c.get("segment_agreement",False) and c.get("full_circuit",{}).get("agreement",False)
         # A trained architecture is not a capability-preserving conversion
         # unless all preregistered gates AND actual full-width sampling pass.
-        status="QUALITY_PASS" if quality and circuit_ok and not failed else "PARTIAL" if failed or not circuit_ok else "QUALITY_FAILED"
+        status="QUALITY_PASS" if quality and circuit_ok and benchmark_ok and not failed else "PARTIAL" if failed or not circuit_ok or len(paired)!=len(a.tasks) else "QUALITY_FAILED"
         dump(root/"report.json",{"status":status,"selected":best["name"],"quantum_only_architecture":True,"teacher_required_for_inference":False,
-          "quality_gate":quality,"full_circuit_gate":circuit_ok,"capability_preserving_release":False,
-          "release_blocker":"Independent matched teacher benchmark comparison and untouched test still required",
+          "quality_gate":quality,"full_circuit_gate":circuit_ok,"benchmark_gate":benchmark_ok,"matched_accuracy_delta":benchmark_delta,"teacher_comparison":paired,"capability_preserving_release":False,
+          "release_blocker":"An untouched confirmatory test and broader capability evaluation are still required; report is a development diagnostic",
           "tasks":tasks,"circuit":c,"failed_workers":failed,"selection_sha256":sha(root/"selection.json")})
         report["status"]=status
     except BaseException as e:
