@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import torch
 
 from qcenn_qml.quantum_decoder_v650 import QuantumDecoder
-from refine_qcenn_v660 import eligible, refine
+from refine_qcenn_v660 import RESPONSE_VERSION, eligible, refine, response_targets
 from run_qcenn_v650 import VERSION as CACHE_VERSION, dump, read, restore, save, sha
 from run_qcenn_v660 import ExactDecoder, MeasuredDecoder, evaluate_items, generate, rank, verify_terminal
 
@@ -136,6 +136,21 @@ class TestDecoding(unittest.TestCase):
 
 
 class TestRefinement(unittest.TestCase):
+    def test_short_prefixes_train_reply_openings_without_padding_gates(self):
+        context = 4
+        data = response_targets([{"ids": [2, 1, 6, 8, 0], "start": 1}],
+                                context=context, vocab=13, opening_tokens=1)
+        self.assertEqual(data["gold"].tolist(), [6, 8, 0])
+        self.assertEqual(data["lengths"].tolist(), [2, 3, 4])
+        self.assertEqual(data["opening"].tolist(), [True, False, False])
+        torch.manual_seed(7)
+        model = QuantumDecoder(13, qubits=3, layers=2, depth=2).eval()
+        with torch.no_grad():
+            packed = model(data["ids"], data["gold"][:, None], history_lengths=data["lengths"])
+            for idx, n in enumerate(data["lengths"].tolist()):
+                direct = model(data["ids"][idx:idx + 1, -n:], data["gold"][idx:idx + 1, None])
+                torch.testing.assert_close(packed[idx:idx + 1], direct, atol=1e-6, rtol=0)
+
     def test_train_and_restore_selected_independent_checkpoint(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -174,3 +189,15 @@ class TestRefinement(unittest.TestCase):
             self.assertIsNotNone(restored.bound_token_angles)
             self.assertEqual(meta["context"], 2)
             self.assertEqual(sha(checkpoint), report["base_checkpoint_sha256"])
+            response_data = response_targets([{"ids": [2, 1, 6, 6, 6, 0], "start": 1}] * 2,
+                                             context=4, vocab=13, opening_tokens=2)
+            response_meta = dict(version=RESPONSE_VERSION, vocab=13, context=4, dataset={"fixture": True},
+                                 target_sampling="all assistant tokens",
+                                 eos_target_fraction={"train": .25, "validation": .25})
+            args.cache, args.output, args.opening_tokens, args.opening_weight = None, root / "reply", 2, 3
+            with patch("refine_qcenn_v660.load_response_data", return_value=(
+                    response_meta, {"train": response_data, "validation": response_data}, 0)):
+                reply_report = refine(args)
+            self.assertEqual(reply_report["status"], "VALIDATION_PASSED")
+            self.assertLess(reply_report["best"]["opening_nll"], reply_report["baseline"]["opening_nll"])
+            self.assertEqual(restore(args.output, "cpu")[1]["context"], 4)

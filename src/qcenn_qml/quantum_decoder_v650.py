@@ -53,13 +53,22 @@ class QuantumDecoder(nn.Module):
         self.bound_token_angles=math.pi*torch.tanh(self.token_angles.detach())
         return self
 
-    def encode(self,ids=None,bridge=None):
+    def encode(self,ids=None,bridge=None,*,history_lengths=None):
         if (ids is None)==(bridge is None): raise ValueError("Exactly one encoding input")
         a=self.angles(ids) if ids is not None else bridge
         if a.ndim!=3 or not 1<=a.shape[1]<=4096 or a.shape[-1]!=self.qubits:
             raise ValueError("Context or angle shape")
         s=self.blank(len(a))
-        for t in range(a.shape[1]): s=self.ry(s,a[:,t])[:,self.perm]
+        if history_lengths is None:
+            for t in range(a.shape[1]): s=self.ry(s,a[:,t])[:,self.perm]
+        else:
+            # Left padding contributes neither token rotations nor entanglers.
+            if history_lengths.shape != (len(a),):
+                raise ValueError("History length shape")
+            starts = a.shape[1] - history_lengths
+            for t in range(a.shape[1]):
+                encoded = self.ry(s, a[:, t])[:, self.perm]
+                s = torch.where((t >= starts)[:, None], encoded, s)
         return s
 
     def decode_state(self,s,replaced=None):
@@ -92,9 +101,13 @@ class QuantumDecoder(nn.Module):
             prefix=prefix*2+bit
         return branch.square().sum(-1).clamp_min(1e-30).log()
 
-    def forward(self,ids,targets,*,bridge=None,replaced=None):
-        s=self.decode_state(self.encode(ids if bridge is None else None,bridge),replaced)
-        return self.logprob(s,targets)
+    def forward(self,ids,targets,*,bridge=None,replaced=None,history_lengths=None):
+        input_ids = ids if bridge is None else None
+        if history_lengths is None:
+            encoded = self.encode(input_ids, bridge)
+        else:
+            encoded = self.encode(input_ids, bridge, history_lengths=history_lengths)
+        return self.logprob(self.decode_state(encoded, replaced), targets)
 
     @torch.no_grad()
     def sample(self,s,seed):

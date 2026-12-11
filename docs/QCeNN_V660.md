@@ -4,6 +4,32 @@ The reported generation emitted ` section`, then `<|im_start|>`, then stopped at
 
 Every measured step binds the rolling token history into the existing 24-layer circuit and runs terminal measurements in Aer. The host tokenizes, compiles, aggregates shot counts and selects the next token. Training fits gate parameters using PyTorch. The frozen checkpoint runs independently of the teacher.
 
+## Train reply openings at the generation context
+
+The V6.6.2 checkpoint produced punctuation even with the prompt visible at context 48. V6.6.3 adds a stage-25 training mode that keeps the first assistant target even when its prefix is shorter than the training context. Short histories encode only their real tokens. The loss gives extra weight to the first eight response tokens and includes the natural EOS at the end of each response. This warm-start uses the base circuit checkpoint, its tokenizer and instruction/response text.
+
+```bash
+export PYTHONPATH=src:scripts
+PY=.venv-qcenn/bin/python
+BASE=results/qcenn-v661-refined
+OUT=results/qcenn-v663-reply
+
+"$PY" -u scripts/refine_qcenn_v660.py --base "$BASE" --from-chat \
+  --output "$OUT" --context 48 --device cuda:0 \
+  --steps 4096 --batch 64 --eval-interval 256
+```
+
+By default the corpus is Dolly with prompt-hash train and validation splits. The report records the resolved dataset revision. Use `--chat-revision` for a pinned run or `--chat-file` for a local instruction/context/response JSONL. The selection gate requires improved total validation NLL and reply-opening NLL, with EOS log loss at or below baseline. The baseline uses the same prepared histories as the candidate. A passed gate supports a free-running sentence test at the new checkpoint's training context.
+
+```bash
+"$PY" -u scripts/run_qcenn_v660.py generate --run "$OUT" \
+  --engine exact --threads 4 --prompt 'Explain a qubit in one short sentence.' \
+  --min-new-tokens 0 --new-tokens 20 --shots 1024 \
+  --trace-output results/v663-reply-sentence.json
+```
+
+Run the same diagnostic on several unseen prompts. An NLL improvement measures teacher-forced predictions. Coherence and instruction following must be inspected on generated responses.
+
 ## Fast generation and PIQA on LRZ
 
 V6.6.2 adds `--engine exact`. It reuses the same circuit parameters and simulates conditional amplitudes on the memory register, avoiding a dense statevector over the output register. Its trace records simulator draws and zero circuit shots. Start with a low CPU thread count for this mode, or explicitly select a Torch CUDA device with `--exact-device cuda:0`.
