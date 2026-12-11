@@ -9,8 +9,10 @@ from types import SimpleNamespace
 
 import torch
 
+from qcenn_qml.quantum_decoder_v650 import QuantumDecoder
+from qcenn_qml.quantum_decoder_v680 import ResponseDecoder, VERSION as V680
 from run_qcenn_v650 import dump, load_cache, restore, save, sha, tokenizer
-from run_qcenn_v660 import VERSION, independent_selection
+from run_qcenn_v660 import ExactDecoder, VERSION, independent_selection
 
 TARGET_POLICIES = {
     "all eligible assistant tokens",
@@ -136,11 +138,57 @@ def eligible(candidate, baseline, min_gain):
     return candidate["mean_eos_probability_on_text"] <= baseline["mean_eos_probability_on_text"]
 
 
+def generation_check(model, tok, validation, threads):
+    """Check free-running outputs using held-out histories and a shared seed."""
+    eos = tok.eos_token_id
+    starts = [0] + (torch.where(validation["gold"][:-1] == eos)[0] + 1).tolist()
+    context = validation["ids"].shape[1]
+    decoder = ExactDecoder(model, threads)
+    records = []
+    for row in starts[:8]:
+        length = int(validation["lengths"][row])
+        history = validation["ids"][row, -length:].tolist()
+        emitted = []
+        finish = "length"
+        for step in range(24):
+            counts, _ = decoder.counts(history[-context:], 1024, 12345 + step)
+            token = min(counts, key=lambda t: (-counts[t], t))
+            if token == eos:
+                finish = "eos"
+                break
+            history.append(token)
+            emitted.append(token)
+        text = tok.decode(emitted, skip_special_tokens=True).strip()
+        records.append(dict(row=row, text=text, finish=finish, ids=emitted))
+    unique = len({r["text"] for r in records})
+    alphabetic = sum(any(c.isalpha() for c in r["text"]) for r in records)
+    reason = None
+    if not alphabetic:
+        reason = "no alphabetic output"
+    elif len(records) >= 4 and unique == 1:
+        reason = "one identical response across validation prompts"
+    return dict(method="free-running exact simulation, modal draw, no filters", draws_per_step=1024,
+                seed=12345, max_tokens=24, unique=unique, alphabetic=alphabetic,
+                collapse_reason=reason, samples=records)
+
+
 def refine(args):
     start = time.monotonic()
-    selection = independent_selection(args.base)
-    model, base_meta = restore(args.base, args.device)
+    if getattr(args, "initialize", False):
+        torch.manual_seed(args.seed)
+        vocab = max(tokenizer(args.base).get_vocab().values()) + 1
+        model = QuantumDecoder(vocab, qubits=args.qubits).to(args.device)
+        with torch.no_grad():
+            model.bias.fill_(1.5)
+        base_meta = {"vocab": vocab, "context": args.context}
+        selection = {"stages": [], "checkpoint_sha256": None, "initialization": "seeded-circuit"}
+    else:
+        selection = independent_selection(args.base)
+        model, base_meta = restore(args.base, args.device)
     from_chat = args.cache is None
+    upgrade = getattr(args, "v68", False)
+    if isinstance(model, ResponseDecoder) and not upgrade:
+        raise ValueError("Continue a V6.8 checkpoint with --v68 --from-chat")
     if from_chat:
         meta, data, eos = load_response_data(args, base_meta)
     else:
@@ -161,12 +209,19 @@ def refine(args):
     print("REFINE_START", args.device, "train", len(train["gold"]),
           "validation", len(validation["gold"]), flush=True)
     baseline = metrics(model, validation, eos, args.device, args.batch)
+    if upgrade:
+        torch.manual_seed(args.seed)
+        if not isinstance(model, ResponseDecoder):
+            model = ResponseDecoder.upgrade(model, train, args.bank_size)
+        print("V6.8", "parameters", sum(p.numel() for p in model.parameters()),
+              "bank_size", model.bank_size, flush=True)
     best = None
     rank_key = "opening_nll" if from_chat else "nll"
     report = {
         "version": meta["version"] if from_chat else VERSION, "status": "RUNNING",
         "base_checkpoint_sha256": selection["checkpoint_sha256"],
-        "base_selection_sha256": sha(args.base / "selection.json"), "cache_sha256": meta["cache_sha256"],
+        "base_selection_sha256": sha(args.base / "selection.json") if selection["checkpoint_sha256"] else None,
+        "cache_sha256": meta["cache_sha256"],
         "dataset": meta["dataset"], "target_sampling": meta["target_sampling"],
         "base_context": base_meta["context"], "training_context": meta["context"],
         "selection_metric": rank_key,
@@ -179,9 +234,21 @@ def refine(args):
     if from_chat:
         report["config"].update(opening_tokens=args.opening_tokens, opening_weight=args.opening_weight)
     report_path = output / "refinement-report.json"
-    dump(report_path, report)
     print("REFINE_BASELINE", baseline, flush=True)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0)
+    parameters = model.parameters()
+    if upgrade:
+        report["version"] = V680
+        report["config"].update(bank_size=model.bank_size, rotation_lr=args.rotation_lr, qubits=model.qubits)
+        report["initialization"] = selection.get("initialization", "stage-25")
+        report["parameters"] = sum(p.numel() for p in model.parameters())
+        report["logical_qubits"] = model.qubits + model.bits + model.flag
+        meta["version"] = V680
+        parameters = [
+            {"params": [model.tree, model.rotations], "lr": args.rotation_lr},
+            {"params": [model.bias, model.head, model.token_angles, model.layer_angles]},
+        ]
+    dump(report_path, report)
+    optimizer = torch.optim.AdamW(parameters, lr=args.lr, weight_decay=0)
     rng = torch.Generator().manual_seed(args.seed)
     for step in range(1, args.steps + 1):
         idx = torch.randint(len(train["gold"]), (args.batch,), generator=rng)
@@ -209,9 +276,18 @@ def refine(args):
             dump(report_path, report)
             print("REFINE_VALIDATION", step, row["nll"], row["eos_bce"], row["eligible"],
                   *("opening_nll", row["opening_nll"]) if from_chat else (), flush=True)
+    if upgrade and best is not None:
+        model.load_state_dict(torch.load(best_path, map_location=args.device, weights_only=True))
+        model.eval().freeze_gate_table()
+        check = generation_check(model, tokenizer(args.base), validation, args.threads)
+        report["generation_check"] = check
+        print("FREE_GENERATION", check["unique"], "distinct", check["collapse_reason"], flush=True)
     report.update(best=best, seconds=time.monotonic() - start)
     if best is None:
         report["status"] = "QUALITY_FAILED"
+    elif upgrade and check["collapse_reason"]:
+        report["status"] = "GENERATION_COLLAPSED"
+        report["candidate_sha256"] = sha(best_path)
     else:
         weights = output / "weights"
         weights.mkdir()
@@ -223,6 +299,8 @@ def refine(args):
         report["status"] = "VALIDATION_PASSED"
         dump(output / "selection.json", {
             "name": "weights", "qubits": model.qubits, "stages": selection["stages"],
+            **({"rotation_bank_size": model.bank_size, "initialization": report["initialization"]}
+               if isinstance(model, ResponseDecoder) else {}),
             "cache_sha256": meta["cache_sha256"], "checkpoint_sha256": report["checkpoint_sha256"],
             "refinement": {"base_checkpoint_sha256": selection["checkpoint_sha256"], "validation": best},
         })
@@ -244,6 +322,12 @@ def main():
                           ("max-length", 256), ("opening-tokens", 8)):
         parser.add_argument("--" + name, type=int, default=default)
     parser.add_argument("--opening-weight", type=float, default=3.0)
+    parser.add_argument("--v68", action="store_true", help="Train the V6.8 full-prefix circuit")
+    parser.add_argument("--initialize", action="store_true",
+                        help="V6.8 seeded control using only the tokenizer under --base")
+    parser.add_argument("--qubits", type=int, default=6, help="Memory width for --initialize")
+    parser.add_argument("--bank-size", type=int, default=16384)
+    parser.add_argument("--rotation-lr", type=float, default=0.005)
     parser.add_argument("--device", default="cuda:0")
     for name, default in (("threads", 8), ("steps", 1024), ("batch", 32),
                           ("eval-interval", 64), ("seed", 661)):
@@ -263,8 +347,12 @@ def main():
         or not math.isfinite(args.opening_weight) or args.opening_weight < 1
     ):
         parser.error("Invalid chat training budget")
+    if args.initialize and (not args.v68 or not 3 <= args.qubits <= 10):
+        parser.error("--initialize requires --v68 and 3 to 10 memory qubits")
+    if args.v68 and (not args.from_chat or args.bank_size < 1 or not 0 < args.rotation_lr <= 1):
+        parser.error("V6.8 needs --from-chat, a positive bank size and a rotation rate in (0,1]")
     torch.set_num_threads(args.threads)
-    if refine(args)["status"] == "QUALITY_FAILED":
+    if refine(args)["status"] != "VALIDATION_PASSED":
         raise SystemExit(2)
 
 

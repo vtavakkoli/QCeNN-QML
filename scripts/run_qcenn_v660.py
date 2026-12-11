@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import torch
 
+from qcenn_qml.quantum_decoder_v680 import ResponseDecoder, VERSION as V680
+
 from run_qcenn_v650 import chat, dump, item_hash, read, restore, score, sha, tokenizer
 
 TASKS = ("mmlu-pro", "piqa", "mmmlu-de", "mmlu-redux-ok", "ceval", "supergpqa")
@@ -108,7 +110,8 @@ class ExactDecoder:
         started = time.monotonic()
         history = torch.tensor([ids], device=self.device)
         state = self.model.decode_state(self.model.encode(history))
-        samples = self.model.sample(state.expand(draws, -1), seed).cpu()
+        offsets = self.model.history_rotations(history) if isinstance(self.model, ResponseDecoder) else None
+        samples = self.model.sample(state.expand(draws, -1), seed, offsets).cpu()
         tokens, counts = samples.unique(return_counts=True)
         return dict(zip(tokens.tolist(), counts.tolist())), {
             "memory_qubits": self.model.qubits, "output_bits": self.model.bits,
@@ -125,9 +128,18 @@ class ExactDecoder:
                           torch.tensor([tokens], device=self.device)).exp()[0].tolist()
 
 
+def report_version(model, exact):
+    if isinstance(model, ResponseDecoder):
+        return V680 + ("-exact-diagnostic" if exact else "-measured")
+    return EXACT_VERSION if exact else VERSION
+
+
 def independent_selection(root):
     selection = read(root / "selection.json")
     stages = selection["stages"]
+    if (stages == [] and selection.get("initialization") == "seeded-circuit"
+            and "rotation_bank_size" in selection):
+        return selection
     if len(stages) != 26 or stages[-1]["teacher_bridge"] is not False:
         raise ValueError("Expected the independent stage-25 checkpoint")
     return selection
@@ -157,7 +169,7 @@ def generate(args, decoder, tok, context, training_context):
     if args.trace_output:
         args.trace_output.parent.mkdir(parents=True, exist_ok=True)
     report = {
-        "version": EXACT_VERSION if exact else VERSION,
+        "version": report_version(decoder.model, exact),
         "selection_sha256": sha(args.run / "selection.json"),
         "engine": "exact conditional simulation" if exact else "Aer terminal measurements",
         "backend": decoder.backend,
@@ -271,7 +283,7 @@ def evaluate(args, decoder, tok, context):
 def evaluate_items(args, decoder, tok, context, items, source, make_prompt):
     output = args.output
     exact = args.engine == "exact"
-    config = dict(version=EXACT_VERSION if exact else VERSION, task=args.task, source=source,
+    config = dict(version=report_version(decoder.model, exact), task=args.task, source=source,
                   selection_sha256=sha(args.run/"selection.json"), context=context,
                   shots=0 if exact else args.shots, seed=args.seed, limit=args.limit, backend=decoder.backend)
     cohort = [[str(item["id"]), item_hash(item)] for item in items]

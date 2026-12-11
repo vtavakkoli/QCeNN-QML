@@ -216,13 +216,19 @@ def restore(root,device):
             if sha(root/name)!=digest: raise RuntimeError("Standalone artifact hash: "+name)
     p=root/sel["name"]/"quantum-only.pt"
     if sel["cache_sha256"]!=meta["cache_sha256"] or sha(p)!=sel["checkpoint_sha256"]: raise RuntimeError("Checkpoint provenance")
-    m=model_from(meta,sel["qubits"]).to(device)
+    if "rotation_bank_size" in sel:
+        from qcenn_qml.quantum_decoder_v680 import ResponseDecoder
+        m = ResponseDecoder(meta["vocab"], sel["qubits"], sel["rotation_bank_size"]).to(device)
+    else:
+        m=model_from(meta,sel["qubits"]).to(device)
     m.load_state_dict(torch.load(p,map_location=device,weights_only=True),strict=True); return m.eval().freeze_gate_table(),meta
 
 def export_student(root):
     root=Path(root); sel=read(root/"selection.json"); meta=read(root/"cache.json")
     src=root/sel["name"]/"quantum-only.pt"
-    if sha(src)!=sel["checkpoint_sha256"] or sel["stages"][-1]["teacher_bridge"]: raise RuntimeError("Not a final independent student")
+    seeded = sel.get("initialization") == "seeded-circuit" and "rotation_bank_size" in sel and sel["stages"] == []
+    if sha(src) != sel["checkpoint_sha256"] or (not seeded and sel["stages"][-1]["teacher_bridge"]):
+        raise RuntimeError("Expected an independent student")
     out=root/"standalone"; out.mkdir(exist_ok=False); weights=out/"weights"; weights.mkdir()
     shutil.copyfile(src,weights/"quantum-only.pt")
     if sha(weights/"quantum-only.pt")!=sel["checkpoint_sha256"]: raise RuntimeError("Export weight hash")
@@ -233,6 +239,9 @@ def export_student(root):
     source=Path(__file__).resolve().parents[1]
     (out/"src"/"qcenn_qml").mkdir(parents=True); (out/"scripts").mkdir()
     shutil.copyfile(source/"src/qcenn_qml/quantum_decoder_v650.py",out/"src/qcenn_qml/quantum_decoder_v650.py")
+    if "rotation_bank_size" in sel:
+        shutil.copyfile(source/"src/qcenn_qml/quantum_decoder_v680.py",out/"src/qcenn_qml/quantum_decoder_v680.py")
+        shutil.copyfile(source/"scripts/run_qcenn_v660.py",out/"scripts/run_qcenn_v660.py")
     shutil.copyfile(Path(__file__),out/"scripts/run_qcenn_v650.py")
     dump(out/"manifest.json",{"version":VERSION,"scope":"research candidate; no pretrained teacher required","files":{str(p.relative_to(out)):sha(p) for p in out.rglob("*") if p.is_file()}})
     print("EXPORTED",out,flush=True)
@@ -349,7 +358,10 @@ def generate(a):
             if y>=m.vocab: raise RuntimeError("Invalid circuit token")
         else:
             ids=torch.tensor([tail],device=a.device); s=m.decode_state(m.encode(ids))
-            y=int(m.sample(s,a.seed+i)[0])
+            if hasattr(m, "history_rotations"):
+                y = int(m.sample(s, a.seed + i, m.history_rotations(ids))[0])
+            else:
+                y = int(m.sample(s, a.seed + i)[0])
         if trace_path:
             # Diagnostics use the same exact quantum probability evaluator;
             # they do not alter the sampled output or suppress EOS.

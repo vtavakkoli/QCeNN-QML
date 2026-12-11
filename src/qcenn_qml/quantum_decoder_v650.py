@@ -81,7 +81,7 @@ class QuantumDecoder(nn.Module):
             s=self.ry(s,self.layer_angles[i,1])[:,self.inverse_perm]
         return s
 
-    def bit_angle(self,j,prefix):
+    def bit_angle(self,j,prefix,offsets=None):
         idx=prefix&((1<<self.depth)-1)
         a=self.bias[j,idx,None]+self.head[j,idx]@self.basis_bits.T
         # MSB-first tree: only the zero child can be forced at the upper
@@ -89,14 +89,14 @@ class QuantumDecoder(nn.Module):
         allowed=((prefix*2+1)<<(self.bits-j-1))<self.vocab
         return torch.where(allowed[...,None],a,torch.zeros_like(a))
 
-    def logprob(self,s,targets):
+    def logprob(self,s,targets,offsets=None):
         if targets.ndim!=2 or len(targets)!=len(s) or bool(((targets<0)|(targets>=self.vocab)).any()):
             raise ValueError("Target IDs")
         branch=s[:,None,:].expand(-1,targets.shape[1],-1)
         prefix=torch.zeros_like(targets)
         for j in range(self.bits):
             bit=(targets>>(self.bits-j-1))&1
-            a=self.bit_angle(j,prefix)/2
+            a=self.bit_angle(j,prefix,offsets)/2
             branch=branch*torch.where(bit[...,None].bool(),a.sin(),a.cos())
             prefix=prefix*2+bit
         return branch.square().sum(-1).clamp_min(1e-30).log()
@@ -110,11 +110,11 @@ class QuantumDecoder(nn.Module):
         return self.logprob(self.decode_state(encoded, replaced), targets)
 
     @torch.no_grad()
-    def sample(self,s,seed):
+    def sample(self,s,seed,offsets=None):
         gen=torch.Generator(device=s.device).manual_seed(seed)
         prefix=torch.zeros(len(s),device=s.device,dtype=torch.long)
         for j in range(self.bits):
-            a=self.bit_angle(j,prefix)/2; zero=s*a.cos(); one=s*a.sin()
+            a=self.bit_angle(j,prefix,offsets)/2; zero=s*a.cos(); one=s*a.sin()
             p0=zero.square().sum(-1); p1=one.square().sum(-1)
             bit=torch.rand(len(s),generator=gen,device=s.device)<p1/(p0+p1).clamp_min(1e-30)
             s=torch.where(bit[:,None],one,zero)/torch.where(bit,p1,p0).clamp_min(1e-30).sqrt()[:,None]
@@ -134,6 +134,9 @@ class QuantumDecoder(nn.Module):
             for r,a in enumerate(layer): block(a,inverse=r==1)
         return q
 
+    def readout_tables(self, ids):
+        return self.bias.detach().cpu().numpy(), self.depth
+
     @torch.no_grad()
     def circuit(self,ids,measure=True):
         """One entire next-token circuit, terminal readout, no host ML.
@@ -145,7 +148,8 @@ class QuantumDecoder(nn.Module):
         h,k=self.qubits,self.bits
         qc=QuantumCircuit(h+k+self.flag,k if measure else 0)
         qc.compose(self.memory_circuit(ids),qubits=list(range(h)),inplace=True)
-        bias=self.bias.detach().cpu().numpy(); weights=self.head.detach().cpu().numpy()
+        bias, bias_depth = self.readout_tables(ids)
+        weights=self.head.detach().cpu().numpy()
         def ucry(table,controls,target):
             # Walsh-Hadamard / Gray-code uniformly controlled rotations.
             # Control list is little-endian. No per-angle gate synthesis.
@@ -164,7 +168,9 @@ class QuantumDecoder(nn.Module):
                 qc.cx(controls[(g^nxt).bit_length()-1],target)
         for j in range(k):
             target=h+j; d=min(j,self.depth); ctrl=list(range(h+j-1,h+j-d-1,-1)); n=1<<d
-            ucry(bias[j,:n],ctrl,target)
+            width = min(j, bias_depth)
+            bias_controls = list(range(target - 1, target - width - 1, -1))
+            ucry(bias[j][:1 << width], bias_controls, target)
             for u in range(h):
                 ucry(np.concatenate((np.zeros(n),weights[j,:n,u])),ctrl+[u],target)
             remaining=k-j-1
@@ -178,7 +184,7 @@ class QuantumDecoder(nn.Module):
                 if j==1: qc.cx(allctrl[0],flag)
                 else: qc.append(MCXGate(j),allctrl+[flag])
                 for wire in zero: qc.x(wire)
-                qc.cry(-float(bias[j,p]),flag,target)
+                qc.cry(-float(bias[j][boundary & ((1 << width) - 1)]),flag,target)
                 for u in range(h): ucry([0.,0.,0.,-float(weights[j,p,u])],[flag,u],target)
                 for wire in zero: qc.x(wire)
                 if j==1: qc.cx(allctrl[0],flag)
