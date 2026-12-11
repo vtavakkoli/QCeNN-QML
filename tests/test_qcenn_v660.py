@@ -9,7 +9,7 @@ import torch
 from qcenn_qml.quantum_decoder_v650 import QuantumDecoder
 from refine_qcenn_v660 import eligible, refine
 from run_qcenn_v650 import VERSION as CACHE_VERSION, dump, read, restore, save, sha
-from run_qcenn_v660 import MeasuredDecoder, evaluate_items, generate, rank, verify_terminal
+from run_qcenn_v660 import ExactDecoder, MeasuredDecoder, evaluate_items, generate, rank, verify_terminal
 
 
 class TestMeasuredDecoder(unittest.TestCase):
@@ -25,6 +25,12 @@ class TestMeasuredDecoder(unittest.TestCase):
         with torch.no_grad():
             p = model(torch.tensor([ids]), torch.arange(13)[None]).exp()[0]
         self.assertLess(float(sum(abs(counts.get(i, 0)/4096 - p[i]) for i in range(13))/2), .06)
+        exact = ExactDecoder(model, threads=1)
+        draws, _ = exact.counts(ids, 4096, 11)
+        self.assertEqual(sum(draws.values()), 4096)
+        self.assertTrue(all(0 <= code < 13 for code in draws))
+        self.assertEqual(exact.counts(ids, 4096, 11)[0], draws)
+        self.assertLess(sum(abs(draws.get(i, 0)/4096 - counts.get(i, 0)/4096) for i in range(13))/2, .06)
 
     def test_nonterminal_measurement_and_abstention(self):
         model = QuantumDecoder(13, qubits=3, layers=1, depth=2)
@@ -51,7 +57,7 @@ class TestDecoding(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         run = Path(temp.name)
         dump(run / "selection.json", {"test": True})
-        self.args = SimpleNamespace(run=run, prompt="test", seed=1, new_tokens=4, shots=100,
+        self.args = SimpleNamespace(run=run, prompt="test", seed=1, new_tokens=4, shots=100, engine="aer",
                                     decode="chat", min_new_tokens=2, top_k=8, temperature=0.8,
                                     trace_output=run / "trace.json")
         self.tok = Mock(eos_token_id=12, all_special_ids=[11, 12])
@@ -82,6 +88,17 @@ class TestDecoding(unittest.TestCase):
         self.args.decode = "raw"
         self.assertEqual(generate(self.args, self.decoder, self.tok, 2, 2)["finish"], "eos")
 
+    @patch("run_qcenn_v660.chat", return_value=[9])
+    def test_exact_generation_counts_draws_as_simulation(self, chat):
+        self.args.engine = "exact"
+        self.args.decode = "raw"
+        self.decoder.counts.return_value = ({12: 100}, {})
+        report = generate(self.args, self.decoder, self.tok, 2, 2)
+        self.assertEqual(report["total_shots"], 0)
+        self.assertEqual(report["circuits"], 0)
+        self.assertEqual(report["total_draws"], 100)
+        self.assertEqual(report["trace"][0]["draw_counts"], {12: 100})
+
     @patch("run_qcenn_v660.letter_tokens", return_value=([1, 3], [4, 8]))
     def test_evaluation_resumes_partial_rows_and_rejects_mismatched_budget(self, tokens):
         args = self.args
@@ -99,6 +116,23 @@ class TestDecoding(unittest.TestCase):
         args.shots = 200
         with self.assertRaisesRegex(ValueError, "does not match"):
             evaluate_items(args, self.decoder, self.tok, 2, items, {}, prompt)
+
+    @patch("run_qcenn_v660.chat", return_value=[9])
+    @patch("run_qcenn_v660.letter_tokens", return_value=([1, 3], [4, 8]))
+    def test_exact_evaluation_ranks_continuations_with_rare_letter_tokens(self, tokens, chat):
+        args = self.args
+        args.task, args.limit, args.output, args.resume, args.engine = "piqa", 1, args.run, False, "exact"
+        items = [{"id": 0, "question": "test", "choices": ["solution one", "solution two"], "gold": 1}]
+        self.tok.encode.side_effect = [[5, 6], [7, 8]]
+        self.decoder.continuation_scores.return_value = [-4.0, -2.0]
+        self.decoder.letter_probabilities.return_value = [0.00001, 0.000002]
+        evaluate_items(args, self.decoder, self.tok, 2, items, {}, Mock(return_value="test"))
+        report = read(args.output / "report.json")
+        self.assertEqual(report["accuracy"], 1.0)
+        self.assertEqual(report["coverage"], 1.0)
+        self.assertEqual(report["shots"], 0)
+        self.assertAlmostEqual(report["mean_answer_letter_probability"], 0.000012)
+        self.decoder.counts.assert_not_called()
 
 
 class TestRefinement(unittest.TestCase):

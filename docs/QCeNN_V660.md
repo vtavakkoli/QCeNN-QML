@@ -1,8 +1,44 @@
-# QCeNN V6.6.1 measured generation and stage-25 refinement
+# QCeNN V6.6 measured generation and exact diagnostics
 
 The reported generation emitted ` section`, then `<|im_start|>`, then stopped at `<|im_end|>`. The trace estimated EOS probability at 12.8–13.2% over those steps. V6.6.1 adds a measured chat decoding policy and a separate warm-start training path. The policy changes which measured tokens the host can select. The warm-start path can change the circuit distribution itself.
 
 Every measured step binds the rolling token history into the existing 24-layer circuit and runs terminal measurements in Aer. The host tokenizes, compiles, aggregates shot counts and selects the next token. Training fits gate parameters using PyTorch. The frozen checkpoint runs independently of the teacher.
+
+## Fast generation and PIQA on LRZ
+
+V6.6.2 adds `--engine exact`. It reuses the same circuit parameters and simulates conditional amplitudes on the memory register, avoiding a dense statevector over the output register. Its trace records simulator draws and zero circuit shots. Start with a low CPU thread count for this mode, or explicitly select a Torch CUDA device with `--exact-device cuda:0`.
+
+```bash
+export PYTHONPATH=src:scripts
+PY=.venv-qcenn/bin/python
+CANDIDATE=results/qcenn-v661-refined
+
+"$PY" -u scripts/run_qcenn_v660.py generate --run "$CANDIDATE" \
+  --engine exact --threads 4 --prompt 'Explain a qubit in one short sentence.' \
+  --min-new-tokens 8 --new-tokens 20 --shots 1024 \
+  --trace-output results/v662-exact-sentence.json
+
+"$PY" -u scripts/run_qcenn_v660.py eval --run "$CANDIDATE" \
+  --engine exact --task piqa --limit 50 --threads 4 \
+  --output results/v662-exact-piqa-refined
+```
+
+In exact PIQA the highest mean continuation token log probability wins. The report also includes probabilities for the answer letters under the original letter prompt, which indicate why a finite shot budget may yield no votes. Run the same command with the base checkpoint and a separate output directory to compare on the same cohort. By default the checkpoint uses 16 tokens of rolling context in the reported LRZ run. Check the truncation fields when interpreting either protocol.
+
+## Full-circuit checks on an A30
+
+Use the GPU-enabled Aer environment for full-circuit timing and terminal shot evidence. Pin the process to one allocated GPU. Autoregressive token steps depend on the preceding tokens. Multiple GPUs are useful for independent prompts, seeds, or checkpoints.
+
+```bash
+CUDA_VISIBLE_DEVICES=0 "$PY" -c 'from qiskit_aer import AerSimulator; print(AerSimulator().available_devices())'
+
+CUDA_VISIBLE_DEVICES=0 "$PY" -u scripts/run_qcenn_v660.py generate \
+  --run "$CANDIDATE" --engine aer --aer-device GPU --threads 8 \
+  --prompt 'Explain a qubit in one short sentence.' --new-tokens 1 \
+  --shots 1024 --trace-output results/v662-a30-one-token.json
+```
+
+The measured command requires GPU support and checks the device reported by Aer. It prints circuit build and simulation times separately. Each independently launched command needs a distinct trace path.
 
 ## Reproduce the trace and test chat decoding
 
