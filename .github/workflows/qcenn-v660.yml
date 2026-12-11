@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'scripts/run_qcenn_v660.py'
+      - 'scripts/refine_qcenn_v660.py'
+      - 'scripts/run_qcenn_v650.py'
+      - 'src/qcenn_qml/quantum_decoder_v650.py'
       - 'tests/test_qcenn_v660.py'
       - '.github/workflows/qcenn-v660.yml'
   workflow_dispatch:

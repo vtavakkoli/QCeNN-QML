@@ -1,25 +1,59 @@
-# QCeNN V6.6 measured Qwen decision and generation
+# QCeNN V6.6.1 measured generation and stage-25 refinement
 
-V6.6 deploys the frozen stage-25 QCeNN decoder distilled from Qwen3.5-0.8B. It uses the existing 24-layer circuit model and fitted gate parameters. Classical tokenization and gate binding encode the prompt. A full circuit in Aer computes each next-token distribution. Classical terminal-count decoding makes the selection. Autoregressive generation binds the updated token history in a fresh circuit each time.
+The reported generation emitted ` section`, then `<|im_start|>`, then stopped at `<|im_end|>`. The trace estimated EOS probability at 12.8–13.2% over those steps. V6.6.1 adds a measured chat decoding policy and a separate warm-start training path. The policy changes which measured tokens the host can select. The warm-start path can change the circuit distribution itself.
 
-The measured entry point checks the independent final checkpoint and audits terminal readout. It samples full circuits on a CPU statevector simulator. Gate fitting still uses the V6.5 training pipeline. The default rolling context comes from the checkpoint. Full-vocabulary circuit simulation on LRZ needs separate timing and quality results.
+Every measured step binds the rolling token history into the existing 24-layer circuit and runs terminal measurements in Aer. The host tokenizes, compiles, aggregates shot counts and selects the next token. Training fits gate parameters using PyTorch. The frozen checkpoint runs independently of the teacher.
 
-## LRZ
+## Reproduce the trace and test chat decoding
 
-Run from the checkout with a V6.5 result that contains its final checkpoint, or point at its verified standalone folder.
-
-```bash
-PYTHONPATH=src:scripts .venv-qcenn/bin/python -u scripts/run_qcenn_v660.py \
-  generate --run results/qcenn-v650/standalone --threads 16 \
-  --prompt 'Which planet is closest to the Sun?' --new-tokens 1
-```
-
-The measured FastEval protocol uses one circuit per question. It ranks the answer letters by their terminal vote counts. When no answer letter receives a vote or the top vote is tied, the item counts as an abstention and remains in the accuracy denominator. Reports include full token counts, answer coverage, and the fraction of all shots that voted for an answer. These are development diagnostics using a different scoring protocol from the V6.5 continuation-likelihood evaluation. For a paired performance comparison, use identical item IDs, prompts, and letter scoring for the reference model.
+Set `RUN` to the completed run with `selection.json`, or its `standalone` directory. Run from the repository root on LRZ.
 
 ```bash
-PYTHONPATH=src:scripts .venv-qcenn/bin/python -u scripts/run_qcenn_v660.py \
-  eval --run results/qcenn-v650/standalone --task piqa --limit 50 \
-  --output results/v660-piqa-50 --threads 16 --shots 1024
+RUN=results/qcenn-v660-train/standalone
+export PYTHONPATH=src:scripts
+PY=.venv-qcenn/bin/python
+PROMPT='Explain quantum computing in simple words.'
+
+"$PY" -u scripts/run_qcenn_v660.py generate --run "$RUN" --threads 16 \
+  --prompt "$PROMPT" --new-tokens 12 --decode raw --shots 1024 \
+  --trace-output results/v661-raw.json
+
+"$PY" -u scripts/run_qcenn_v660.py generate --run "$RUN" --threads 16 \
+  --prompt "$PROMPT" --new-tokens 12 --decode chat --shots 1024 \
+  --trace-output results/v661-chat.json
 ```
 
-Supported tasks are MMLU-Pro, PIQA, MMMLU-DE, MMLU-Redux-OK, C-Eval, and SuperGPQA. Each process allocates a CPU simulator independently. Budget RAM by process and use distinct output directories for concurrent tasks.
+Use the original prompt and seed for a direct reproduction. `--decode raw --shots 1` retains single-shot selection. Raw generation with more shots draws from the full empirical distribution. Chat decoding excludes tokenizer special tokens, with EOS eligible after four emitted tokens by default. It draws from the eight highest-count eligible tokens at temperature 0.8. Set `--min-new-tokens 0` to allow immediate EOS. When no eligible token was measured, generation stops with `no_eligible_token`. JSON traces record the raw counts, observed EOS fraction, filtered shots, actual stop reason and circuit timings. Compare traces with matched checkpoint, prompt, context, shots and seed. The two histories can diverge after the first differing selection.
+
+The default rolling context follows the checkpoint. Each token requires a fresh full-width circuit and may take substantially longer than a small smoke test. Use `--new-tokens 1` for the first check. The CLI reports circuit build and Aer execution separately. CPU statevector is the default. `--aer-device GPU` requires a GPU-enabled Aer build and a visible GPU.
+
+## Refine the independent checkpoint
+
+Prepare a new cache with the current V6.5 cache builder. Use the same tokenizer and context as the base checkpoint. Set `TEACHER` to the original verified QCeNN-24 teacher checkpoint. `--all-targets` includes each eligible assistant position, with EOS appearing naturally once per complete response.
+
+```bash
+CACHE=results/qcenn-v661-cache
+CANDIDATE=results/qcenn-v661-refined
+CONTEXT=$(jq -er .context "$RUN/cache.json")
+TEACHER=results/qwen35-hybrid-20261203-211247/training/trained.pt
+
+"$PY" -u scripts/run_qcenn_v650.py prepare --root "$CACHE" \
+  --teacher-checkpoint "$TEACHER" --context "$CONTEXT" --all-targets \
+  --examples 256 --validation 64 --device cuda:0
+
+"$PY" -u scripts/refine_qcenn_v660.py --base "$RUN" --cache "$CACHE" \
+  --output "$CANDIDATE" --device cuda:0 --steps 1024
+```
+
+Refinement starts from stage 25 and uses assistant-token NLL and binary EOS log loss. Candidate selection requires lower validation token NLL, EOS log loss at or below baseline, and average EOS probability on text positions at or below baseline. The report keeps the baseline, every validation check, cache identity and checkpoint hashes. A failed gate exits with `QUALITY_FAILED` and produces no selected checkpoint. A passed gate produces an inference directory usable as `--run "$CANDIDATE"`. Validation measures teacher-forced predictions. Run matched generation and held-out task checks to measure the effect on free-running responses.
+
+## Run a measured task check
+
+```bash
+"$PY" -u scripts/run_qcenn_v660.py eval --run "$RUN" --task piqa \
+  --limit 5 --output results/v661-piqa-smoke --threads 16 --shots 1024
+```
+
+Reuse the command with `--resume` after an interruption. Resumption checks the checkpoint, question cohort, seed, context, shot budget and backend before continuing. Use a distinct output directory for each candidate and cohort. Supported tasks are PIQA, MMLU-Pro, MMMLU-DE, MMLU-Redux-OK, C-Eval and SuperGPQA.
+
+The task check scores observed answer-letter counts. Ties and zero-vote items count as abstentions in the accuracy denominator. Compare checkpoint accuracy, coverage and answer-shot fraction on identical item IDs, prompts, seeds and letter scoring. This protocol differs from V6.5 continuation-likelihood scoring. Full-width LRZ performance and generated-answer quality require measured runs on the real checkpoint.
