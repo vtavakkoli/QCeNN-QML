@@ -350,7 +350,7 @@ def verify(a):
     from qiskit_aer import AerSimulator
     from qiskit import qpy
     from qiskit.quantum_info import Statevector
-    root=Path(a.root); m,meta=restore(root,"cpu"); tok=tokenizer(root)
+    root=Path(a.root); m,_=restore(root,"cpu")
     data=load_cache(root)[1]["validation"]; ids=data["ids"][0].tolist(); gold=int(data["gold"][0])
     state=m.decode_state(m.encode(torch.tensor([ids])))[0].double().numpy()
     independent=np.asarray(Statevector.from_instruction(m.memory_circuit(ids)).data)
@@ -366,8 +366,9 @@ def verify(a):
         theta=m.bit_angle(j,torch.tensor([prefix]))[0].double().numpy()/2
         expected=np.array([np.sum(abs(independent*np.cos(theta))**2),np.sum(abs(independent*np.sin(theta))**2)])
         errors.append(float(np.max(abs(p-expected))))
-        if p[bit]<=0: raise RuntimeError("Impossible observed bit")
-        joint*=p[bit]; independent=v[bit]/np.sqrt(p[bit]); prefix=prefix*2+bit
+        probability=float(p[bit])
+        if probability<=0: raise RuntimeError("Impossible observed bit")
+        joint*=probability; independent=v[bit]/math.sqrt(probability); prefix=prefix*2+bit
     ref=float(m(torch.tensor([ids]),torch.tensor([[gold]]))[0,0].exp())
     circuit=m.circuit(ids); width=circuit.num_qubits
     if width>32 or circuit.num_clbits!=m.bits or any(ins.operation.name in ("reset","initialize") for ins in circuit.data): raise RuntimeError("Circuit boundary")

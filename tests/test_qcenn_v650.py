@@ -1,6 +1,9 @@
+from types import SimpleNamespace
+
 import numpy as np
 import torch
 from qcenn_qml.quantum_decoder_v650 import QuantumDecoder
+import run_qcenn_v650 as worker
 
 def test_probability_validity_and_gradients():
     for vocab in (5,8,13,16,19):
@@ -45,3 +48,20 @@ def test_identity_insert():
     with torch.no_grad(): m.layer_angles.zero_()
     s=m.encode(torch.tensor([[0,1,2]]))
     torch.testing.assert_close(m.decode_state(s),s)
+
+
+def test_full_aer_writes_json_report(tmp_path, monkeypatch):
+    torch.manual_seed(7)
+    model = QuantumDecoder(5, 3, layers=2, depth=2).eval()
+    validation = {"ids": torch.tensor([[2, 3]]), "gold": torch.tensor([4])}
+    monkeypatch.setattr(worker, "restore", lambda root, device: (model, {}))
+    monkeypatch.setattr(worker, "load_cache", lambda root: ({}, {"validation": validation}))
+
+    worker.verify(SimpleNamespace(root=tmp_path, threads=1, full_aer=True, shots=1024, seed=650))
+
+    report = worker.read(tmp_path / "circuit-report.json")
+    assert report["segment_agreement"] is True
+    assert report["full_circuit"]["executed"] is True
+    assert report["full_circuit"]["agreement"] is True
+    assert report["full_circuit"]["shots"] == 1024
+    assert worker.sha(tmp_path / "quantum-next-token.qpy") == report["qpy_sha256"]

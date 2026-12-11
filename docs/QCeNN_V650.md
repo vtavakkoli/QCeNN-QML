@@ -6,14 +6,22 @@ Default 6/8 memory qubits, full token output uses ceil(log2(vocabulary)) wires, 
 
 ```bash
 PYTHONPATH=src:scripts timeout -k 5s 120s .venv-qcenn/bin/python -m pytest -q tests/test_qcenn_v650.py
-# Locate the real prior hybrid checkpoint, confirm SHA256, then set TEACHER.
-find results -path '*/training/trained.pt' -type f -print
-sha256sum "$TEACHER"
+.venv-qcenn/bin/python experiments/launch_qcenn_v650.py --root results/qcenn-v650-full --preflight
+
 mkdir -p logs
-nohup .venv-qcenn/bin/python -u experiments/launch_qcenn_v650.py --root results/qcenn-v650 --teacher-checkpoint "$TEACHER" --gpus 8 --cpus 1000 --qubits 6 8 --replicates 4 --examples 128 --validation 32 --context 16 --stage-steps 16 --final-steps 128 --batch 32 --limit 50 > logs/v650.log 2>&1 &
+nohup .venv-qcenn/bin/python -u experiments/launch_qcenn_v650.py \
+  --root results/qcenn-v650-full --gpus 8 --cpus 320 --qubits 6 8 \
+  --replicates 4 --examples 128 --validation 32 --context 16 \
+  --stage-steps 32 --final-steps 256 --batch 32 --limit 50 --full-aer \
+  > logs/qcenn-v650-full.log 2>&1 &
+
+watch -n 5 bash experiments/monitor_qcenn_v650.sh \
+  results/qcenn-v650-full logs/qcenn-v650-full.log
 ```
 
-Preparation uses one GPU, eight trials run concurrently, seven benchmark workers and one verification worker after selection. Run a small smoke first (--gpus 1 --qubits 6 --replicates 1 --examples 4 --validation 2 --stage-steps 1 --final-steps 2 --batch 4 --tasks piqa --limit 2). Use fresh roots; --prepared-from can reuse a validated cache. Full-width Aer can be run separately under an external timeout to avoid delaying fast eval.
+The launcher first checks `results/qwen35-hybrid-20261203-211247/training/trained.pt`, then looks for matching checkpoints under local results directories. It accepts a candidate only when its SHA-256 matches. Pass `--teacher-checkpoint` when the checkpoint is stored elsewhere. Preflight checks inputs without creating the run directory or using GPUs. A normal launch writes its startup phase and any teacher or GPU allocation error to `pipeline-report.json`. Use a fresh run directory for a new attempt.
+
+Preparation uses one GPU, eight trials run concurrently, and seven benchmark workers and one verification worker run after selection. Run a small smoke first (`--gpus 1 --qubits 6 --replicates 1 --examples 4 --validation 2 --stage-steps 1 --final-steps 2 --batch 4 --tasks piqa --limit 2`). Use `--prepared-from` to reuse a compatible cache. When using a cache, also pass `--teacher-checkpoint` to enable matched teacher benchmarks. Full-width Aer can be run separately under an external timeout to avoid delaying fast eval.
 
 ```bash
 PYTHONPATH=src:scripts timeout -k 10s 900s .venv-qcenn/bin/python -u scripts/run_qcenn_v650.py verify --root results/qcenn-v650 --device cpu --threads 16 --full-aer --shots 1024
