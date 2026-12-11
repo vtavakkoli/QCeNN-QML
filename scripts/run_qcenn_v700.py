@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import time
 from pathlib import Path
 
@@ -28,7 +29,18 @@ def write(path, data):
 
 def prompt_ids(tok, prompt):
     return tok.apply_chat_template([dict(role="user", content=prompt)],
-                                   tokenize=True, add_generation_prompt=True)
+                                   tokenize=True, add_generation_prompt=True, return_dict=False)
+
+
+def teacher_revision(cfg, model, requested):
+    """Keep the resolved SHA when exposed, or a pinned Hub SHA on Transformers 5."""
+    if Path(model).is_dir():
+        return None
+    resolved = getattr(cfg, "_commit_hash", None)
+    if resolved:
+        return resolved
+    # Branch names and tags remain in args.revision, not the commit field.
+    return requested if re.fullmatch(r"[0-9a-fA-F]{40}", requested) else None
 
 
 def split(path, limit, validation, seed):
@@ -101,7 +113,8 @@ def train(a):
     tok.save_pretrained(a.run / "tokenizer")
     sources = [Path(__file__), Path(__file__).parents[1] / "src/qcenn_qml/quantum_core_v700.py"]
     report = dict(version=VERSION, config=config, logical_qubits=model.core.qubits,
-                  terminal_features=model.core.features, teacher_revision=cfg._commit_hash,
+                  terminal_features=model.core.features,
+                  teacher_revision=teacher_revision(cfg, a.model, a.revision),
                   training_engine="PyTorch exact observable simulation + AdamW",
                   torch=torch.__version__, transformers=transformers.__version__,
                   args=vars(a), dataset_sha256=sha(a.chat_file),

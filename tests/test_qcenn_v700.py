@@ -9,7 +9,7 @@ import torch
 from qiskit.quantum_info import Statevector
 
 from qcenn_qml.quantum_core_v700 import CircuitLM, QuantumCore
-from run_qcenn_v700 import examples, generate, split
+from run_qcenn_v700 import examples, generate, prompt_ids, split, teacher_revision
 
 
 class TinyTokenizer:
@@ -28,6 +28,22 @@ class TinyTokenizer:
 class V700Tests(unittest.TestCase):
     def setUp(self):
         torch.manual_seed(700)
+
+    def test_revision_without_private_config_field(self):
+        pinned = "a" * 40
+        hub = "HuggingFaceTB/SmolLM2-135M-Instruct"
+        self.assertEqual(teacher_revision(SimpleNamespace(), hub, pinned), pinned)
+        self.assertIsNone(teacher_revision(SimpleNamespace(), hub, "main"))
+        self.assertEqual(teacher_revision(SimpleNamespace(_commit_hash=pinned), hub, "main"), pinned)
+        with tempfile.TemporaryDirectory() as local:
+            self.assertIsNone(teacher_revision(SimpleNamespace(), local, pinned))
+
+    def test_chat_template_requests_flat_ids(self):
+        class NewTokenizer(TinyTokenizer):
+            def apply_chat_template(self, *args, return_dict=True, **kwargs):
+                return {"input_ids": [4, 5]} if return_dict else [4, 5]
+
+        self.assertEqual(prompt_ids(NewTokenizer(), "question"), [4, 5])
 
     def test_exact_parities_match_independent_statevector(self):
         for cells, width in [(2, 2), (3, 3), (4, 2)]:
