@@ -127,35 +127,50 @@ class QuantumDecoder(nn.Module):
         Gate count before decomposition is not physical gate count.
         """
         from qiskit import QuantumCircuit
-        from qiskit.circuit.library import RYGate,MCXGate
+        import numpy as np
+        from qiskit.circuit.library import MCXGate
         h,k=self.qubits,self.bits
         qc=QuantumCircuit(h+k+self.flag,k if measure else 0)
         qc.compose(self.memory_circuit(ids),qubits=list(range(h)),inplace=True)
         bias=self.bias.detach().cpu().numpy(); weights=self.head.detach().cpu().numpy()
-        def add(theta,controls,target,state):
-            if abs(float(theta))<1e-14: return
-            if controls: qc.append(RYGate(float(theta)).control(len(controls),ctrl_state=int(state)),controls+[target])
-            else: qc.ry(float(theta),target)
+        def ucry(table,controls,target):
+            # Walsh-Hadamard / Gray-code uniformly controlled rotations.
+            # Control list is little-endian. No per-angle gate synthesis.
+            v=np.asarray(table,dtype=np.float64).copy().reshape(-1); n=len(v)
+            if n!=1<<len(controls): raise ValueError("Rotation control table")
+            if n==1:
+                qc.ry(float(v[0]),target); return
+            size=1
+            while size<n:
+                blocks=v.reshape(-1,2*size); lo=blocks[:,:size].copy(); hi=blocks[:,size:].copy()
+                blocks[:,:size]=lo+hi; blocks[:,size:]=lo-hi; size*=2
+            v/=n
+            for i in range(n):
+                g=i^(i>>1); qc.ry(float(v[g]),target)
+                nxt=((i+1)%n)^(((i+1)%n)>>1)
+                qc.cx(controls[(g^nxt).bit_length()-1],target)
         for j in range(k):
-            target=h+j; d=min(j,self.depth); ctrl=list(range(h+j-1,h+j-d-1,-1))
-            for p in range(1<<d):
-                add(bias[j,p],ctrl,target,p)
-                for u in range(h): add(weights[j,p,u],ctrl+[u],target,p+(1<<d))
-            # There is at most one live prefix with an invalid one-child.
+            target=h+j; d=min(j,self.depth); ctrl=list(range(h+j-1,h+j-d-1,-1)); n=1<<d
+            ucry(bias[j,:n],ctrl,target)
+            for u in range(h):
+                ucry(np.concatenate((np.zeros(n),weights[j,:n,u])),ctrl+[u],target)
             remaining=k-j-1
             boundary=(self.vocab-1)>>(remaining+1)
             if ((2*boundary+1)<<remaining)>=self.vocab:
-                allctrl=list(range(h+j-1,h-1,-1)); p=boundary&((1<<d)-1)
-                # Compute the equality flag once, then use at most two
-                # controls for correction and uncompute. Avoid synthesizing
-                # a separate exponentially large multi-controlled RY for each
-                # memory wire. The clean flag is never measured or retained.
-                flag=h+k
-                match=MCXGate(j,ctrl_state=boundary)
-                qc.append(match,allctrl+[flag])
-                add(-bias[j,p],[flag],target,1)
-                for u in range(h): add(-weights[j,p,u],[flag,u],target,3)
-                qc.append(match,allctrl+[flag])
+                allctrl=list(range(h+j-1,h-1,-1)); p=boundary&(n-1); flag=h+k
+                # Equality flag: explicit X conjugation permits a closed
+                # MCX gate and avoids expensive open-control definitions.
+                zero=[wire for bit,wire in enumerate(allctrl) if not ((boundary>>bit)&1)]
+                for wire in zero: qc.x(wire)
+                if j==1: qc.cx(allctrl[0],flag)
+                else: qc.append(MCXGate(j),allctrl+[flag])
+                for wire in zero: qc.x(wire)
+                qc.cry(-float(bias[j,p]),flag,target)
+                for u in range(h): ucry([0.,0.,0.,-float(weights[j,p,u])],[flag,u],target)
+                for wire in zero: qc.x(wire)
+                if j==1: qc.cx(allctrl[0],flag)
+                else: qc.append(MCXGate(j),allctrl+[flag])
+                for wire in zero: qc.x(wire)
         # MSB-first wire order -> ordinary integer in measured classical bits.
         if measure: qc.measure(list(range(h,h+k)),list(reversed(range(k))))
         return qc

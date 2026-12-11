@@ -351,10 +351,14 @@ def verify(a):
     from qiskit import qpy
     from qiskit.quantum_info import Statevector
     root=Path(a.root); m,_=restore(root,"cpu")
+    out=Path(a.verify_output).resolve() if a.verify_output else root
+    if a.verify_output: out.mkdir(parents=True,exist_ok=False)
+    print("VERIFY_START",m.qubits,m.bits,"threads",a.threads,"method",a.aer_method,"device",a.aer_device,flush=True)
     data=load_cache(root)[1]["validation"]; ids=data["ids"][0].tolist(); gold=int(data["gold"][0])
     state=m.decode_state(m.encode(torch.tensor([ids])))[0].double().numpy()
     independent=np.asarray(Statevector.from_instruction(m.memory_circuit(ids)).data)
     memory_error=float(np.max(abs(independent-state)))
+    print("VERIFY_MEMORY",memory_error,flush=True)
     sim=AerSimulator(method="statevector",max_parallel_threads=a.threads,max_memory_mb=256)
     prefix=0; errors=[]; joint=1.
     for j in range(m.bits):
@@ -369,6 +373,7 @@ def verify(a):
         probability=float(p[bit])
         if probability<=0: raise RuntimeError("Impossible observed bit")
         joint*=probability; independent=v[bit]/math.sqrt(probability); prefix=prefix*2+bit
+        print("VERIFY_BIT",j+1,m.bits,errors[-1],flush=True)
     ref=float(m(torch.tensor([ids]),torch.tensor([[gold]]))[0,0].exp())
     circuit=m.circuit(ids); width=circuit.num_qubits
     if width>32 or circuit.num_clbits!=m.bits or any(ins.operation.name in ("reset","initialize") for ins in circuit.data): raise RuntimeError("Circuit boundary")
@@ -376,13 +381,24 @@ def verify(a):
     for ins in circuit.data:
         if ins.operation.name=="measure": measured=True
         elif measured: raise RuntimeError("Nonterminal gate")
-    with (root/"quantum-next-token.qpy").open("wb") as f: qpy.dump(circuit,f)
+    with (out/"quantum-next-token.qpy").open("wb") as f: qpy.dump(circuit,f)
+    print("VERIFY_QPY",width,len(circuit.data),flush=True)
+    segment_pass=memory_error<2e-5 and max(errors)<2e-5 and abs(joint-ref)<2e-5
+    dump(out/"segment-report.json",{"status":"COMPLETE","selection_sha256":sha(root/"selection.json"),"logical_qubits":width,"logical_operations":len(circuit.data),"memory_state_max_error":memory_error,"max_bit_probability_error":max(errors),"target_probability_error":abs(joint-ref),"segment_agreement":segment_pass,"qpy_sha256":sha(out/"quantum-next-token.qpy"),"full_circuit_executed":False})
     full={"executed":False,"reason":"Optional expensive full-width Aer execution; exact bit segments verified separately"}
     if a.full_aer:
         from qiskit import transpile
-        simfull=AerSimulator(method="statevector",precision="single",max_parallel_threads=a.threads,max_memory_mb=4096)
+        if a.aer_method=="matrix_product_state" and a.aer_device!="CPU": raise ValueError("MPS requires CPU")
+        options={"method":a.aer_method,"device":a.aer_device,"max_parallel_threads":a.threads,"max_memory_mb":a.aer_memory_mb}
+        if a.aer_method=="statevector": options.update(precision="single",statevector_parallel_threshold=14)
+        else: options.update(matrix_product_state_truncation_threshold=0.0)
+        simfull=AerSimulator(**options)
+        tick=time.monotonic(); print("VERIFY_TRANSPILE_START",flush=True)
         compiled=transpile(circuit,simfull,optimization_level=0)
+        print("VERIFY_TRANSPILE_COMPLETE",len(compiled.data),time.monotonic()-tick,flush=True)
+        tick=time.monotonic(); print("VERIFY_AER_START",a.shots,flush=True)
         result=simfull.run(compiled,shots=a.shots,seed_simulator=a.seed).result()
+        print("VERIFY_AER_COMPLETE",time.monotonic()-tick,flush=True)
         if not result.success: raise RuntimeError(str(result.status))
         counts=result.get_counts(); values={int(k.replace(" ",""),2):v for k,v in counts.items()}
         if sum(values.values())!=a.shots: raise RuntimeError("Shot accounting")
@@ -420,11 +436,11 @@ def verify(a):
               "reference_trajectory_samples":reference_shots,"max_bit_marginal_error":max(bit_err),"bit_error_threshold":bit_threshold,
               "coarse_tv_threshold":tv_threshold,"invalid_shots":sum(n for v,n in values.items() if v>=m.vocab),
               "agreement":tv<=tv_threshold and tail_tv<=tv_threshold and max(bit_err)<=bit_threshold and all(v<m.vocab for v in values),
-              "transpiled_gates":len(compiled.data)}
+              "transpiled_gates":len(compiled.data),"method":a.aer_method,"device":a.aer_device,"threads_requested":a.threads}
     segment_pass=memory_error<2e-5 and max(errors)<2e-5 and abs(joint-ref)<2e-5
-    dump(root/"circuit-report.json",{"status":"COMPLETE","logical_qubits":width,"logical_operations":len(circuit.data),
+    dump(out/"circuit-report.json",{"status":"COMPLETE","selection_sha256":sha(root/"selection.json"),"logical_qubits":width,"logical_operations":len(circuit.data),
        "memory_state_max_error":memory_error,"max_bit_probability_error":max(errors),"target_probability_error":abs(joint-ref),
-       "segment_agreement":segment_pass,"full_circuit":full,"qpy_sha256":sha(root/"quantum-next-token.qpy"),
+       "segment_agreement":segment_pass,"full_circuit":full,"qpy_sha256":sha(out/"quantum-next-token.qpy"),
        "scope":"Real RY/CX and controlled RY gates, full next-token circuit terminal measurements; conditional segment injection simulator only; no physical QPU"})
 
 def main():
@@ -441,7 +457,10 @@ def main():
     p.add_argument("--eval-context",type=int,default=64); p.add_argument("--device",default="cuda:0"); p.add_argument("--threads",type=int,default=4)
     p.add_argument("--prompt",default="Explain quantum computing in simple words."); p.add_argument("--new-tokens",type=int,default=64)
     p.add_argument("--full-aer",action="store_true"); p.add_argument("--shots",type=int,default=1024); p.add_argument("--engine",choices=("exact","aer"),default="exact")
+    p.add_argument("--verify-output"); p.add_argument("--aer-method",choices=("statevector","matrix_product_state"),default="statevector")
+    p.add_argument("--aer-device",choices=("CPU","GPU"),default="CPU"); p.add_argument("--aer-memory-mb",type=int,default=4096)
     a=p.parse_args(); torch.set_num_threads(a.threads)
+    if a.aer_memory_mb<256: p.error("Aer memory budget too small")
     if min(a.examples,a.validation,a.context,a.max_length,a.topk,a.targets_per_example,a.stage_steps,a.final_steps,a.batch,a.eval_interval,a.eval_context,a.limit,a.threads,a.shots)<1 or not 0<=a.distill_weight<=1 or not 3<=a.max_memory<=10 or a.lr<=0: p.error("Invalid budget")
     if a.action in ("prepare","teacher-eval") and not a.teacher_checkpoint: p.error("--teacher-checkpoint required")
     if a.action=="export": export_student(a.root)

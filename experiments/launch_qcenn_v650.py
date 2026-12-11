@@ -149,6 +149,7 @@ def main():
     p.add_argument("--max-stage-delta",type=float,default=.15); p.add_argument("--max-teacher-delta",type=float,default=.3); p.add_argument("--strict-stages",action="store_true")
     p.add_argument("--eval-context",type=int,default=64); p.add_argument("--limit",type=int,default=50); p.add_argument("--tasks",nargs="+",choices=TASKS,default=list(TASKS))
     p.add_argument("--skip-teacher-eval",action="store_true"); p.add_argument("--max-benchmark-drop",type=float,default=.02)
+    p.add_argument("--verify-threads",type=int,default=32); p.add_argument("--aer-method",choices=("statevector","matrix_product_state"),default="statevector")
     p.add_argument("--timeout",type=int,default=3600); p.add_argument("--total-timeout",type=int,default=10800); p.add_argument("--full-aer",action="store_true")
     a=p.parse_args()
     a.teacher_sha = a.teacher_sha.lower()
@@ -189,7 +190,9 @@ def main():
         env=dict(os.environ,PYTHONPATH=str(ROOT/"src")+":"+str(ROOT/"scripts"),TOKENIZERS_PARALLELISM="false",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1")
         mask=cpus[slot*len(cpus)//a.gpus:(slot+1)*len(cpus)//a.gpus]
         env["CUDA_VISIBLE_DEVICES"]=uuids[slot] if name!="verify" else ""
-        cmd=["taskset","-c",",".join(map(str,mask)),sys.executable,"-u",str(SCRIPT),*map(str,args),"--root",str(root),"--threads",str(min(8,len(mask)))]
+        threads=min(a.verify_threads,len(mask)) if name=="verify" else min(8,len(mask))
+        if name=="verify": env["OMP_NUM_THREADS"]=str(threads)
+        cmd=["taskset","-c",",".join(map(str,mask)),sys.executable,"-u",str(SCRIPT),*map(str,args),"--root",str(root),"--threads",str(threads)]
         with (root/(name+".log")).open("w") as f: proc=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
         row=(name,proc,min(deadline,time.monotonic()+a.timeout)); running.append(row)
         print("START",name,proc.pid,slot,flush=True); return row
@@ -265,7 +268,7 @@ def main():
         best=min((r for r in rows if r["qubits"]==q),key=lambda r:r["final_nll"])
         dump(root/"selection.json",{**best,"selection_rule":"minimum mean final validation NLL by width, best validation seed","all_trials":rows})
         stage("export",[("export",["export","--device","cpu"])])
-        v=["verify","--device","cpu"]
+        v=["verify","--device","cpu","--aer-method",a.aer_method]
         if a.full_aer: v.append("--full-aer")
         failed=stage("evaluation",[("eval-"+t,["eval","--task",t,"--limit",a.limit,"--eval-context",a.eval_context,"--batch",a.batch]) for t in a.tasks]+[("verify",v)],partial=True)
         tasks={}

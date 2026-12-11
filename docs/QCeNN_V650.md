@@ -60,3 +60,16 @@ Run from the checkout after V6.5 writes its `standalone/` folder. Adjust the run
 ```
 
 Sign in with a write-enabled token before uploading. The uploaded model card includes a one-token Aer inference command. The bundle preserves diagnostic status, including a partial run, and carries no teacher weights or activation caches.
+
+### Faster independent verification (same trained weights)
+
+The next-token circuit uses explicit Walsh-Hadamard/Gray-code RY/CX multiplexors instead of thousands of separately synthesized controlled rotations. Boundary corrections retain a reversible clean flag and closed MCX gates. Segment results are written before full-width transpilation and sampling, and logs identify the actual phase. Existing exact circuit parity tests must be rerun. Launchers now request up to 32 verifier threads within their assigned CPU slice (configurable via --verify-threads). Full-width CPU statevector execution may still be costly and some transpilation phases may be serial. Optional MPS is an alternative, not a guaranteed speedup. GPU Aer requires a GPU-enabled Aer build and allocated unused GPU. Independent verification never writes into an active run if --verify-output points at a fresh directory.
+
+```bash
+PYTHONPATH=src:scripts OMP_NUM_THREADS=32 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+timeout -k 10s 900s .venv-qcenn/bin/python -u scripts/run_qcenn_v650.py verify \
+  --root results/qcenn-v650-full --verify-output results/qcenn-v650-verify-fast \
+  --device cpu --threads 32 --aer-method statevector --full-aer --shots 1024
+```
+
+A separate result is not automatically merged into an already running pipeline report. The verification patch does not change trainable parameters or training architecture. Full-width LRZ runtime remains unverified.
