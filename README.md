@@ -27,6 +27,8 @@
 
 ## Research overview
 
+[QCeNN V7.0 on LRZ](docs/QCeNN_V700.md#run-on-lrz-from-git) uses a 24-qubit sequence circuit with classical SmolLM2 input and output layers. The guide covers training from Git, loading an existing checkpoint, and comparing ideal and measured generation on eight familiar definitions.
+
 QCeNN-QML investigates quantum cellular neural network (QCeNN) mechanisms for classification, recurrent memory and language-model token mixing. It combines independent circuit experiments with a separate, explicitly classical differentiable research track for adapting pretrained Qwen3.5-0.8B.
 
 | Research track | Mechanism | Evidence / maturity |
