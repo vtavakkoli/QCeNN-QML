@@ -351,9 +351,19 @@ def verify(a):
     from qiskit import qpy
     from qiskit.quantum_info import Statevector
     root=Path(a.root); m,_=restore(root,"cpu")
-    out=Path(a.verify_output).resolve() if a.verify_output else root
-    if a.verify_output: out.mkdir(parents=True,exist_ok=False)
-    print("VERIFY_START",m.qubits,m.bits,"threads",a.threads,"method",a.aer_method,"device",a.aer_device,flush=True)
+    # Keep direct Python calls compatible with the original verifier API.
+    verify_output=getattr(a,"verify_output",None)
+    aer_method=getattr(a,"aer_method","statevector")
+    aer_device=getattr(a,"aer_device","CPU")
+    aer_memory_mb=getattr(a,"aer_memory_mb",4096)
+    if a.threads<1 or a.shots<1 or aer_memory_mb<256: raise ValueError("Invalid verifier budget")
+    if aer_method not in ("statevector","matrix_product_state") or aer_device not in ("CPU","GPU"):
+        raise ValueError("Invalid Aer method/device")
+    if aer_method=="matrix_product_state" and aer_device!="CPU": raise ValueError("MPS requires CPU")
+    selection_digest=sha(root/"selection.json")
+    out=Path(verify_output).resolve() if verify_output else root
+    if verify_output: out.mkdir(parents=True,exist_ok=False)
+    print("VERIFY_START",m.qubits,m.bits,"threads",a.threads,"method",aer_method,"device",aer_device,flush=True)
     data=load_cache(root)[1]["validation"]; ids=data["ids"][0].tolist(); gold=int(data["gold"][0])
     state=m.decode_state(m.encode(torch.tensor([ids])))[0].double().numpy()
     independent=np.asarray(Statevector.from_instruction(m.memory_circuit(ids)).data)
@@ -384,13 +394,12 @@ def verify(a):
     with (out/"quantum-next-token.qpy").open("wb") as f: qpy.dump(circuit,f)
     print("VERIFY_QPY",width,len(circuit.data),flush=True)
     segment_pass=memory_error<2e-5 and max(errors)<2e-5 and abs(joint-ref)<2e-5
-    dump(out/"segment-report.json",{"status":"COMPLETE","selection_sha256":sha(root/"selection.json"),"logical_qubits":width,"logical_operations":len(circuit.data),"memory_state_max_error":memory_error,"max_bit_probability_error":max(errors),"target_probability_error":abs(joint-ref),"segment_agreement":segment_pass,"qpy_sha256":sha(out/"quantum-next-token.qpy"),"full_circuit_executed":False})
+    dump(out/"segment-report.json",{"status":"COMPLETE","selection_sha256":selection_digest,"logical_qubits":width,"logical_operations":len(circuit.data),"memory_state_max_error":memory_error,"max_bit_probability_error":max(errors),"target_probability_error":abs(joint-ref),"segment_agreement":segment_pass,"qpy_sha256":sha(out/"quantum-next-token.qpy"),"full_circuit_executed":False})
     full={"executed":False,"reason":"Optional expensive full-width Aer execution; exact bit segments verified separately"}
     if a.full_aer:
         from qiskit import transpile
-        if a.aer_method=="matrix_product_state" and a.aer_device!="CPU": raise ValueError("MPS requires CPU")
-        options={"method":a.aer_method,"device":a.aer_device,"max_parallel_threads":a.threads,"max_memory_mb":a.aer_memory_mb}
-        if a.aer_method=="statevector": options.update(precision="single",statevector_parallel_threshold=14)
+        options={"method":aer_method,"device":aer_device,"max_parallel_threads":a.threads,"max_memory_mb":aer_memory_mb}
+        if aer_method=="statevector": options.update(precision="single",statevector_parallel_threshold=14)
         else: options.update(matrix_product_state_truncation_threshold=0.0)
         simfull=AerSimulator(**options)
         tick=time.monotonic(); print("VERIFY_TRANSPILE_START",flush=True)
@@ -436,9 +445,10 @@ def verify(a):
               "reference_trajectory_samples":reference_shots,"max_bit_marginal_error":max(bit_err),"bit_error_threshold":bit_threshold,
               "coarse_tv_threshold":tv_threshold,"invalid_shots":sum(n for v,n in values.items() if v>=m.vocab),
               "agreement":tv<=tv_threshold and tail_tv<=tv_threshold and max(bit_err)<=bit_threshold and all(v<m.vocab for v in values),
-              "transpiled_gates":len(compiled.data),"method":a.aer_method,"device":a.aer_device,"threads_requested":a.threads}
+              "transpiled_gates":len(compiled.data),"method":aer_method,"device":aer_device,"threads_requested":a.threads}
     segment_pass=memory_error<2e-5 and max(errors)<2e-5 and abs(joint-ref)<2e-5
-    dump(out/"circuit-report.json",{"status":"COMPLETE","selection_sha256":sha(root/"selection.json"),"logical_qubits":width,"logical_operations":len(circuit.data),
+    if sha(root/"selection.json")!=selection_digest: raise RuntimeError("Selection changed during verification")
+    dump(out/"circuit-report.json",{"status":"COMPLETE","selection_sha256":selection_digest,"logical_qubits":width,"logical_operations":len(circuit.data),
        "memory_state_max_error":memory_error,"max_bit_probability_error":max(errors),"target_probability_error":abs(joint-ref),
        "segment_agreement":segment_pass,"full_circuit":full,"qpy_sha256":sha(out/"quantum-next-token.qpy"),
        "scope":"Real RY/CX and controlled RY gates, full next-token circuit terminal measurements; conditional segment injection simulator only; no physical QPU"})

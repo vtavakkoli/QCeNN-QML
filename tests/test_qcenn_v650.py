@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 from qcenn_qml.quantum_decoder_v650 import QuantumDecoder
 import run_qcenn_v650 as worker
@@ -50,18 +51,35 @@ def test_identity_insert():
     torch.testing.assert_close(m.decode_state(s),s)
 
 
-def test_full_aer_writes_json_report(tmp_path, monkeypatch):
+@pytest.mark.parametrize("isolated", [False, True])
+def test_full_aer_writes_json_report(tmp_path, monkeypatch, isolated):
     torch.manual_seed(7)
     model = QuantumDecoder(5, 3, layers=2, depth=2).eval()
     validation = {"ids": torch.tensor([[2, 3]]), "gold": torch.tensor([4])}
     monkeypatch.setattr(worker, "restore", lambda root, device: (model, {}))
     monkeypatch.setattr(worker, "load_cache", lambda root: ({}, {"validation": validation}))
 
-    worker.verify(SimpleNamespace(root=tmp_path, threads=1, full_aer=True, shots=1024, seed=650))
+    # Real verifier requires selection provenance even when restore is mocked.
+    worker.dump(tmp_path / "selection.json", {"test_fixture": True})
+    args = SimpleNamespace(root=tmp_path, threads=1, full_aer=True, shots=1024, seed=650)
+    out = tmp_path
+    if isolated:
+        out = tmp_path / "isolated"
+        args.verify_output = str(out)
+        args.aer_method = "statevector"
+        args.aer_device = "CPU"
+        args.aer_memory_mb = 256
+    worker.verify(args)
 
-    report = worker.read(tmp_path / "circuit-report.json")
+    report = worker.read(out / "circuit-report.json")
+    segment = worker.read(out / "segment-report.json")
+    assert report["selection_sha256"] == segment["selection_sha256"] == worker.sha(tmp_path / "selection.json")
+    assert segment["segment_agreement"] is True
+    assert segment["full_circuit_executed"] is False
+    if isolated:
+        assert not (tmp_path / "circuit-report.json").exists()
     assert report["segment_agreement"] is True
     assert report["full_circuit"]["executed"] is True
     assert report["full_circuit"]["agreement"] is True
     assert report["full_circuit"]["shots"] == 1024
-    assert worker.sha(tmp_path / "quantum-next-token.qpy") == report["qpy_sha256"]
+    assert worker.sha(out / "quantum-next-token.qpy") == report["qpy_sha256"] == segment["qpy_sha256"]
