@@ -143,7 +143,7 @@ def main():
     p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=1000)
     p.add_argument("--qubits",type=int,nargs="+",default=[6,8]); p.add_argument("--replicates",type=int,default=4)
     p.add_argument("--examples",type=int,default=128); p.add_argument("--validation",type=int,default=32); p.add_argument("--context",type=int,default=16)
-    p.add_argument("--max-length",type=int,default=256); p.add_argument("--targets-per-example",type=int,default=3); p.add_argument("--topk",type=int,default=4)
+    p.add_argument("--max-length",type=int,default=256); p.add_argument("--targets-per-example",type=int,default=3); p.add_argument("--all-targets",action="store_true"); p.add_argument("--topk",type=int,default=4)
     p.add_argument("--stage-steps",type=int,default=16); p.add_argument("--final-steps",type=int,default=128); p.add_argument("--batch",type=int,default=32)
     p.add_argument("--lr",type=float,default=.003); p.add_argument("--distill-weight",type=float,default=.5)
     p.add_argument("--max-stage-delta",type=float,default=.15); p.add_argument("--max-teacher-delta",type=float,default=.3); p.add_argument("--strict-stages",action="store_true")
@@ -251,6 +251,7 @@ def main():
                   "--examples",a.examples,"--validation",a.validation,"--context",a.context,"--max-memory",max(a.qubits),
                   "--max-length",a.max_length,"--targets-per-example",a.targets_per_example,"--topk",a.topk]
             if a.chat_file: args+=["--chat-file",str(Path(a.chat_file).resolve())]
+            if a.all_targets: args.append("--all-targets")
             stage("prepare",[("prepare",args)])
         jobs=[]; names=[]
         for q in a.qubits:

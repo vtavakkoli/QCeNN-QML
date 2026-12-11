@@ -73,3 +73,13 @@ timeout -k 10s 900s .venv-qcenn/bin/python -u scripts/run_qcenn_v650.py verify \
 ```
 
 A separate result is not automatically merged into an already running pipeline report. The verification patch does not change trainable parameters or training architecture. Full-width LRZ runtime remains unverified.
+
+### Generation quality correction (existing weights unchanged)
+
+Generation now defaults to the actual training context from the exported manifest; explicitly overriding it emits a warning. A JSON token trace is optional, including sampled-token and EOS probabilities, raw special tokens and finish reason. No EOS suppression or classical answer fallback. Example:
+
+```bash
+PYTHONPATH=src:scripts .venv-qcenn/bin/python scripts/run_qcenn_v650.py generate --root results/qcenn-v650-full/standalone --device cpu --prompt 'What is artificial intelligence?' --new-tokens 64 --trace-output results/qcenn-v650-full/generation-trace.json
+```
+
+New preparation no longer forcibly appends EOS to uniformly sampled assistant targets (the original sparse cache overrepresented EOS); `--all-targets` explicitly includes all eligible assistant tokens and may require substantially more memory/storage. Existing caches and checkpoints are unchanged. Fixing context and sampling does not establish language quality; the extreme compressed state and shallow readout are architectural limitations. Use new cache and fresh run for any later retraining, and report the original failure rather than overwrite it.

@@ -40,6 +40,10 @@ def load_cache(root):
         if d["ids"].shape!=(n,meta["context"]) or d["bridge"].shape!=(n,25,meta["context"],meta["max_memory"]) or d["teacher"].shape!=(n,meta["topk"]) or d["weights"].shape!=(n,meta["topk"]): raise RuntimeError("Cache shape")
     return meta,data
 
+def sampled_target_positions(eligible,rng,limit,all_targets=False):
+    """Uniform assistant-token sampling, without artificial EOS oversampling."""
+    return list(eligible) if all_targets else sorted(rng.sample(eligible,min(len(eligible),limit)))
+
 @torch.no_grad()
 def prepare(a):
     # Existing verified hybrid checkpoint, not a random/new teacher.
@@ -74,9 +78,7 @@ def prepare(a):
             eligible=list(range(first,len(seq)-1))
             if not eligible: continue
             rng=random.Random(a.seed+i+(100000 if split=="validation" else 0))
-            positions=sorted(rng.sample(eligible,min(len(eligible),a.targets_per_example)))
-            # Always supervise EOS when it fits.
-            positions=sorted(set(positions+[len(seq)-2]))
+            positions=sampled_target_positions(eligible,rng,a.targets_per_example,getattr(a,"all_targets",False))
             if any(not 0<=seq[p+1]<V for p in positions): raise RuntimeError("Token outside vocabulary")
             indices=torch.tensor([list(range(p-a.context+1,p+1)) for p in positions],device=a.device)
             capture={}; hooks=[]
@@ -111,6 +113,8 @@ def prepare(a):
     save(root/"cache.pt",output)
     dump(root/"cache.json",{"version":VERSION,"model":MODEL,"revision":rev,"teacher_sha256":sha(ck),"vocab":V,
         "context":a.context,"max_memory":a.max_memory,"topk":a.topk,"dataset":manifest,
+        "target_sampling":"all eligible assistant tokens" if getattr(a,"all_targets",False) else "uniform assistant positions per conversation without forced EOS",
+        "eos_id":tok.eos_token_id,"eos_target_fraction":{k:float((v["gold"]==tok.eos_token_id).float().mean()) for k,v in output.items()},
         "cache_sha256":sha(root/"cache.pt"),"counts":{k:len(v["gold"]) for k,v in output.items()},
         "teacher_validation_nll":float(output["validation"]["teacher_nll"].mean()),
         "teacher_topk_mass":float(output["validation"]["teacher_top_mass"].mean())})
@@ -324,12 +328,17 @@ def teacher_eval(a):
 @torch.no_grad()
 def generate(a):
     root=Path(a.root); m,meta=restore(root,a.device); tok=tokenizer(root); x=chat(tok,a.prompt); output=[]
+    context=getattr(a,"eval_context",None) or meta["context"]
+    if not 1<=context<=4096: raise ValueError("Invalid generation context")
+    trace_path=getattr(a,"trace_output",None)
+    trace=[]; finish="length"; eos=tok.eos_token_id
+    if context!=meta["context"]: print("WARNING: generation context differs from training context",file=__import__("sys").stderr,flush=True)
     if a.engine=="aer":
         from qiskit import transpile
         from qiskit_aer import AerSimulator
         sim=AerSimulator(method="statevector",precision="single",max_parallel_threads=a.threads,max_memory_mb=4096)
     for i in range(a.new_tokens):
-        tail=x[-a.eval_context:]
+        tail=x[-context:]
         if a.engine=="aer":
             qc=transpile(m.circuit(tail),sim,optimization_level=0)
             result=sim.run(qc,shots=1,seed_simulator=a.seed+i).result()
@@ -341,9 +350,24 @@ def generate(a):
         else:
             ids=torch.tensor([tail],device=a.device); s=m.decode_state(m.encode(ids))
             y=int(m.sample(s,a.seed+i)[0])
-        if y==tok.eos_token_id: break
+        if trace_path:
+            # Diagnostics use the same exact quantum probability evaluator;
+            # they do not alter the sampled output or suppress EOS.
+            ids=torch.tensor([tail],device=a.device)
+            targets=torch.tensor([[y,eos]],device=a.device) if eos is not None and 0<=eos<m.vocab else torch.tensor([[y]],device=a.device)
+            probabilities=m(ids,targets).exp()[0].tolist()
+            trace.append({"step":i+1,"token_id":y,"raw_token":tok.decode([y],skip_special_tokens=False),
+                          "sampled_probability":probabilities[0],"eos_probability":probabilities[1] if len(probabilities)>1 else None})
+        if y==eos:
+            finish="eos"; break
         output.append(y); x.append(y)
-    print(tok.decode(output,skip_special_tokens=True),flush=True)
+    text=tok.decode(output,skip_special_tokens=True)
+    if trace_path:
+        dump(Path(trace_path),{"finish":finish,"training_context":meta["context"],"generation_context":context,
+              "engine":a.engine,"seed":a.seed,"prompt":a.prompt,"generated_tokens":len(output),"output_ids":output,
+              "raw_text":tok.decode(output,skip_special_tokens=False),"text":text,"trace":trace})
+    print(text,flush=True)
+    print("GENERATION_FINISH",finish,"tokens",len(output),"context",context,file=__import__("sys").stderr,flush=True)
 
 @torch.no_grad()
 def verify(a):
@@ -458,20 +482,22 @@ def main():
     p.add_argument("--root",required=True); p.add_argument("--teacher-checkpoint"); p.add_argument("--teacher-sha",default=REFERENCE_SHA)
     p.add_argument("--chat-file"); p.add_argument("--chat-revision"); p.add_argument("--examples",type=int,default=128); p.add_argument("--validation",type=int,default=32)
     p.add_argument("--max-length",type=int,default=256); p.add_argument("--context",type=int,default=16); p.add_argument("--max-memory",type=int,default=8)
-    p.add_argument("--targets-per-example",type=int,default=3); p.add_argument("--topk",type=int,default=4)
+    p.add_argument("--targets-per-example",type=int,default=3); p.add_argument("--all-targets",action="store_true"); p.add_argument("--topk",type=int,default=4)
     p.add_argument("--name",default="q6-s0"); p.add_argument("--qubits",type=int,default=6); p.add_argument("--seed",type=int,default=650)
     p.add_argument("--stage-steps",type=int,default=16); p.add_argument("--final-steps",type=int,default=128); p.add_argument("--eval-interval",type=int,default=32)
     p.add_argument("--batch",type=int,default=32); p.add_argument("--lr",type=float,default=.003); p.add_argument("--distill-weight",type=float,default=.5)
     p.add_argument("--max-stage-delta",type=float,default=.15); p.add_argument("--max-teacher-delta",type=float,default=.3); p.add_argument("--strict-stages",action="store_true")
     p.add_argument("--task",choices=TASKS,default="piqa"); p.add_argument("--limit",type=int,default=50); p.add_argument("--benchmark-seed",type=int,default=12345)
-    p.add_argument("--eval-context",type=int,default=64); p.add_argument("--device",default="cuda:0"); p.add_argument("--threads",type=int,default=4)
-    p.add_argument("--prompt",default="Explain quantum computing in simple words."); p.add_argument("--new-tokens",type=int,default=64)
+    p.add_argument("--eval-context",type=int); p.add_argument("--device",default="cuda:0"); p.add_argument("--threads",type=int,default=4)
+    p.add_argument("--prompt",default="Explain quantum computing in simple words."); p.add_argument("--new-tokens",type=int,default=64); p.add_argument("--trace-output")
     p.add_argument("--full-aer",action="store_true"); p.add_argument("--shots",type=int,default=1024); p.add_argument("--engine",choices=("exact","aer"),default="exact")
     p.add_argument("--verify-output"); p.add_argument("--aer-method",choices=("statevector","matrix_product_state"),default="statevector")
     p.add_argument("--aer-device",choices=("CPU","GPU"),default="CPU"); p.add_argument("--aer-memory-mb",type=int,default=4096)
     a=p.parse_args(); torch.set_num_threads(a.threads)
     if a.aer_memory_mb<256: p.error("Aer memory budget too small")
-    if min(a.examples,a.validation,a.context,a.max_length,a.topk,a.targets_per_example,a.stage_steps,a.final_steps,a.batch,a.eval_interval,a.eval_context,a.limit,a.threads,a.shots)<1 or not 0<=a.distill_weight<=1 or not 3<=a.max_memory<=10 or a.lr<=0: p.error("Invalid budget")
+    if a.action!="generate" and a.eval_context is None: a.eval_context=64
+    if (a.eval_context is not None and not 1<=a.eval_context<=4096) or a.new_tokens<1: p.error("Invalid generation/context budget")
+    if min(a.examples,a.validation,a.context,a.max_length,a.topk,a.targets_per_example,a.stage_steps,a.final_steps,a.batch,a.eval_interval,a.limit,a.threads,a.shots)<1 or not 0<=a.distill_weight<=1 or not 3<=a.max_memory<=10 or a.lr<=0: p.error("Invalid budget")
     if a.action in ("prepare","teacher-eval") and not a.teacher_checkpoint: p.error("--teacher-checkpoint required")
     if a.action=="export": export_student(a.root)
     else: {"prepare":prepare,"train":train,"eval":evaluate,"teacher-eval":teacher_eval,"generate":generate,"verify":verify}[a.action](a)

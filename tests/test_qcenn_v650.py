@@ -83,3 +83,34 @@ def test_full_aer_writes_json_report(tmp_path, monkeypatch, isolated):
     assert report["full_circuit"]["agreement"] is True
     assert report["full_circuit"]["shots"] == 1024
     assert worker.sha(out / "quantum-next-token.qpy") == report["qpy_sha256"] == segment["qpy_sha256"]
+
+
+def test_target_sampling_does_not_force_eos():
+    import random
+    positions=list(range(100))
+    samples=[worker.sampled_target_positions(positions,random.Random(i),3) for i in range(1000)]
+    eos=sum(99 in sample for sample in samples)
+    assert all(len(sample)==3 for sample in samples)
+    assert 10<eos<60
+    assert worker.sampled_target_positions(positions,random.Random(1),3,True)==positions
+
+def test_generation_reports_eos_and_uses_training_context(tmp_path,monkeypatch):
+    model=QuantumDecoder(5,3,layers=2,depth=2).eval()
+    seen=[]; sampled=iter([2,4])
+    original_encode=model.encode
+    def encode(ids=None,bridge=None):
+        seen.append(ids.shape[1])
+        return original_encode(ids,bridge)
+    monkeypatch.setattr(model,"encode",encode)
+    monkeypatch.setattr(model,"sample",lambda state,seed:torch.tensor([next(sampled)]))
+    tok=SimpleNamespace(eos_token_id=4,decode=lambda ids,skip_special_tokens=True: " ".join(map(str,ids)))
+    monkeypatch.setattr(worker,"restore",lambda root,device:(model,{"context":2}))
+    monkeypatch.setattr(worker,"tokenizer",lambda root:tok)
+    monkeypatch.setattr(worker,"chat",lambda tokenizer,prompt:[0,1,2,3])
+    path=tmp_path/"trace.json"
+    worker.generate(SimpleNamespace(root=tmp_path,device="cpu",prompt="test",engine="exact",
+        new_tokens=10,seed=1,trace_output=str(path)))
+    r=worker.read(path)
+    assert r["finish"]=="eos" and r["generated_tokens"]==1 and r["generation_context"]==2
+    assert r["trace"][-1]["token_id"]==4 and r["trace"][-1]["eos_probability"] is not None
+    assert all(n==2 for n in seen)
