@@ -14,7 +14,7 @@ VERSION="qcenn-v8.6.0"
 
 class CellularDenoiser(PositionDenoiser):
     def __init__(self,embedding,*,context=128,block=8,memory=8,layers=2,
-                 controls=3,chunk=16,passes=1,entangle=True):
+                 controls=3,chunk=16,passes=1,entangle=True,direct=True):
         nn.Module.__init__(self)
         self.vocab,width=embedding.shape
         self.bits=(self.vocab-1).bit_length()
@@ -25,6 +25,7 @@ class CellularDenoiser(PositionDenoiser):
         self.memory,self.context,self.block=memory,context,block
         self.layers,self.controls,self.chunk,self.passes,self.entangle=layers,controls,chunk,passes,entangle
         self.qubits=memory+self.bits
+        self.direct=direct; self.recent=min(context,16)
         self.length=context+block
         self.chunks=math.ceil(self.length/chunk)
         self.padded=self.chunks*chunk
@@ -50,6 +51,11 @@ class CellularDenoiser(PositionDenoiser):
         self.readout=nn.Parameter(torch.randn(self.bits,4)*.12)
         self.read_pair=nn.Parameter(torch.randn(self.bits,4)*.08)
         self.output_bias=nn.Parameter(torch.zeros(block,4,self.bits))
+        # Optional token-local gate-angle residual; unlike V8.4 it cannot
+        # bypass or replace the sequential memory circuit.
+        if direct:
+            self.direct_projection=nn.Parameter(torch.randn(2,width,4*self.bits)*.08)
+            self.direct_slot=nn.Parameter(torch.randn(self.recent+block,4*self.bits)*.2)
         self.register_buffer("lookup",None,persistent=False)
         z=torch.arange(1<<memory); b=((z[:,None]>>torch.arange(memory))&1).float()
         self.register_buffer("basis",b,persistent=False)
@@ -93,7 +99,14 @@ class CellularDenoiser(PositionDenoiser):
         chunks=local.reshape(len(ids),self.chunks,self.chunk,2*self.memory).sum(2)/math.sqrt(self.chunk)
         noise=(ids[:,self.context:]==MASK).sum(1)
         initial=self.initial[target]+self.noise[noise]
-        return chunks,initial,self.output_bias[target]
+        bias=self.output_bias[target]
+        if self.direct:
+            near=ids[:,self.context-self.recent:]
+            e=self.embedding[near.clamp_min(0)]
+            d=torch.cat((e[:,:self.recent]@self.direct_projection[0],e[:,self.recent:]@self.direct_projection[1]),1)
+            d=(d*self.direct_slot).masked_fill((near<0)[...,None],0.)
+            bias=bias+d.sum(1).reshape(len(ids),4,self.bits)/math.sqrt(self.recent+self.block)
+        return chunks,initial,bias
 
     def ry(self,s,a):
         c,t=(a/2).cos(),(a/2).sin()
@@ -149,6 +162,7 @@ class CellularDenoiser(PositionDenoiser):
 
     def forward(self,ids,target,gold,kd_ids=None,kd_target=None,kd_gold=None,seq_ids=None,seq_target=None,seq_gold=None):
         hard=self.logprob(self.encode(ids,target),gold)
+        if kd_ids is None and seq_ids is None: return hard
         soft=self.many(self.encode(kd_ids,kd_target),kd_gold) if kd_ids is not None else hard[:0]
         seq=self.logprob(self.encode(seq_ids,seq_target),seq_gold) if seq_ids is not None else hard[:0]
         return hard,soft,seq
