@@ -119,7 +119,12 @@ def train(a,rank=0,world=1):
           cache_sha256=sha(a.cache/"cache.json"),dataset_sha256=meta["dataset_sha256"],world_size=world,
           logical_qubits=model.qubits,global_batch=a.batch*world,parameters=sum(p.numel() for p in model.parameters()),
           parameter_groups={k:v.numel() for k,v in model.named_parameters()},train_targets=len(index),
-          tokenizer_sha256=files_hash(a.run/"tokenizer"),history=[],validation_seed=meta["seed"]+9000,training_engine="classical exact differentiable quantum contraction")
+          tokenizer_sha256=files_hash(a.run/"tokenizer"),history=[],validation_seed=meta["seed"]+9000,
+          source_sha256={str(p.relative_to(Path(__file__).resolve().parents[1])):sha(p) for p in (Path(__file__).resolve(),
+              Path(__file__).resolve().parents[1]/"src/qcenn_qml/quantum_diffusion_v820.py",
+              Path(__file__).resolve().parents[1]/"src/qcenn_qml/quantum_diffusion_v810.py",
+              Path(__file__).resolve().parents[1]/"src/qcenn_qml/diffusion_data_v810.py")},
+          training_engine="classical exact differentiable quantum contraction")
         best=math.inf
         def check(step):
             nonlocal best
@@ -355,7 +360,8 @@ def heldout(a):
         cfg=copy(a); cfg.engine="sample"; cfg.schedule="random"; cfg.refine=0
         for prompt,ref in read(a.cache/"test-prompts.json")[:a.sample_generations]:
             x=generate(m,tok,prompt,cfg,a.decode_mode or r["mode"])
-            x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos")
+            x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos",
+                token_exact=x["output_ids"]==tok.encode(ref,add_special_tokens=False) and x["finish"]=="eos")
             samples.append(x)
             cfg.seed+=1
     breakdown={}
@@ -365,7 +371,7 @@ def heldout(a):
     write(a.output or a.run/"heldout.json",dict(version=VERSION,checkpoint_sha256=r["checkpoint_sha256"],metrics=v,
       exact_matches=sum(x["exact"] for x in rows),token_exact_matches=sum(x["token_exact"] for x in rows),generation_count=len(rows),rows=rows,
       generation_engine=a.engine,schedule=a.schedule,refine=a.refine,composition_breakdown=breakdown,
-      born_sample_count=len(samples),born_sample_exact=sum(x["exact"] for x in samples),born_sample_rows=samples))
+      born_sample_count=len(samples),born_sample_exact=sum(x["exact"] for x in samples),born_sample_token_exact=sum(x["token_exact"] for x in samples),born_sample_rows=samples))
 
 def verify(a):
     from qiskit import qpy

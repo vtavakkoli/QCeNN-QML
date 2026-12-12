@@ -196,8 +196,11 @@ def main():
         if a.min_heldout_exact is not None:
             for n in selected:
                 h=result[n].get("heldout",{})
-                rate=h.get("exact_matches",0)/h["generation_count"] if h.get("generation_count",0)>0 else None
-                quality[n]={"exact_rate":rate,"threshold":a.min_heldout_exact,"passed":rate is not None and rate>=a.min_heldout_exact}
+                count=h.get("generation_count",0)
+                rate=h.get("token_exact_matches",0)/count if count>0 else None
+                text=h.get("exact_matches",0)/count if count>0 else None
+                quality[n]={"exact_rate":rate,"text_exact_rate":text,"metric":"exact token sequence plus EOS",
+                    "threshold":a.min_heldout_exact,"passed":rate is not None and rate>=a.min_heldout_exact}
         status="PARTIAL" if report["failures"] else "QUALITY_FAILED" if quality and not any(v["passed"] for n,v in quality.items() if result[n]["mode"]=="diffusion" and result[n]["pointer_bits"]>0) else "COMPLETE_DIAGNOSTIC"
         write(root/"report.json",{"version":"qcenn-v8.2.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,"heldout_exact_gate":quality,
           "release_status":"RESEARCH_ONLY","full_answer_joint_quantum_circuit":False,"physical_qpu":False,

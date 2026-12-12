@@ -74,7 +74,9 @@ def test_aer_measured_pointer():
     assert 0<=y<m.vocab and sum(r["counts"].values())==256 and r["logical_qubits"]==m.qubits
 
 def test_grouped_composition_split(tmp_path):
-    from v820_composition import records
+    import runpy
+    from pathlib import Path
+    records=runpy.run_path(str(Path(__file__).resolve().parents[1]/"examples/v820_composition.py"))["records"]
     rows=records(); path=tmp_path/"pairs.jsonl"
     path.write_text("".join(json.dumps(r)+"\n" for r in rows))
     groups={}
@@ -103,3 +105,29 @@ def test_confidence_schedule_only_reveals_proposed_tokens(monkeypatch):
     assert r["finish"]=="eos" and r["output_ids"]==[4,5]
     assert r["quantum_calls"]==6
     assert seen[1][0][0]==4 and seen[1][1]==[1,2]
+
+
+@pytest.mark.parametrize("route",[0,1,2,3])
+def test_forced_quantum_route(route):
+    # A limiting unitary parameter configuration verifies the copy operation
+    # itself; it is not evidence that a trained model learns this routing.
+    m=model(2).double()
+    x,t=inputs(); x=x[:1]; t=t[:1]
+    with torch.no_grad():
+        m.pointer_head.zero_(); m.pointer_position.zero_(); m.pointer_bias.zero_()
+        first=(route>>1)&1; second=route&1
+        m.pointer_bias[0,0]=first*np.pi
+        m.pointer_bias[1,first]=second*np.pi
+    state=m.encode(x,t); y=torch.arange(m.vocab)
+    p=m.logprob(m.expand_state(state,m.vocab),y).exp().detach()
+    if route==0:
+        ref=QuantumDenoiser.logprob(m,state[0].expand(m.vocab,-1),y).exp().detach()
+    else:
+        ref=torch.zeros_like(p); ref[int(state[1][0,route-1])]=1.
+    torch.testing.assert_close(p,ref,atol=2e-7,rtol=1e-5)
+    from qiskit.quantum_info import Statevector
+    qc=m.circuit(x,t,False)
+    raw=(abs(Statevector.from_instruction(qc).data.reshape(8,1<<m.bits,1<<m.memory))**2).sum((0,2))
+    actual=np.array([raw[int(f"{i:0{m.bits}b}"[::-1],2)] for i in range(1<<m.bits)])
+    np.testing.assert_allclose(actual[:m.vocab],ref.numpy(),atol=2e-7,rtol=1e-5)
+    assert actual[m.vocab:].sum()<1e-9

@@ -53,7 +53,8 @@ samples and all seven FastEval tasks with blind controls.
 Confidence reveal is an optional beam-only diagnostic; it requires more
 circuit probability evaluations than random reveal. The primary comparison
 defaults to random reveal and no refinement, as in V8.1. The 75% composition
-gate applies only to selected pointer diffusion candidates, not open chat.
+gate requires exact token sequence plus EOS (stricter than decoded text),
+and applies only to selected pointer diffusion candidates, not open chat.
 
 ## LRZ
 
@@ -95,3 +96,8 @@ Full-width 25-qubit circuit can be costly because of controlled generation
 gates. Use an allocated free GPU or CPU threads. Small-circuit exhaustive
 parity and terminal measurement tests are included, but native Qiskit/Aer
 and LRZ training results are pending until tests actually execute.
+
+Forced-selector tests additionally check all four routes on a small
+vocabulary, including exact copying of a token from the input without
+depending on its trained generation likelihood. These are circuit
+correctness tests, not learned language quality results.
