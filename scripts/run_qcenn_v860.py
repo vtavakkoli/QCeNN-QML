@@ -185,6 +185,36 @@ def sequence_batch(data,blocks,rng):
     ix=torch.stack((selected[valid[:,0]],valid[:,1]),dim=1)
     return corrupt(data,ix,"ar",rng)
 
+def first_blocks(data):
+    src=data["source"]
+    first=torch.ones_like(src,dtype=torch.bool)
+    first[1:]=src[1:]!=src[:-1]
+    result=first.nonzero(as_tuple=True)[0]
+    if len(result)!=len(torch.unique(src)): raise ValueError("Noncontiguous source blocks")
+    return result
+
+def contrast_batch(data,first,blocks,rng):
+    """Same answer targets, different original prompt; no answer in history."""
+    device=first.device; n=len(first)
+    if n<2: raise ValueError("Contrast training needs two distinct source prompts")
+    a=torch.randint(n,(blocks,),device=device,generator=rng)
+    b=(a+torch.randint(1,n,(blocks,),device=device,generator=rng))%n
+    true,wrong=first[a],first[b]
+    valid=(data["answer"][true]>=0).nonzero(as_tuple=False)
+    group,pos=valid[:,0],valid[:,1]
+    gold=data["answer"][true[group],pos]
+    masked=torch.full((len(pos),data["answer"].shape[1]),MASK,device=device,dtype=torch.long)
+    x=torch.cat((data["prompt"][true[group]],masked),1)
+    z=torch.cat((data["prompt"][wrong[group]],masked),1)
+    return torch.cat((x,z)),torch.cat((pos,pos)),torch.cat((gold,gold)),group
+
+def contrast_loss(lp,group,blocks,margin):
+    n=len(group)
+    delta=lp[:n]-lp[n:]
+    total=lp.new_zeros(blocks).scatter_add(0,group,delta)
+    count=lp.new_zeros(blocks).scatter_add(0,group,torch.ones_like(delta))
+    return torch.relu(margin-total/count.clamp_min(1)).mean()
+
 @torch.no_grad()
 def model_rollin(model,x,target,context,rate,rng):
     """One model-sampled visible slot per selected row; no future target leak."""
@@ -211,6 +241,7 @@ def train(a,rank=0,world=1):
     wrapped=DistributedDataParallel(model,device_ids=[torch.cuda.current_device()] if a.device.startswith("cuda") else None,broadcast_buffers=False) if world>1 else model
     train_data=move(data["train"],a.device); index=target_index(train_data)
     kd,kd_report=load_teacher(a,meta,train_data)
+    first=first_blocks(train_data) if a.contrast_weight else None
     if rank==0:
         vd=move(data["validation"],a.device); vi=subset_index(vd,a.validation_targets,meta["seed"]+9000)
         shutil.copytree(a.cache/"tokenizer",a.run/"tokenizer")
@@ -226,6 +257,8 @@ def train(a,rank=0,world=1):
         report["vocabulary_encoding"]="native token IDs"
         report["sequence_weight"]=a.seq_weight
         report["rollin_rate"]=a.rollin_rate
+        report["contrast_weight"]=a.contrast_weight
+        report["contrast_margin"]=a.contrast_margin
         report["readout_wires"]=list(model.read_wires)
         report["source_sha256"]={str(p.relative_to(Path(__file__).resolve().parents[1])):sha(p) for p in (Path(__file__).resolve(),
           Path(__file__).resolve().parents[1]/"src/qcenn_qml/quantum_diffusion_v860.py",
@@ -263,18 +296,23 @@ def train(a,rank=0,world=1):
             kg=kd["ids"][ki]
         if a.seq_weight:
             sx,sp,sg=sequence_batch(train_data,a.seq_blocks,rng)
+        seq_n=len(sg) if sg is not None else 0
+        if a.contrast_weight:
+            cx,cp,cg,group=contrast_batch(train_data,first,a.contrast_blocks,rng)
+            sx,sp,sg=(cx,cp,cg) if sx is None else (torch.cat((sx,cx)),torch.cat((sp,cp)),torch.cat((sg,cg)))
         output=wrapped(x,pos,gold,kx,kp,kg,sx,sp,sg)
         if isinstance(output,tuple): hard,lp,seq=output
         else: hard=output; lp=seq=hard[:0]
         hard_loss=-hard.mean()
         soft=grouped_distillation_loss(lp,kd["prob"][ki]) if kd is not None else hard_loss.new_zeros(())
-        seq_loss=-seq.mean() if a.seq_weight else hard_loss.new_zeros(())
-        loss=(1-a.kd_weight-a.seq_weight)*hard_loss+a.kd_weight*soft+a.seq_weight*seq_loss
+        seq_loss=-seq[:seq_n].mean() if a.seq_weight else hard_loss.new_zeros(())
+        contrast=contrast_loss(seq[seq_n:],group,a.contrast_blocks,a.contrast_margin) if a.contrast_weight else hard_loss.new_zeros(())
+        loss=(1-a.kd_weight-a.seq_weight-a.contrast_weight)*hard_loss+a.kd_weight*soft+a.seq_weight*seq_loss+a.contrast_weight*contrast
         if not torch.isfinite(loss): raise RuntimeError("Nonfinite loss")
         loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)
         opt.step(); sched.step()
         if rank==0 and (step==1 or step%a.log_every==0):
-            print("V86_STEP",a.mode,a.memory,step,float(loss.detach()),"hard",float(hard_loss.detach()),"kd",float(soft.detach()),"sequence",float(seq_loss.detach()),"rollin_rows",roll_count,"seconds",time.monotonic()-start,flush=True)
+            print("V86_STEP",a.mode,a.memory,step,float(loss.detach()),"hard",float(hard_loss.detach()),"kd",float(soft.detach()),"sequence",float(seq_loss.detach()),"contrast",float(contrast.detach()),"rollin_rows",roll_count,"seconds",time.monotonic()-start,flush=True)
         if step%a.eval_interval==0 or step==a.steps:
             if rank==0: check(step)
             if world>1: dist.barrier()
@@ -411,13 +449,18 @@ def fast50(a):
     for i,item in enumerate(items):
         prompt=mc_prompt(item,letters=a.task!="piqa"); prefix=prompt_ids(tok,prompt)
         neutral=prompt_ids(tok,"Choose the correct answer.")
+        other=next((items[(i+j)%len(items)] for j in range(1,len(items)) if items[(i+j)%len(items)]["question"]!=item["question"]),None)
+        if other is None: raise RuntimeError("Need distinct questions for shuffled control")
+        wrong=dict(item,question=other["question"])
+        wrong_prefix=prompt_ids(tok,mc_prompt(wrong,letters=a.task!="piqa"))
         causal=[score(m,tok,prefix,c,a.batch) for c in item["choices"]]
         denoise=[score(m,tok,prefix,c,a.batch,True) for c in item["choices"]]
         blind=[score(m,tok,neutral,c,a.batch) for c in item["choices"]]
-        if not all(map(math.isfinite,causal+denoise+blind)): raise RuntimeError("Nonfinite benchmark")
+        shuffled=[score(m,tok,wrong_prefix,c,a.batch) for c in item["choices"]]
+        if not all(map(math.isfinite,causal+denoise+blind+shuffled)): raise RuntimeError("Nonfinite benchmark")
         row={"id":str(item["id"]),"item_sha256":item_hash(item),"gold":int(item["gold"]),"scores":causal,
-             "denoise_scores":denoise,"blind_scores":blind,"prompt_tokens":len(prefix),"prefix_truncated":len(prefix)>m.context}
-        for key,vals in (("prediction",causal),("denoise_prediction",denoise),("blind_prediction",blind)):
+             "denoise_scores":denoise,"blind_scores":blind,"shuffled_scores":shuffled,"shuffled_question_id":str(other["id"]),"prompt_tokens":len(prefix),"prefix_truncated":len(prefix)>m.context}
+        for key,vals in (("prediction",causal),("denoise_prediction",denoise),("blind_prediction",blind),("shuffled_prediction",shuffled)):
             row[key]=max(range(len(vals)),key=vals.__getitem__)
         rows.append(row)
         if (i+1)%10==0: print("FAST_EVAL",a.task,i+1,len(items),flush=True)
@@ -425,9 +468,9 @@ def fast50(a):
     def acc(k): return sum(x[k]==x["gold"] for x in rows)/n
     write(a.output or a.run/("fast50-"+a.task+".json"),dict(version=r["version"],status="COMPLETE_DIAGNOSTIC",task=a.task,manifest=manifest,
         checkpoint_sha256=r["checkpoint_sha256"],n=n,accuracy=acc("prediction"),denoise_accuracy=acc("denoise_prediction"),
-        blind_accuracy=acc("blind_prediction"),random_choice_baseline=sum(1/len(x["scores"]) for x in rows)/n,
+        blind_accuracy=acc("blind_prediction"),shuffled_accuracy=acc("shuffled_prediction"),random_choice_baseline=sum(1/len(x["scores"]) for x in rows)/n,
         truncated=sum(x["prefix_truncated"] for x in rows),score="mean causal answer token log probability (primary); bidirectional pseudo-log likelihood (secondary)",rows=rows))
-    print("FAST_EVAL_DONE",a.task,acc("prediction"),acc("denoise_prediction"),acc("blind_prediction"),flush=True)
+    print("FAST_EVAL_DONE",a.task,acc("prediction"),acc("denoise_prediction"),acc("blind_prediction"),acc("shuffled_prediction"),flush=True)
 
 def probe(a):
     from v680_definitions import DEFINITIONS
@@ -547,6 +590,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","distill","train","generate","probe","heldout","fast50","verify","sentences"))
     p.add_argument("--chunk",type=int,default=16); p.add_argument("--no-direct",action="store_true")
     p.add_argument("--seq-weight",type=float,default=.2); p.add_argument("--seq-blocks",type=int,default=2)
+    p.add_argument("--contrast-weight",type=float,default=.05); p.add_argument("--contrast-blocks",type=int,default=1); p.add_argument("--contrast-margin",type=float,default=.15)
     p.add_argument("--rollin-rate",type=float,default=.25); p.add_argument("--rollin-warmup",type=int,default=256)
     p.add_argument("--teacher-cache",type=Path); p.add_argument("--kd-weight",type=float,default=0.)
     p.add_argument("--kd-batch",type=int,default=16); p.add_argument("--kd-targets",type=int,default=32768); p.add_argument("--kd-topk",type=int,default=16)
@@ -571,9 +615,9 @@ def main():
     if a.grouped_composition and (a.action!="prepare" or not a.chat_file):
         p.error("Grouped composition requires prepare with a grouped JSONL file")
     if a.answer_space and a.action!="prepare": p.error("--answer-space is a cache preparation option")
-    if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or a.kd_weight+a.seq_weight>=1 or not 0<=a.visible_noise<=.25 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or a.kd_topk>64: p.error("Invalid loss or corruption budget")
+    if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or not 0<=a.visible_noise<=.25 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or a.kd_topk>64: p.error("Invalid loss or corruption budget")
     if a.action=="distill" and not a.teacher_cache: p.error("--teacher-cache required")
-    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight","visible_noise","seq_weight","rollin_rate","rollin_warmup") and type(v) in (int,float)): p.error("Invalid sizes")
+    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight","visible_noise","seq_weight","rollin_rate","rollin_warmup","contrast_weight") and type(v) in (int,float)): p.error("Invalid sizes")
     if a.action in ("prepare","distill","train","heldout") and not a.cache: p.error("--cache required")
     if a.action not in ("prepare","distill") and not a.run: p.error("--run required")
     if a.aer_memory_mb<256: p.error("Aer memory budget too small")

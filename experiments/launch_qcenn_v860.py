@@ -14,6 +14,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--chunk",type=int,default=16); p.add_argument("--no-direct",action="store_true")
     p.add_argument("--seq-weight",type=float,default=.2); p.add_argument("--seq-blocks",type=int,default=2)
+    p.add_argument("--contrast-weight",type=float,default=.05); p.add_argument("--contrast-blocks",type=int,default=1); p.add_argument("--contrast-margin",type=float,default=.15)
     p.add_argument("--rollin-rate",type=float,default=.25); p.add_argument("--rollin-warmup",type=int,default=256)
     p.add_argument("--verify-max-qubits",type=int,default=24,choices=(20,24,28))
     p.add_argument("--verify-method",choices=("statevector","matrix_product_state"),default="statevector")
@@ -49,7 +50,7 @@ def main():
         p.error("Invalid budgets")
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if a.refine<0 or not 0<=a.visible_noise<=.25: p.error("Invalid noise or refinement")
-    if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or a.kd_weight+a.seq_weight>=1 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or min(a.kd_batch,a.kd_targets,a.kd_topk,a.teacher_batch,a.seq_blocks)<1 or a.kd_topk>64 or not 4<=a.chunk<=32 or a.passes not in (1,2):
+    if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or a.contrast_blocks<1 or a.contrast_margin<=0 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or min(a.kd_batch,a.kd_targets,a.kd_topk,a.teacher_batch,a.seq_blocks)<1 or a.kd_topk>64 or not 4<=a.chunk<=32 or a.passes not in (1,2):
         p.error("Invalid training budget")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1): p.error("--scale requires one memory and seed")
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
@@ -135,7 +136,7 @@ def main():
             write(root/"pipeline-report.json",report)
         common=["--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,
           "--chunk",a.chunk,"--passes",a.passes,"--kd-weight",a.kd_weight,"--kd-batch",a.kd_batch,"--visible-noise",a.visible_noise,
-          "--seq-weight",a.seq_weight,"--seq-blocks",a.seq_blocks,"--rollin-rate",a.rollin_rate,"--rollin-warmup",a.rollin_warmup,
+          "--seq-weight",a.seq_weight,"--seq-blocks",a.seq_blocks,"--contrast-weight",a.contrast_weight,"--contrast-blocks",a.contrast_blocks,"--contrast-margin",a.contrast_margin,"--rollin-rate",a.rollin_rate,"--rollin-warmup",a.rollin_warmup,
           "--lr",a.lr,"--eval-interval",a.eval_interval,"--validation-targets",a.validation_targets]
         if a.no_direct: common.append("--no-direct")
         if a.kd_weight: common+=["--teacher-cache",teacher_cache]
@@ -221,15 +222,16 @@ def main():
                 paired_benchmarks.append({"task":task,"memory":q,"baseline":xn,"candidate":yn,"n":len(xa),
                     "baseline_accuracy":ra["accuracy"],"candidate_accuracy":rd["accuracy"],"delta":rd["accuracy"]-ra["accuracy"],
                     "baseline_blind_accuracy":ra["blind_accuracy"],"candidate_blind_accuracy":rd["blind_accuracy"],
-                    "candidate_question_gain":rd["accuracy"]-rd["blind_accuracy"],"wins":wins,"losses":losses,"mcnemar_exact_p_unadjusted":pvalue})
+                    "candidate_question_gain":rd["accuracy"]-rd["blind_accuracy"],"candidate_shuffled_accuracy":rd["shuffled_accuracy"],"baseline_shuffled_accuracy":ra["shuffled_accuracy"],"wins":wins,"losses":losses,"mcnemar_exact_p_unadjusted":pvalue})
         # Descriptive totals, not a significance or language-capability gate.
         for n,r in result.items():
             tasks=list(r["tasks"].values())
             if tasks:
                 count=sum(t["n"] for t in tasks)
                 r["fast_summary"]={"n":count,"tasks":len(tasks),
-                    **{k:sum(t[k]*t["n"] for t in tasks)/count for k in ("accuracy","denoise_accuracy","blind_accuracy","random_choice_baseline")}}
+                    **{k:sum(t[k]*t["n"] for t in tasks)/count for k in ("accuracy","denoise_accuracy","blind_accuracy","shuffled_accuracy","random_choice_baseline")}}
                 r["fast_summary"]["question_gain"]=r["fast_summary"]["accuracy"]-r["fast_summary"]["blind_accuracy"]
+                r["fast_summary"]["shuffled_gain"]=r["fast_summary"]["accuracy"]-r["fast_summary"]["shuffled_accuracy"]
         quality={}
         if a.min_heldout_exact is not None:
             for n in selected:
