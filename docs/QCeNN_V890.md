@@ -19,7 +19,7 @@ original output with a trainable quantum branch:
 The branch has classical input projection, 4 or 6 logical qubits with
 two RY/CX rounds, exact Z and neighboring ZZ expectations, and a classical
 output projection. This is partial *output* substitution: the original
-MLP still executes, so alpha is not a FLOP reduction or a percentage of
+MLP still executes for alpha<1, so alpha is not a FLOP reduction or a percentage of
 the entire model converted. Attention, embeddings, normalization and
 the LM head remain classical. Circuit widths are per internal branch
 invocation, not a coherent end-to-end register. Exact inference uses
@@ -72,7 +72,7 @@ independent statevector and 4096-shot Aer sample on a real model prompt.
 Quality gate: heldout NLL increase <=0.15, positive branch benefit
 >=0.001 NLL relative to removal, FastEval average accuracy decrease
 <=3 percentage points, full benchmark coverage, circuit parity,
-and complete sentence suite. These are development diagnostics; actual
+complete sentence suite and basic no-new-empty/repetition/lexical-check guards. These are development diagnostics; actual
 sentence correctness must be inspected. A passed gate does not imply
 an improvement over the untouched teacher. Do not select by test results.
 Public benchmark contamination from pretrained weights is unknown.
@@ -99,3 +99,15 @@ Even alpha=1 replaces only the selected layer outputs, not the entire
 decoder. No automated full-quantum conversion or quality guarantee.
 All current LRZ performance, native Qiskit/Aer tests, and generation
 quality remain pending until execution.
+
+Before training, inspect the untouched model:
+```bash
+bash scripts/v890.sh base-generate --device cuda:0 --prompt 'What is artificial intelligence?' --new-tokens 96
+```
+The report uses PRESERVATION_PASS_DIAGNOSTIC, not a claim of improved
+intelligence. It also reports quantum-minus-classical matched-width
+differences. The simple lexical checks for Vienna, light and 80 are
+only development probes; they can accept incorrect text and do not
+replace human assessment. If alpha=1 and reconstruction capture is
+disabled, the selected original MLP is skipped; all other classical
+layers remain.

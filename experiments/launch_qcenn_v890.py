@@ -125,15 +125,22 @@ def main():
                 if x["manifest"]!=y["manifest"] or len(x["rows"])!=len(y["rows"]) or any((a["id"],a["item_sha256"],a["gold"])!=(b["id"],b["item_sha256"],b["gold"]) for a,b in zip(x["rows"],y["rows"],strict=True)):
                     raise RuntimeError("Benchmark item mismatch")
         candidate=result[selected["quantum"]]
+        classical=result[selected["classical"]]
         held=candidate.get("heldout",{}); fast=candidate.get("fast_summary",{}); circuit=candidate.get("circuit",{})
         gates={"heldout_nll":held.get("delta_nll",math.inf)<=a.max_nll_delta,
             "branch_benefit":held.get("branch_benefit_nll",-math.inf)>=a.min_branch_benefit,
             "full_fast50":fast.get("tasks")==len(TASKS) and fast.get("n")==len(TASKS)*a.limit,
             "circuit_agreement":circuit.get("agreement") is True,
-            "sentence_suite_completed":candidate.get("sentences",{}).get("n")==10}
+            "sentence_suite_completed":candidate.get("sentences",{}).get("n")==10,
+            "sentence_surface_guard":candidate.get("sentences",{}).get("surface_guard") is True}
         gates["accuracy_preserved"]=gates["full_fast50"] and fast["models"]["hybrid"]["accuracy"]>=fast["models"]["base"]["accuracy"]-a.max_accuracy_drop
-        status="PARTIAL" if report["failures"] or a.skip_fast or a.skip_verify else "QUALITY_PASS_DIAGNOSTIC" if all(gates.values()) else "QUALITY_FAILED"
-        write(root/"report.json",{"version":"qcenn-v8.9.0","status":status,"selected":selected,"trials":result,"quality_gates":gates,
+        status="PARTIAL" if report["failures"] or a.skip_fast or a.skip_verify else "PRESERVATION_PASS_DIAGNOSTIC" if all(gates.values()) else "QUALITY_FAILED"
+        comparison={}
+        if "heldout" in classical and "heldout" in candidate:
+            comparison["quantum_minus_classical_nll"]=candidate["heldout"]["hybrid_nll"]-classical["heldout"]["hybrid_nll"]
+        if gates["full_fast50"] and classical.get("fast_summary",{}).get("n")==fast["n"]:
+            comparison["quantum_minus_classical_accuracy"]=fast["models"]["hybrid"]["accuracy"]-classical["fast_summary"]["models"]["hybrid"]["accuracy"]
+        write(root/"report.json",{"version":"qcenn-v8.9.0","status":status,"selected":selected,"trials":result,"quality_gates":gates,"matched_comparison":comparison,
             "classical_backbone":True,"full_quantum":False,"diffusion":False,"physical_qpu":False,
             "note":"Preservation gates compare to the pretrained base, not proof of semantic correctness, interference advantage or a full-quantum model. Sentence texts require inspection."})
         report["status"]=status

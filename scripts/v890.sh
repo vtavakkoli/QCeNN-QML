@@ -8,7 +8,7 @@ run=${V890_RUN:-results/v890-quality}
 action=${1:-}; if (( $# )); then shift; fi
 case "$action" in
  compare) exec "$python_bin" -u experiments/launch_qcenn_v890.py --cache "$cache" --root "$run" "$@" ;;
- train) exec "$python_bin" -u scripts/run_qcenn_v890.py train --cache "$cache" --run "$run" "$@" ;;
+ train|base-generate) exec "$python_bin" -u scripts/run_qcenn_v890.py "$action" --cache "$cache" --run "$run" "$@" ;;
  generate|heldout|sentences|fast50|verify)
    if [[ ! -f "$run/training.json" ]]; then
      echo "V890_RUN must name a selected model child containing training.json" >&2
@@ -18,5 +18,5 @@ case "$action" in
      exit 2
    fi
    exec "$python_bin" -u scripts/run_qcenn_v890.py "$action" --cache "$cache" --run "$run" "$@" ;;
- *) echo "Usage: bash scripts/v890.sh {compare|train|generate|heldout|sentences|fast50|verify}" >&2; exit 2 ;;
+ *) echo "Usage: bash scripts/v890.sh {compare|train|base-generate|generate|heldout|sentences|fast50|verify}" >&2; exit 2 ;;
 esac

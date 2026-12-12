@@ -85,15 +85,20 @@ class MixedMLP(nn.Module):
         self.original=original
         self.original.requires_grad_(False)
         self.branch=QuantumBranch(width,qubits,rounds,kind)
-        self.alpha=float(alpha); self.mode="hybrid"; self.capture=False; self.fit=None; self.effect=None
+        self.alpha=float(alpha); self.mode="hybrid"; self.capture=False; self.capture_mask=None; self.fit=None; self.effect=None
     def forward(self,x):
+        if self.mode=="hybrid" and self.alpha==1. and not self.capture:
+            return self.branch(x)
         y=self.original(x)
         if self.mode=="base": return y
         if self.mode=="removed": return (1-self.alpha)*y
         z=self.branch(x)
         if self.capture:
-            self.fit=(z.float()-y.detach().float()).square().mean()/(y.detach().float().square().mean()+1e-6)
-            self.effect=(self.alpha*z.detach().float()).square().mean().sqrt()/(y.detach().float().square().mean().sqrt()+1e-8)
+            zy=z.float(); yy=y.detach().float()
+            if self.capture_mask is not None:
+                zy=zy[self.capture_mask]; yy=yy[self.capture_mask]
+            self.fit=(zy-yy).square().mean()/(yy.square().mean()+1e-6)
+            self.effect=(self.alpha*zy.detach()).square().mean().sqrt()/(yy.square().mean().sqrt()+1e-8)
         return (1-self.alpha)*y+self.alpha*z
 
 def install(model,indices,qubits=6,rounds=2,kind="quantum",alpha=.1):

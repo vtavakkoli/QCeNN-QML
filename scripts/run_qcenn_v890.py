@@ -66,7 +66,8 @@ def train(a):
         seed=a.seed,cache_sha256=sha(a.cache/"cache.json"),model=meta["model"],revision=meta["revision"],
         weights_sha256=meta["source_file_sha256"],trainable_parameters=sum(p.numel() for p in m.parameters() if p.requires_grad),
         base_parameters=sum(p.numel() for p in m.parameters() if not p.requires_grad),
-        classical_backbone=True,history=[])
+        classical_backbone=True,history=[],source_sha256={str(Path(__file__).name):sha(Path(__file__)),
+            "hybrid_v890.py":sha(Path(__file__).resolve().parents[1]/"src/qcenn_qml/hybrid_v890.py")})
     best=math.inf; start=time.monotonic()
     def check(step):
         nonlocal best
@@ -84,7 +85,7 @@ def train(a):
         b=make_batch(d["train"],ix,a.device)
         with torch.no_grad(),mode(w,"base"):
             teacher=logits(m,b).log_softmax(-1)
-        for t in w: t.capture=True
+        for t in w: t.capture=True; t.capture_mask=b[1]
         opt.zero_grad(set_to_none=True)
         student=logits(m,b)
         ce=F.cross_entropy(student,b[-1])
@@ -95,7 +96,7 @@ def train(a):
         loss.backward()
         torch.nn.utils.clip_grad_norm_([p for p in m.parameters() if p.requires_grad],1.,error_if_nonfinite=True)
         opt.step()
-        for t in w: t.capture=False; t.fit=None
+        for t in w: t.capture=False; t.fit=None; t.capture_mask=None
         if step==1 or step%25==0: print("V89_STEP",step,"ce",float(ce.detach()),"kl",float(kl.detach()),"fit",float(fit.detach()),"seconds",time.monotonic()-start,flush=True)
         if step%a.eval_interval==0 or step==a.steps: check(step)
     report.update(status="COMPLETE_CANDIDATE",training_seconds=time.monotonic()-start)
@@ -105,7 +106,9 @@ def loaded(a):
     r=read(a.run/"training.json")
     if r["version"]!=VERSION or r["status"]!="COMPLETE_CANDIDATE" or r["cache_sha256"]!=sha(a.cache/"cache.json") or r["checkpoint_sha256"]!=sha(a.run/"candidate.pt"):
         raise RuntimeError("Checkpoint or cache mismatch")
-    m,tok,meta=load_base(a.cache,a.device); w=install(m,**r["config"])
+    m,tok,meta=load_base(a.cache,a.device)
+    if (r["model"],r["revision"],r["weights_sha256"])!=(meta["model"],meta["revision"],meta["source_file_sha256"]): raise RuntimeError("Base identity mismatch")
+    w=install(m,**r["config"])
     restore(w,torch.load(a.run/"candidate.pt",map_location="cpu",weights_only=True))
     m.eval(); return m,tok,w,r
 
@@ -122,7 +125,9 @@ def generate(m,tok,w,prompt,a,variant):
             out=m.generate(input_ids=x,attention_mask=torch.ones_like(x),max_new_tokens=a.new_tokens,do_sample=False,
                 pad_token_id=tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id,use_cache=True)
         y=out[0,len(p):].tolist()
-        return dict(text=tok.decode(y,skip_special_tokens=True),output_ids=y,finish="eos" if y and y[-1]==tok.eos_token_id else "length",
+        eos=m.generation_config.eos_token_id
+        stop={eos} if isinstance(eos,int) else set(eos or [tok.eos_token_id])
+        return dict(text=tok.decode(y,skip_special_tokens=True),output_ids=y,finish="eos" if y and y[-1] in stop else "length",
             branch_circuits=sum(t.branch.calls for t in w),shots=a.shots if a.engine=="aer" and variant=="hybrid" else None)
     finally:
         for t in w: t.branch.engine="exact"
@@ -132,14 +137,37 @@ PROMPTS=("What is artificial intelligence?","Explain quantum computing in simple
  "Write two sentences about a rainy day.","A train travels 120 kilometers in 90 minutes. What is its average speed in kilometers per hour?",
  "Explain the difference between a proton and an electron.","Write a Python function to add two numbers.")
 
+def surface(text):
+    import re
+    words=re.findall(r"[^\W_]+",text.casefold(),flags=re.UNICODE)
+    grams=list(zip(words,words[1:],words[2:]))
+    return {"words":len(words),"repeat_trigram":1-len(set(grams))/len(grams) if grams else 0.}
+
+def simple_checks(prompt,text):
+    # Narrow deterministic diagnostics, not semantic grading.
+    import re
+    t=text.casefold()
+    if prompt=="What is the capital of Austria?": return bool(re.search(r"\b(vienna|wien)\b",t))
+    if prompt=="What is a photon?": return bool(re.search(r"\b(light|electromagnetic)\b",t))
+    if prompt.startswith("A train travels"): return bool(re.search(r"(?<!\d)80(?:\.0+)?(?!\d)",t))
+    return None
+
 def sentences(a):
     m,tok,w,r=loaded(a); rows=[]
     for p in PROMPTS:
         row={"prompt":p,"base":generate(m,tok,w,p,a,"base"),"hybrid":generate(m,tok,w,p,a,"hybrid"),"removed":generate(m,tok,w,p,a,"removed")}
+        for k in ("base","hybrid","removed"):
+            row[k].update(surface(row[k]["text"]))
+            row[k]["simple_check"]=simple_checks(p,row[k]["text"])
         rows.append(row); print("V89_SENTENCE",p,repr(row["hybrid"]["text"]),flush=True)
+    lost=[x["prompt"] for x in rows if x["base"]["simple_check"] is True and x["hybrid"]["simple_check"] is not True]
+    empty=[x["prompt"] for x in rows if x["base"]["text"].strip() and not x["hybrid"]["text"].strip()]
+    repetitive=[x["prompt"] for x in rows if x["hybrid"]["repeat_trigram"]>max(.25,x["base"]["repeat_trigram"]+.1)]
     write(a.output or a.run/"sentences.json",dict(version=VERSION,checkpoint_sha256=r["checkpoint_sha256"],rows=rows,
         exact_same_as_base=sum(x["base"]["output_ids"]==x["hybrid"]["output_ids"] for x in rows),n=len(rows),
-        note="Qualitative probes; exact agreement is not semantic correctness."))
+        lost_simple_checks=lost,new_empty_answers=empty,new_repetition=repetitive,
+        surface_guard=not(lost or empty or repetitive),
+        note="Narrow lexical and repetition diagnostics; not semantic correctness. Inspect actual sentences."))
 
 def heldout(a):
     m,tok,w,r=loaded(a); meta,d,_=cache_load(a.cache,True); del _
@@ -152,17 +180,25 @@ def heldout(a):
 @torch.no_grad()
 def score(m,tok,w,prefix,answers,a):
     rows=[]
+    max_context=min(a.max_context,m.config.max_position_embeddings)
     for c in answers:
         y=tok.encode(" "+c,add_special_tokens=False)
-        if not y or len(prefix)+len(y)>a.max_context: raise ValueError("Benchmark exceeds context budget")
+        if not y or len(prefix)+len(y)>max_context: raise ValueError("Benchmark exceeds context budget")
         rows.append((prefix+y,len(prefix),y))
     out={k:[] for k in ("base","hybrid","removed")}
-    for seq,start,y in rows:
-        x=torch.tensor([seq],device=a.device); target=torch.tensor(y,device=a.device)
-        b=(x,torch.ones_like(x),torch.arange(len(seq),device=a.device)[None],torch.zeros(len(y),dtype=torch.long,device=a.device),
-            torch.arange(start-1,len(seq)-1,device=a.device),target)
+    for offset in range(0,len(rows),a.batch):
+        part=rows[offset:offset+a.batch]; width=max(len(seq) for seq,_,_ in part)
+        x=torch.tensor([seq+[0]*(width-len(seq)) for seq,_,_ in part],device=a.device)
+        mask=torch.tensor([[1]*len(seq)+[0]*(width-len(seq)) for seq,_,_ in part],device=a.device)
+        rr=torch.tensor([i for i,(_,_,y) in enumerate(part) for _ in y],device=a.device)
+        cc=torch.tensor([j for seq,start,y in part for j in range(start-1,len(seq)-1)],device=a.device)
+        yy=torch.tensor([v for _,_,y in part for v in y],device=a.device)
+        b=(x,mask,torch.arange(width,device=a.device)[None].expand(len(part),-1),rr,cc,yy)
+        lengths=[len(y) for _,_,y in part]
         for k in out:
-            with mode(w,k): out[k].append(-float(F.cross_entropy(logits(m,b),target)))
+            with mode(w,k):
+                loss=F.cross_entropy(logits(m,b),yy,reduction="none")
+                out[k].extend(-float(v.mean()) for v in loss.split(lengths))
     return out
 
 def fast50(a):
@@ -217,7 +253,7 @@ def verify(a):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action",choices=("train","heldout","sentences","fast50","generate","verify"))
+    p.add_argument("action",choices=("train","heldout","sentences","fast50","generate","verify","base-generate"))
     p.add_argument("--cache",type=Path,required=True); p.add_argument("--run",type=Path,required=True)
     p.add_argument("--device",default="cuda:0"); p.add_argument("--kind",choices=("quantum","classical"),default="quantum")
     p.add_argument("--alpha",type=float,default=.2); p.add_argument("--lr",type=float,default=.001)
@@ -231,6 +267,11 @@ def main():
     if a.action=="verify" and a.shots<256: p.error("At least 256 shots")
     if a.action not in ("generate","sentences") and a.engine!="exact": p.error("Measured generation only")
     torch.set_num_threads(a.threads)
+    if a.action=="base-generate":
+        m,tok,_=load_base(a.cache,a.device)
+        result=generate(m,tok,[],a.prompt,a,"base")
+        if a.output: write(a.output,result)
+        print(result["text"],flush=True); print("FINISH",result["finish"],flush=True); return
     if a.action=="generate":
         m,tok,w,r=loaded(a)
         result=generate(m,tok,w,a.prompt,a,a.variant)
