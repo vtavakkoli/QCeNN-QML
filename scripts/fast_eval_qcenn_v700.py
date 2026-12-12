@@ -1,4 +1,4 @@
-"""Score FastEval-50 continuations with the frozen V7.0 student's ideal readout."""
+"""Score FastEval-50 continuations with the frozen V7 or V8 student's ideal readout."""
 import argparse
 import math
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 import torch
 
 from evaluate_qwen35_reference import get_task, mc_prompt
+from qcenn_qml.quantum_token_v800 import QuantumToken
 from run_qcenn_v650 import TASKS, item_hash
 from run_qcenn_v700 import prompt_ids, restore, sha, write
 
@@ -17,10 +18,13 @@ def score(model, tok, prefix, answer, batch):
         raise ValueError("Empty answer continuation")
     context = min(model.context, len(prefix) + len(tokens) - 1)
     stream = [-1] * max(0, context - len(prefix)) + prefix[-context:] + tokens[:-1]
-    ids = torch.tensor(stream, device=model.norm.device).unfold(0, context, 1)
+    direct = isinstance(model, QuantumToken)
+    device = model.embedding.device if direct else model.norm.device
+    ids = torch.tensor(stream, device=device).unfold(0, context, 1)
     labels = torch.tensor(tokens, device=ids.device)
     total = sum(
-        torch.nn.functional.cross_entropy(model(x), y, reduction="sum").item()
+        -model(x, y).sum().item() if direct
+        else torch.nn.functional.cross_entropy(model(x), y, reduction="sum").item()
         for x, y in zip(ids.split(batch), labels.split(batch), strict=True)
     )
     return -total / len(tokens)
@@ -28,6 +32,7 @@ def score(model, tok, prefix, answer, batch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v800", action="store_true", help="Score direct quantum token probabilities")
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--task", choices=TASKS, default="piqa")
@@ -41,7 +46,11 @@ def main():
         parser.error("Sizes must be positive")
     args.gpqa_csv = None
     torch.set_num_threads(args.threads)
-    model, tok = restore(args.run, args.device)
+    if args.v800:
+        from run_qcenn_v800 import restore as restore_v800
+        model, tok = restore_v800(args.run, args.device)
+    else:
+        model, tok = restore(args.run, args.device)
     items, manifest = get_task(args.task, args)
     if len(items) != args.limit or len({str(i["id"]) for i in items}) != args.limit:
         raise RuntimeError("Incomplete question coverage")
@@ -61,7 +70,8 @@ def main():
     accuracy = correct / len(rows)
     chance = sum(1 / len(row["scores"]) for row in rows) / len(rows)
     write(args.output, dict(task=args.task, manifest=manifest, seed=args.seed, engine="exact",
-                           score="mean answer token log likelihood", rolling_context=model.context,
+                           direct_quantum_tokens=args.v800, score="mean answer token log likelihood",
+                           rolling_context=model.context,
                            checkpoint_sha256=sha(args.run / "candidate.pt"), correct=correct,
                            n=len(rows), accuracy=accuracy, random_choice_baseline=chance,
                            truncated=sum(r["prefix_truncated"] for r in rows), rows=rows))
