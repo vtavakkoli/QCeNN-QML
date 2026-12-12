@@ -28,13 +28,14 @@ def main():
     p.add_argument("--verify-timeout",type=int,default=900); p.add_argument("--verify-threads",type=int,default=32)
     p.add_argument("--new-tokens",type=int,default=32); p.add_argument("--rounds",type=int,default=4)
     p.add_argument("--schedule",choices=("random","confidence"),default="random"); p.add_argument("--refine",type=int,default=0)
+    p.add_argument("--sample-generations",type=int,default=0)
     p.add_argument("--min-heldout-exact",type=float,help="Optional post-selection composition gate; not for open-ended chat")
     a=p.parse_args()
     if not 1<=a.gpus<=8 or not a.memory or any(not 3<=q<=8 for q in a.memory) or len(set(a.memory))!=len(a.memory) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
         p.error("Invalid resource or trial grid")
     if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.recent,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
-    if a.refine<0: p.error("Invalid refinement count")
+    if a.refine<0 or a.sample_generations<0: p.error("Invalid refinement or sampling count")
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if len(set(a.pointer_bits))!=len(a.pointer_bits) or any(16+q+b+bool(b)>32 for q in a.memory for b in a.pointer_bits): p.error("Invalid pointer grid")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1 or len(a.pointer_bits)!=1): p.error("--scale requires one memory, seed and pointer width")
@@ -123,7 +124,7 @@ def main():
         write(root/"selection.json",{"rule":"minimum fixed validation mean causal+denoising NLL per mode/memory/pointer width","selected":selected,
             "trials":[{k:r[k] for k in ("name","mode","config","logical_qubits","parameters","best_validation","checkpoint_sha256","validation_improved")} for r in rows]})
         stage("heldout",[(f"heldout-{n}",["heldout","--run",root/n,"--cache",cache,"--batch",a.batch,"--seed",12345,
-          "--validation-targets",a.validation_targets,"--test-generations",a.test_generations,"--new-tokens",a.new_tokens,"--rounds",a.rounds,"--schedule",a.schedule,"--refine",a.refine]) for n in trials])
+          "--validation-targets",a.validation_targets,"--test-generations",a.test_generations,"--new-tokens",a.new_tokens,"--rounds",a.rounds,"--schedule",a.schedule,"--refine",a.refine,"--sample-generations",a.sample_generations]) for n in trials])
         eval_names=trials if a.all_trials_eval else selected
         if not a.skip_fast:
             stage("fast50",[(f"{n}-{task}",["fast50","--run",root/n,"--task",task,"--seed",12345,"--limit",a.limit,"--batch",a.batch]) for n in eval_names for task in a.tasks])
@@ -139,7 +140,7 @@ def main():
                 if path.exists():
                     d=read(path)
                     if d["checkpoint_sha256"]!=r["checkpoint_sha256"]: raise RuntimeError("Result identity")
-                    r[label]={k:v for k,v in d.items() if k not in ("rows","counts")}
+                    r[label]={k:v for k,v in d.items() if k not in ("rows","counts","born_sample_rows")}
             for task in a.tasks:
                 path=root/n/("fast50-"+task+".json")
                 if path.exists():

@@ -26,6 +26,23 @@ def files_hash(root): return {str(p.relative_to(root)):sha(p) for p in sorted(ro
 def check_files(root,hashes):
     if any(not (root/p).is_file() or sha(root/p)!=v for p,v in hashes.items()): raise RuntimeError("Artifact integrity mismatch")
 
+def grouped_composition_split(path,train,validation,test):
+    """Use a predeclared group-disjoint composition split, not row shuffle."""
+    rows={k:[] for k in ("train","validation","test")}; groups={}; keys=set()
+    with Path(path).open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip(): continue
+            r=json.loads(line); p=r["instruction"].strip(); y=r["response"].strip()
+            split=r["split"]; group=r["group"]
+            if split not in rows or not p or not y or not group: raise ValueError("Invalid grouped row")
+            if group in groups and groups[group]!=split: raise ValueError("Composition group leakage")
+            groups[group]=split
+            key=prompt_key(p)
+            if key in keys: raise ValueError("Duplicate prompt")
+            keys.add(key); rows[split].append((p,y))
+    if [len(rows[k]) for k in rows]!=[train,validation,test]: raise ValueError("Unexpected grouped split counts")
+    return rows
+
 def prepare(a):
     from transformers import AutoTokenizer
     from huggingface_hub import hf_hub_download
@@ -35,7 +52,7 @@ def prepare(a):
     embedding,weight_path=input_weights(a)
     tok=AutoTokenizer.from_pretrained(a.model,revision=a.revision,trust_remote_code=False)
     if len(tok)!=len(embedding) or tok.eos_token_id is None: raise RuntimeError("Tokenizer/embedding mismatch")
-    rows=split_rows(source,a.examples,a.validation,a.test_examples,a.seed)
+    rows=grouped_composition_split(source,a.examples,a.validation,a.test_examples) if a.grouped_composition else split_rows(source,a.examples,a.validation,a.test_examples,a.seed)
     data={name:make_blocks(part,tok,a.context,a.block,a.max_answer) for name,part in rows.items()}
     for name,d in data.items():
         valid=d["answer"]>=0
@@ -50,7 +67,7 @@ def prepare(a):
     report={"version":VERSION,"model":a.model,"revision":a.revision,"source_file_sha256":sha(weight_path),
       "dataset_sha256":sha(source),"dataset_revision":None if a.chat_file else DOLLY_REV,"seed":a.seed,
       "context":a.context,"block":a.block,"max_answer":a.max_answer,"eos":tok.eos_token_id,"vocab":len(embedding),
-      "split":split,"statistics":{k:{"blocks":len(d["answer"]),"targets":int((d["answer"]>=0).sum()),
+      "split":split,"split_policy":"predeclared unordered-pair groups" if a.grouped_composition else "normalized prompt disjoint","statistics":{k:{"blocks":len(d["answer"]),"targets":int((d["answer"]>=0).sum()),
          "eos_targets":int((d["answer"]==tok.eos_token_id).sum()),"truncated_answers":d["truncated_answers"]} for k,d in data.items()},
       "files":files_hash(out)}
     write(out/"cache.json",report)
@@ -332,8 +349,23 @@ def heldout(a):
         x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos",
             token_exact=x["output_ids"]==tok.encode(ref,add_special_tokens=False) and x["finish"]=="eos")
         rows.append(x); print("HELDOUT",repr(x["text"]),flush=True)
+    samples=[]
+    if a.sample_generations:
+        from copy import copy
+        cfg=copy(a); cfg.engine="sample"; cfg.schedule="random"; cfg.refine=0
+        for prompt,ref in read(a.cache/"test-prompts.json")[:a.sample_generations]:
+            x=generate(m,tok,prompt,cfg,a.decode_mode or r["mode"])
+            x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos")
+            samples.append(x)
+            cfg.seed+=1
+    breakdown={}
+    for label,needle in (("reverse","in reverse order:"),("ordered","in order:")):
+        subset=[x for x in rows if needle in x["prompt"]]
+        if subset: breakdown[label]={"n":len(subset),"exact":sum(x["exact"] for x in subset)}
     write(a.output or a.run/"heldout.json",dict(version=VERSION,checkpoint_sha256=r["checkpoint_sha256"],metrics=v,
-      exact_matches=sum(x["exact"] for x in rows),token_exact_matches=sum(x["token_exact"] for x in rows),generation_count=len(rows),rows=rows))
+      exact_matches=sum(x["exact"] for x in rows),token_exact_matches=sum(x["token_exact"] for x in rows),generation_count=len(rows),rows=rows,
+      generation_engine=a.engine,schedule=a.schedule,refine=a.refine,composition_breakdown=breakdown,
+      born_sample_count=len(samples),born_sample_exact=sum(x["exact"] for x in samples),born_sample_rows=samples))
 
 def verify(a):
     from qiskit import qpy
@@ -369,6 +401,7 @@ def verify(a):
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","generate","probe","heldout","fast50","verify"))
     p.add_argument("--cache",type=Path); p.add_argument("--run",type=Path); p.add_argument("--chat-file",type=Path)
+    p.add_argument("--grouped-composition",action="store_true")
     p.add_argument("--model",default=MODEL); p.add_argument("--revision",default=REV); p.add_argument("--device",default="cpu")
     p.add_argument("--threads",type=int,default=4); p.add_argument("--seed",type=int,default=810); p.add_argument("--mode",choices=("ar","diffusion"),default="diffusion")
     p.add_argument("--decode-mode",choices=("ar","diffusion")); p.add_argument("--no-ring",action="store_true")
@@ -377,6 +410,7 @@ def main():
       ("validation-targets",512),("rounds",4),("beam",16),("new-tokens",32),("shots",1),("reference-shots",8192),("limit",50),("test-generations",8)):
         p.add_argument("--"+name,type=int,default=value)
     p.add_argument("--refine",type=int,default=0); p.add_argument("--lr",type=float,default=.003)
+    p.add_argument("--sample-generations",type=int,default=0,help="Additional exact Born-sampled held-out prompts")
     p.add_argument("--pointer-bits",type=int,choices=(0,2,3,4,5),default=4)
     p.add_argument("--schedule",choices=("random","confidence"),default="random")
     p.add_argument("--engine",choices=("beam","sample","aer"),default="beam"); p.add_argument("--output",type=Path)
@@ -384,7 +418,7 @@ def main():
     p.add_argument("--aer-device",choices=("CPU","GPU"),default="CPU"); p.add_argument("--aer-memory-mb",type=int,default=4096)
     p.add_argument("--task",choices=TASKS,default="piqa"); p.add_argument("--prompt",default="Explain quantum computing in simple words.")
     a=p.parse_args()
-    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","no_ring","pointer_bits") and isinstance(v,(int,float))): p.error("Invalid sizes")
+    if a.seed<0 or a.refine<0 or a.sample_generations<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","no_ring","pointer_bits","grouped_composition","sample_generations") and isinstance(v,(int,float))): p.error("Invalid sizes")
     if a.action in ("prepare","train","heldout") and not a.cache: p.error("--cache required")
     if a.action!="prepare" and not a.run: p.error("--run required")
     if a.aer_memory_mb<256: p.error("Aer memory budget too small")

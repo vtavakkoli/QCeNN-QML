@@ -11,7 +11,7 @@ case "$action" in
  prepare-composition)
    data=$(mktemp); trap 'rm -f -- "$data"' EXIT
    "$python_bin" examples/v820_composition.py > "$data"
-   "$python_bin" -u scripts/run_qcenn_v820.py prepare --cache "$cache" --examples 192 --validation 32 --test-examples 32 --seed 820 --context 48 --block 4 --max-answer 16 --chat-file "$data" "$@" ;;
+   "$python_bin" -u scripts/run_qcenn_v820.py prepare --cache "$cache" --examples 192 --validation 32 --test-examples 32 --seed 820 --context 48 --block 4 --max-answer 16 --grouped-composition --chat-file "$data" "$@" ;;
  compare) exec "$python_bin" -u experiments/launch_qcenn_v820.py --cache "$cache" --root "$run" "$@" ;;
  scale8) exec "$python_bin" -u experiments/launch_qcenn_v820.py --cache "$cache" --root "$run" --scale --memory 4 --pointer-bits 4 --seeds 820 --gpus 8 "$@" ;;
  train|heldout) exec "$python_bin" -u scripts/run_qcenn_v820.py "$action" --cache "$cache" --run "$run" "$@" ;;
