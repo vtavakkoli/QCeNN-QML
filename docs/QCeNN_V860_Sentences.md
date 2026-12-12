@@ -12,13 +12,29 @@ Run from the repository root with the project's Python environment. The ZIP alre
 git fetch origin
 git switch research/v860-sentence-generation
 export PY=.venv-qcenn/bin/python
-unzip -n QCeNN-V860-Sentences.zip -d results
 export V860_SENTENCE_RUN=results/v860-sentences
+bash scripts/v860_sentence.sh setup
 bash scripts/v860_sentence.sh generate --engine aer --shots 256 --threads 16 \
   --prompt 'Write a short sentence about a cat near a river.'
 bash scripts/v860_sentence.sh generate --prompt 'What is a photon?'
 bash scripts/v860_sentence.sh generate --prompt 'Write two sentences about a rainy day.'
 ```
+
+### If training.json is missing
+
+Git checkout supplies the source. The three inference files are `training.json`, `candidate.pt` and `tokenizer.json`. The usual location is `results/v860-sentences/model/`. The launcher also accepts the model directory directly via `V860_SENTENCE_RUN`.
+
+The setup command checks an existing checkpoint first. Otherwise, it verifies the SHA-256 of the original `QCeNN-V860-Sentences.zip` in the repository root or `results/` and installs the model folder. Use `setup --archive /path/to/file.zip` for another location. To retain all the training reports as well, extract the complete ZIP using `unzip -n QCeNN-V860-Sentences.zip -d results`.
+
+On a machine with earlier V8.5 runs, the following also works without a ZIP or network access.
+
+```bash
+bash scripts/v860_sentence.sh setup --train-if-missing
+```
+
+Only when the checkpoint and ZIP are absent, this option trains a new CPU model with seed 861 for 2,000 steps. It reuses the tokenizer from the V8.3 composition cache or a V8.5 trial. It does not import V8.5 model weights. Pass `--tokenizer /path/to/tokenizer.json` for a custom SmolLM2 Instruct tokenizer location. A partial checkpoint stops setup. Set `V860_SENTENCE_RUN` to a new directory to preserve the partial files.
+
+### Example generations
 
 Actual outputs with seed 860 and 256 Aer shots per position follow.
 

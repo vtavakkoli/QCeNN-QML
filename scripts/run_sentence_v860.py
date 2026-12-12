@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 import math
 import argparse
+import os
+import tempfile
+import zipfile
 import torch
 from tokenizers import Tokenizer
 from qcenn_qml.sentence_v860 import SentenceDenoiser, VERSION, alphabet
@@ -112,6 +115,81 @@ def load(run, device):
     model = SentenceDenoiser(**report["config"])
     model.load_state_dict(torch.load(run/"candidate.pt", weights_only=True, map_location="cpu"))
     return model.eval().to(device), Tokenizer.from_file(str(run/"tokenizer.json")), report
+
+
+DEFAULT_ROOT = Path("results/v860-sentences")
+ARCHIVE = "QCeNN-V860-Sentences.zip"
+ARCHIVE_SHA256 = "a42dd2bf48c354f4d948efc4c543b48d4a10143061c69684584646940faa30a2"
+REQUIRED = ("training.json", "candidate.pt", "tokenizer.json")
+
+
+def checkpoint_dir(root):
+    """Accept the run, its model directory, or one redundant ZIP folder."""
+    candidates = [root/"model", root, root/"v860-sentences/model"]
+    if root == DEFAULT_ROOT:
+        candidates.extend([Path("v860-sentences/model"),
+                           Path("QCeNN-V860-Sentences/v860-sentences/model"),
+                           Path("results/QCeNN-V860-Sentences/v860-sentences/model")])
+    for path in candidates:
+        missing = [name for name in REQUIRED if not (path/name).is_file()]
+        if not missing:
+            return path
+        if len(missing) != len(REQUIRED):
+            raise ValueError(f"Incomplete checkpoint at {path}, missing {', '.join(missing)}. "
+                             "Set V860_SENTENCE_RUN to a complete run or a fresh setup directory.")
+    return None
+
+
+def previous_tokenizer():
+    paths = [Path(os.environ.get("V850_CACHE") or "results/v830-composition-cache")]
+    if os.environ.get("V850_RUN"):
+        paths.append(Path(os.environ["V850_RUN"]))
+    paths.extend(sorted(Path("results/v850-composition").glob("*-q*-s*")))
+    for path in paths:
+        tok = path/"tokenizer/tokenizer.json"
+        if tok.is_file():
+            return tok
+    raise ValueError("No previous tokenizer found. Supply --tokenizer PATH/to/tokenizer.json "
+                     f"or copy {ARCHIVE} to the repository root.")
+
+
+def setup(a):
+    existing = checkpoint_dir(a.run)
+    if existing is not None:
+        load(existing, "cpu")
+        print("READY", existing)
+        return
+    target = a.run/"model"
+    if target.exists() and any(target.iterdir()):
+        raise ValueError(f"Refusing to overwrite {target}. Set V860_SENTENCE_RUN to a fresh path.")
+    archive = a.archive or next((p for p in (Path(ARCHIVE), Path("results")/ARCHIVE)
+                                 if p.is_file()), None)
+    if archive is None and not a.train_if_missing:
+        raise ValueError(f"Copy {ARCHIVE} to the repository root, use --archive PATH, "
+                         "or pass --train-if-missing to train seed 861 offline.")
+    a.run.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=a.run) as tmp:
+        stage = Path(tmp)/"v860-sentences/model"
+        if archive is not None:
+            # Hash the same bytes that will be unpacked, before reading any members.
+            import io
+            data = archive.read_bytes()
+            if hashlib.sha256(data).hexdigest() != ARCHIVE_SHA256:
+                raise ValueError(f"Checksum mismatch for {archive}. Use the original {ARCHIVE}.")
+            with zipfile.ZipFile(io.BytesIO(data)) as package:
+                package.extractall(tmp)
+            print("VERIFIED", archive)
+        else:
+            tokenizer = a.tokenizer or previous_tokenizer()
+            tok = Tokenizer.from_file(str(tokenizer))
+            if tok.get_vocab_size() != 49152 or tok.token_to_id("<|im_end|>") != 2:
+                raise ValueError(f"Expected a SmolLM2 Instruct tokenizer at {tokenizer}")
+            print("TRAINING seed 861 with local tokenizer", tokenizer, flush=True)
+            train(argparse.Namespace(run=stage, tokenizer=tokenizer, seed=861, device="cpu",
+                                     steps=2000, batch=64, lr=.025, interval=100))
+        load(stage, "cpu")
+        stage.rename(target)
+    print("READY", target)
 
 
 def select(root):
@@ -281,6 +359,12 @@ def positive(s):
 def main():
     parser=argparse.ArgumentParser(description="V8.6 bounded English sentence generation")
     actions=parser.add_subparsers(dest="action",required=True)
+    installer = actions.add_parser("setup", help="Check, install or locally train V8.6")
+    installer.add_argument("--run", type=Path, required=True)
+    installer.add_argument("--archive", type=Path)
+    installer.add_argument("--train-if-missing", action="store_true")
+    installer.add_argument("--tokenizer", type=Path)
+    installer.set_defaults(threads=1)
     for name in ("train","select","generate","evaluate","verify","aer-evaluate"):
         p=actions.add_parser(name)
         p.add_argument("--run",type=Path,required=True)
@@ -316,8 +400,22 @@ def main():
     if a.action=="select":
         return select(a.run)
     torch.set_num_threads(a.threads)
-    return {"train":train,"generate":generate,"evaluate":evaluate,
-            "aer-evaluate":aer_evaluate,"verify":verify}[a.action](a)
+    if a.action == "train":
+        return train(a)
+    try:
+        if a.action == "setup":
+            return setup(a)
+        path = checkpoint_dir(a.run)
+        if path is None:
+            parser.error(f"No V8.6 sentence checkpoint at {a.run}/model or {a.run}. "
+                         f"Copy {ARCHIVE} to the repository root and run "
+                         "'bash scripts/v860_sentence.sh setup', or set V860_SENTENCE_RUN "
+                         "to the folder containing training.json, candidate.pt and tokenizer.json.")
+        a.run = path
+        return {"generate":generate,"evaluate":evaluate,
+                "aer-evaluate":aer_evaluate,"verify":verify}[a.action](a)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 
 
 if __name__=="__main__":

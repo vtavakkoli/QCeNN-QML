@@ -20,10 +20,8 @@ case "$action" in
     for phase in evaluate verify aer-evaluate; do
       "${worker[@]}" "$phase" --run "$root/model"
     done ;;
-  train|select) exec "${worker[@]}" "$action" --run "$root" "$@" ;;
-  evaluate|verify|aer-evaluate|generate)
-    if [[ -f "$root/model/training.json" ]]; then root="$root/model"; fi
+  setup|train|select|evaluate|verify|aer-evaluate|generate)
     exec "${worker[@]}" "$action" --run "$root" "$@" ;;
-  *) echo "Usage: bash scripts/v860_sentence.sh {study|train|select|evaluate|verify|aer-evaluate|generate}" >&2
+  *) echo "Usage: bash scripts/v860_sentence.sh {setup|study|train|select|evaluate|verify|aer-evaluate|generate}" >&2
     exit 2 ;;
 esac

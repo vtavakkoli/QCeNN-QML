@@ -111,3 +111,56 @@ def test_bad_checkpoint(tmp_path):
     (tmp_path / "candidate.pt").write_bytes(b"corrupted")
     with pytest.raises(ValueError, match="Checksum"):
         worker.load(tmp_path, "cpu")
+
+
+def test_checkpoint_direct_nested_and_incomplete(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    root = worker.DEFAULT_ROOT
+    assert worker.checkpoint_dir(root) is None
+    model = root / "v860-sentences/model"
+    model.mkdir(parents=True)
+    (model / "training.json").touch()
+    with pytest.raises(ValueError, match="candidate.pt"):
+        worker.checkpoint_dir(root)
+    for name in worker.REQUIRED:
+        (model / name).touch()
+    for path in [root, model.parent, model, Path("results/v860-sentences")]:
+        assert worker.checkpoint_dir(path) == model
+    assert worker.checkpoint_dir(Path("other-run")) is None
+
+
+def test_setup_install_and_recheck(tmp_path, monkeypatch):
+    from argparse import Namespace
+    import zipfile
+    monkeypatch.chdir(tmp_path)
+    archive = Path(worker.ARCHIVE)
+    with zipfile.ZipFile(archive, "w") as z:
+        for name in worker.REQUIRED:
+            z.writestr("v860-sentences/model/" + name, b"example")
+    args = Namespace(run=worker.DEFAULT_ROOT, archive=None, train_if_missing=True)
+    with pytest.raises(ValueError, match="Checksum mismatch"):
+        worker.setup(args)
+    assert not (args.run / "model").exists()
+    monkeypatch.setattr(worker, "ARCHIVE_SHA256", worker.sha(archive))
+    def check_model(path, device):
+        assert all((path / f).read_bytes() == b"example" for f in worker.REQUIRED)
+    monkeypatch.setattr(worker, "load", check_model)
+    worker.setup(args)
+    archive.unlink()
+    worker.setup(args)
+    assert worker.checkpoint_dir(args.run) == args.run / "model"
+
+
+def test_setup_offline_is_opt_in(tmp_path, monkeypatch):
+    from argparse import Namespace
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("V850_CACHE", raising=False)
+    monkeypatch.delenv("V850_RUN", raising=False)
+    previous = Path("results/v850-composition/diffusion-q4-s821/tokenizer/tokenizer.json")
+    previous.parent.mkdir(parents=True)
+    previous.touch()
+    assert worker.previous_tokenizer() == previous
+    args = Namespace(run=worker.DEFAULT_ROOT, archive=None, train_if_missing=False)
+    with pytest.raises(ValueError, match="train-if-missing"):
+        worker.setup(args)
+    assert not args.run.exists()
