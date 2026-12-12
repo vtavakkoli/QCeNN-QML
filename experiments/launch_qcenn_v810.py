@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""LRZ V8.1: matched AR/diffusion experiments on leased GPUs, then frozen evaluation."""
+import argparse, json, os, signal, subprocess, sys, time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"experiments"))
+from launch_qcenn_v650 import allocate_gpus
+TASKS=("mmlu-pro","piqa","mmmlu-de","mmlu-redux-ok","ceval","supergpqa","mmlu-prox-de")
+SCRIPT=ROOT/"scripts/run_qcenn_v810.py"
+def read(p): return json.loads(Path(p).read_text())
+def write(p,x):
+    p=Path(p); t=p.with_suffix(".tmp"); t.write_text(json.dumps(x,indent=2,allow_nan=False)+"\n"); t.replace(p)
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",type=Path,required=True); p.add_argument("--cache",type=Path,required=True)
+    p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=320)
+    p.add_argument("--memory",type=int,nargs="+",default=[4,8]); p.add_argument("--seeds",type=int,nargs="+",default=[810,811])
+    p.add_argument("--scale",action="store_true",help="One diffusion model with DDP across all allocated GPUs")
+    p.add_argument("--steps",type=int,default=2048); p.add_argument("--batch",type=int,default=32)
+    p.add_argument("--layers",type=int,default=4); p.add_argument("--controls",type=int,default=3); p.add_argument("--passes",type=int,default=1)
+    p.add_argument("--lr",type=float,default=.003); p.add_argument("--eval-interval",type=int,default=256)
+    p.add_argument("--validation-targets",type=int,default=512); p.add_argument("--test-generations",type=int,default=8)
+    p.add_argument("--limit",type=int,default=50); p.add_argument("--tasks",nargs="+",choices=TASKS,default=list(TASKS))
+    p.add_argument("--skip-fast",action="store_true"); p.add_argument("--skip-verify",action="store_true")
+    p.add_argument("--all-trials-eval",action="store_true",help="Evaluate all seeds, not just validation-selected candidates")
+    p.add_argument("--timeout",type=int,default=7200); p.add_argument("--total-timeout",type=int,default=21600)
+    p.add_argument("--verify-timeout",type=int,default=900); p.add_argument("--verify-threads",type=int,default=32)
+    p.add_argument("--new-tokens",type=int,default=32); p.add_argument("--rounds",type=int,default=4)
+    a=p.parse_args()
+    if not 1<=a.gpus<=8 or not a.memory or any(not 3<=q<=8 for q in a.memory) or len(set(a.memory))!=len(a.memory) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
+        p.error("Invalid resource or trial grid")
+    if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
+        p.error("Invalid budgets")
+    if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1): p.error("--scale requires one --memory and one --seeds value")
+    root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
+    if meta["version"]!="qcenn-v8.1.0": raise RuntimeError("Wrong prepared cache")
+    cpus=sorted(os.sched_getaffinity(0))[:a.cpus]
+    if len(cpus)<a.gpus: raise RuntimeError("Insufficient allocated CPU slots")
+    leases=[]; running=[]; report=None; start=time.monotonic(); deadline=start+a.total_timeout
+    def interrupt(sig,frame): raise KeyboardInterrupt("Signal "+str(sig))
+    for sig in (signal.SIGTERM,signal.SIGINT): signal.signal(sig,interrupt)
+    def stop(proc):
+        for sig in (signal.SIGTERM,signal.SIGKILL):
+            if proc.poll() is not None: return
+            try: os.killpg(proc.pid,sig)
+            except ProcessLookupError: pass
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired: pass
+        if proc.poll() is None: raise RuntimeError("Unreaped process")
+    try:
+        uuids=allocate_gpus(a.gpus,leases)
+        root.mkdir(parents=True,exist_ok=False)
+        report={"version":"qcenn-v8.1.0","status":"RUNNING","args":{k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()},
+          "allocation":{"gpus":uuids,"cpu_slots":len(cpus)},"stages":{},"failures":{}}
+        write(root/"pipeline-report.json",report)
+        def spawn(name,args,slot,kind):
+            env=dict(os.environ,PYTHONPATH=str(ROOT/"src")+":"+str(ROOT/"scripts")+":"+str(ROOT/"examples"),
+                TOKENIZERS_PARALLELISM="false",MKL_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1")
+            if kind=="ddp":
+                mask=cpus; env["CUDA_VISIBLE_DEVICES"]=",".join(uuids); threads=min(4,len(mask)//a.gpus)
+                prefix=[sys.executable,"-u","-m","torch.distributed.run","--standalone","--nproc-per-node",str(a.gpus)]
+                device="cuda"
+            elif kind=="verify":
+                # Verification jobs run serially; all allocated CPU slots
+                # available, no GPU context and no conflict with training.
+                mask=cpus; env["CUDA_VISIBLE_DEVICES"]=""; threads=min(a.verify_threads,len(mask))
+                prefix=[sys.executable,"-u"]; device="cpu"
+            else:
+                mask=cpus[slot*len(cpus)//a.gpus:(slot+1)*len(cpus)//a.gpus]
+                env["CUDA_VISIBLE_DEVICES"]=uuids[slot]; threads=min(4,len(mask))
+                prefix=[sys.executable,"-u"]; device="cuda:0"
+            env["OMP_NUM_THREADS"]=str(max(1,threads))
+            cmd=["taskset","-c",",".join(map(str,mask)),*prefix,str(SCRIPT),*map(str,args),"--device",device,"--threads",str(max(1,threads))]
+            with (root/(name+".log")).open("w") as f: proc=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+            running.append(proc); print("START",name,proc.pid,kind,slot,flush=True)
+            return name,proc,min(deadline,time.monotonic()+(a.verify_timeout if kind=="verify" else a.timeout))
+        def stage(name,jobs,kind="gpu",required=False):
+            tick=time.monotonic(); slots={}; queue=list(jobs); failures={}; heartbeat=0.
+            width=1 if kind in ("ddp","verify") else a.gpus
+            while slots or queue:
+                now=time.monotonic()
+                if now>=deadline: raise TimeoutError("Pipeline deadline")
+                for i,(job,proc,end) in list(slots.items()):
+                    rc=proc.poll()
+                    if rc is None and now>=end:
+                        stop(proc); rc="TIMEOUT"
+                    if rc is None: continue
+                    del slots[i]; print("EXIT",job,rc,flush=True)
+                    if rc!=0: failures[job]=rc
+                for i in range(width):
+                    if i not in slots and queue:
+                        job,args=queue.pop(0); slots[i]=spawn(job,args,i,kind)
+                if now>=heartbeat:
+                    print("HEARTBEAT",name,"running",len(slots),"queued",len(queue),flush=True); heartbeat=now+15
+                if slots or queue: time.sleep(.5)
+            report["stages"][name]=time.monotonic()-tick; report["failures"].update(failures); write(root/"pipeline-report.json",report)
+            if required and failures: raise RuntimeError("Training failed; inspect individual logs; completed candidates preserved")
+        common=["--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,"--passes",a.passes,
+          "--lr",a.lr,"--eval-interval",a.eval_interval,"--validation-targets",a.validation_targets]
+        grid=[("diffusion",a.memory[0],a.seeds[0])] if a.scale else [(mode,q,seed) for q in a.memory for seed in a.seeds for mode in ("ar","diffusion")]
+        trials=[]; jobs=[]
+        for mode,q,seed in grid:
+            n=f"{mode}-q{q}-s{seed}"; trials.append(n)
+            jobs.append((n,["train","--run",root/n,"--mode",mode,"--memory",q,"--seed",seed,*common]))
+        stage("training",jobs,"ddp" if a.scale else "gpu",required=True)
+        rows=[dict(read(root/n/"training.json"),name=n) for n in trials]
+        if any(r["status"]!="COMPLETE_CANDIDATE" for r in rows): raise RuntimeError("Incomplete trial")
+        # Freeze choices before opening held-out test results. Select best
+        # validation seed for each width and objective; never select on PIQA.
+        selected=[]
+        for mode in sorted(set(r["mode"] for r in rows)):
+            for q in sorted(set(r["config"]["memory"] for r in rows if r["mode"]==mode)):
+                arm=[r for r in rows if r["mode"]==mode and r["config"]["memory"]==q]
+                best=min(arm,key=lambda r:r["best_validation"]["selection_nll"])
+                selected.append(best["name"])
+        # Keep every seed's held-out score for uncertainty; optional broader
+        # FastEval coverage for all independent trials.
+        write(root/"selection.json",{"rule":"minimum fixed validation mean causal+denoising NLL per mode/width","selected":selected,
+            "trials":[{k:r[k] for k in ("name","mode","config","logical_qubits","parameters","best_validation","checkpoint_sha256","validation_improved")} for r in rows]})
+        stage("heldout",[(f"heldout-{n}",["heldout","--run",root/n,"--cache",cache,"--batch",a.batch,"--seed",12345,
+          "--validation-targets",a.validation_targets,"--test-generations",a.test_generations,"--new-tokens",a.new_tokens,"--rounds",a.rounds]) for n in trials])
+        eval_names=trials if a.all_trials_eval else selected
+        if not a.skip_fast:
+            stage("fast50",[(f"{n}-{task}",["fast50","--run",root/n,"--task",task,"--seed",12345,"--limit",a.limit,"--batch",a.batch]) for n in eval_names for task in a.tasks])
+        if not a.skip_verify:
+            stage("circuit",[(f"verify-{n}",["verify","--run",root/n,"--shots",1024,"--seed",12345]) for n in selected],"verify")
+        result={}
+        for n in trials:
+            t=read(root/n/"training.json")
+            r={"mode":t["mode"],"memory":t["config"]["memory"],"logical_qubits":t["logical_qubits"],"parameters":t["parameters"],
+               "best_validation":t["best_validation"],"checkpoint_sha256":t["checkpoint_sha256"],"tasks":{}}
+            for label,file in (("heldout","heldout.json"),("circuit","circuit-report.json")):
+                path=root/n/file
+                if path.exists():
+                    d=read(path)
+                    if d["checkpoint_sha256"]!=r["checkpoint_sha256"]: raise RuntimeError("Result identity")
+                    r[label]={k:v for k,v in d.items() if k not in ("rows","counts")}
+            for task in a.tasks:
+                path=root/n/("fast50-"+task+".json")
+                if path.exists():
+                    d=read(path)
+                    if d["checkpoint_sha256"]!=r["checkpoint_sha256"]: raise RuntimeError("Benchmark identity")
+                    r["tasks"][task]={k:v for k,v in d.items() if k not in ("rows","manifest")}
+            result[n]=r
+        comparisons=[]
+        for q in a.memory:
+            for seed in a.seeds:
+                ar=f"ar-q{q}-s{seed}"; df=f"diffusion-q{q}-s{seed}"
+                if ar not in result or df not in result: continue
+                x,y=result[ar],result[df]
+                pair={"memory":q,"seed":seed,"ar":ar,"diffusion":df,
+                      "validation_causal_delta":y["best_validation"]["ar_nll"]-x["best_validation"]["ar_nll"],
+                      "validation_denoising_delta":y["best_validation"]["diffusion_nll"]-x["best_validation"]["diffusion_nll"]}
+                if "heldout" in x and "heldout" in y:
+                    pair["heldout_causal_delta"]=y["heldout"]["metrics"]["ar_nll"]-x["heldout"]["metrics"]["ar_nll"]
+                    pair["heldout_denoising_delta"]=y["heldout"]["metrics"]["diffusion_nll"]-x["heldout"]["metrics"]["diffusion_nll"]
+                comparisons.append(pair)
+        status="PARTIAL" if report["failures"] else "COMPLETE_DIAGNOSTIC"
+        write(root/"report.json",{"version":"qcenn-v8.1.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,
+          "release_status":"RESEARCH_ONLY","full_answer_joint_quantum_circuit":False,"physical_qpu":False,
+          "note":"No capability or quantum advantage claim; held-out generation, question-blind baseline and sampled circuit agreement must be assessed separately."})
+        report["status"]=status
+    except BaseException as e:
+        if report is not None: report.update(status="FAILED",error=str(e))
+        raise
+    finally:
+        for proc in running:
+            if proc.poll() is None: stop(proc)
+        for lease in leases: lease.close()
+        if report is not None:
+            report["wall_seconds"]=time.monotonic()-start; write(root/"pipeline-report.json",report)
+            print("STATUS",report["status"],flush=True)
+if __name__=="__main__": main()
