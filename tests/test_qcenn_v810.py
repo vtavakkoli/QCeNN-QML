@@ -93,3 +93,13 @@ def test_measured_terminal_shots():
     a=SimpleNamespace(threads=1,shots=256)
     token,r=worker.measured(m,x[:1],p[:1],a,810)
     assert 0<=token<m.vocab and sum(r["counts"].values())==256 and r["logical_qubits"]==m.qubits
+
+
+def test_measured_parallel_position_batch():
+    m=fixture_model().bind(); x,p=fixtures()
+    a=SimpleNamespace(threads=2,shots=256,aer_device="CPU",aer_memory_mb=512)
+    tokens,rows=worker.measured_batch(m,x,p,a,810)
+    assert len(tokens)==len(rows)==2
+    assert all(0<=y<m.vocab for y in tokens)
+    assert all(sum(r["counts"].values())==256 for r in rows)
+    assert all(r["batch_size"]==2 for r in rows)

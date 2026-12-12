@@ -150,31 +150,45 @@ def restore(run,device):
     if len(tok)!=m.vocab: raise RuntimeError("Tokenizer mismatch")
     return m,tok,r
 
-def measured(m,x,p,a,seed):
+def measured_batch(m,x,p,a,seed):
+    """Independent position circuits in one Aer batch; no learned host decoder."""
     from qiskit_aer import AerSimulator
     from qiskit import transpile
+    if len(x)!=len(p) or len(x)<1: raise ValueError("Empty measurement batch")
     start=time.monotonic()
-    qc=transpile(m.circuit(x,p),basis_gates=["ry","cx"],optimization_level=0)
+    circuits=[m.circuit(x[i:i+1],p[i:i+1]) for i in range(len(p))]
+    qcs=transpile(circuits,basis_gates=["ry","cx"],optimization_level=0)
     compiled=time.monotonic()
-    sim=AerSimulator(method="statevector",precision="single",max_parallel_threads=a.threads,
-        statevector_parallel_threshold=14,max_memory_mb=2048)
-    result=sim.run(qc,shots=a.shots,seed_simulator=seed).result()
+    device=getattr(a,"aer_device","CPU")
+    parallel=min(len(qcs),a.threads) if device=="CPU" else 1
+    sim=AerSimulator(method="statevector",device=device,precision="single",max_parallel_threads=a.threads,
+        max_parallel_experiments=parallel,statevector_parallel_threshold=14,
+        max_memory_mb=getattr(a,"aer_memory_mb",4096))
+    result=sim.run(qcs,shots=a.shots,seed_simulator=seed).result()
     if not result.success: raise RuntimeError(str(result.status))
-    counts=result.get_counts().int_outcomes()
-    if sum(counts.values())!=a.shots or any(not 0<=t<m.vocab for t in counts): raise RuntimeError("Invalid measurement")
-    token=min(counts,key=lambda t:(-counts[t],t))
-    return token,{"counts":counts,"shots":a.shots,"logical_qubits":qc.num_qubits,"gates":len(qc.data),
-        "depth":qc.depth(),"compile_seconds":compiled-start,"simulation_seconds":time.monotonic()-compiled}
+    elapsed=time.monotonic()-compiled; tokens=[]; records=[]
+    for i,qc in enumerate(qcs):
+        counts=result.get_counts(i).int_outcomes()
+        if sum(counts.values())!=a.shots or any(not 0<=t<m.vocab for t in counts): raise RuntimeError("Invalid measurement")
+        token=min(counts,key=lambda t:(-counts[t],t))
+        tokens.append(token)
+        records.append({"counts":counts,"shots":a.shots,"logical_qubits":qc.num_qubits,"gates":len(qc.data),
+            "depth":qc.depth(),"compile_seconds":(compiled-start)/len(qcs),"simulation_seconds":elapsed/len(qcs),
+            "batch_size":len(qcs),"batch_seed":seed,"batch_experiment":i,"parallel_experiments_requested":parallel,
+            "aer_device":device,"timing_scope":"amortized batch wall time"})
+    return tokens,records
+
+def measured(m,x,p,a,seed):
+    if len(x)!=1: raise ValueError("Single circuit required")
+    y,r=measured_batch(m,x,p,a,seed)
+    return y[0],r[0]
 
 @torch.no_grad()
 def predict(m,history,answer,positions,a,rng,seed):
     x,p=fixed_inputs(history,answer,positions,m.context)
     x,p=x.to(m.embedding.device),p.to(m.embedding.device)
     if a.engine=="aer":
-        tokens=[]; records=[]
-        for i in range(len(p)):
-            y,r=measured(m,x[i:i+1],p[i:i+1],a,seed+i); tokens.append(y); records.append(r)
-        return tokens,records
+        return measured_batch(m,x,p,a,seed)
     s=m.encode(x,p)
     y,lp=m.beam(s,a.beam) if a.engine=="beam" else m.sample(s,rng)
     return y.tolist(),[{"log_probability":float(v)} for v in lp]
@@ -255,7 +269,7 @@ def fast50(a):
     write(a.output or a.run/("fast50-"+a.task+".json"),dict(version=VERSION,status="COMPLETE_DIAGNOSTIC",task=a.task,manifest=manifest,
         checkpoint_sha256=r["checkpoint_sha256"],n=n,accuracy=acc("prediction"),denoise_accuracy=acc("denoise_prediction"),
         blind_accuracy=acc("blind_prediction"),random_choice_baseline=sum(1/len(x["scores"]) for x in rows)/n,
-        score="mean causal answer token log probability (primary); bidirectional pseudo-log likelihood (secondary)",rows=rows))
+        truncated=sum(x["prefix_truncated"] for x in rows),score="mean causal answer token log probability (primary); bidirectional pseudo-log likelihood (secondary)",rows=rows))
     print("FAST_EVAL_DONE",a.task,acc("prediction"),acc("denoise_prediction"),acc("blind_prediction"),flush=True)
 
 def probe(a):
@@ -332,11 +346,13 @@ def main():
         p.add_argument("--"+name,type=int,default=value)
     p.add_argument("--refine",type=int,default=0); p.add_argument("--lr",type=float,default=.003)
     p.add_argument("--engine",choices=("beam","sample","aer"),default="beam"); p.add_argument("--output",type=Path)
+    p.add_argument("--aer-device",choices=("CPU","GPU"),default="CPU"); p.add_argument("--aer-memory-mb",type=int,default=4096)
     p.add_argument("--task",choices=TASKS,default="piqa"); p.add_argument("--prompt",default="Explain quantum computing in simple words.")
     a=p.parse_args()
     if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","no_ring") and isinstance(v,(int,float))): p.error("Invalid sizes")
     if a.action in ("prepare","train","heldout") and not a.cache: p.error("--cache required")
     if a.action!="prepare" and not a.run: p.error("--run required")
+    if a.aer_memory_mb<256: p.error("Aer memory budget too small")
     if a.action=="verify" and a.shots<256: p.error("Verify requires at least 256 shots")
     torch.manual_seed(a.seed); torch.set_num_threads(a.threads)
     if a.action=="prepare": return prepare(a)

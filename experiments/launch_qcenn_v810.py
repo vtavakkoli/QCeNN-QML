@@ -26,11 +26,13 @@ def main():
     p.add_argument("--timeout",type=int,default=7200); p.add_argument("--total-timeout",type=int,default=21600)
     p.add_argument("--verify-timeout",type=int,default=900); p.add_argument("--verify-threads",type=int,default=32)
     p.add_argument("--new-tokens",type=int,default=32); p.add_argument("--rounds",type=int,default=4)
+    p.add_argument("--min-heldout-exact",type=float,help="Optional post-selection composition gate; not for open-ended chat")
     a=p.parse_args()
     if not 1<=a.gpus<=8 or not a.memory or any(not 3<=q<=8 for q in a.memory) or len(set(a.memory))!=len(a.memory) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
         p.error("Invalid resource or trial grid")
     if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.recent,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
+    if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1): p.error("--scale requires one --memory and one --seeds value")
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
     if meta["version"]!="qcenn-v8.1.0": raise RuntimeError("Wrong prepared cache")
@@ -176,8 +178,14 @@ def main():
                     "ar_accuracy":ra["accuracy"],"diffusion_accuracy":rd["accuracy"],"delta":rd["accuracy"]-ra["accuracy"],
                     "ar_blind_accuracy":ra["blind_accuracy"],"diffusion_blind_accuracy":rd["blind_accuracy"],
                     "diffusion_question_gain":rd["accuracy"]-rd["blind_accuracy"],"wins":wins,"losses":losses,"mcnemar_exact_p_unadjusted":pvalue})
-        status="PARTIAL" if report["failures"] else "COMPLETE_DIAGNOSTIC"
-        write(root/"report.json",{"version":"qcenn-v8.1.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,
+        quality={}
+        if a.min_heldout_exact is not None:
+            for n in selected:
+                h=result[n].get("heldout",{})
+                rate=h.get("exact_matches",0)/h["generation_count"] if h.get("generation_count",0)>0 else None
+                quality[n]={"exact_rate":rate,"threshold":a.min_heldout_exact,"passed":rate is not None and rate>=a.min_heldout_exact}
+        status="PARTIAL" if report["failures"] else "QUALITY_FAILED" if quality and not any(v["passed"] for n,v in quality.items() if result[n]["mode"]=="diffusion") else "COMPLETE_DIAGNOSTIC"
+        write(root/"report.json",{"version":"qcenn-v8.1.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,"heldout_exact_gate":quality,
           "release_status":"RESEARCH_ONLY","full_answer_joint_quantum_circuit":False,"physical_qpu":False,
           "note":"No capability or quantum advantage claim; held-out generation, question-blind baseline and sampled circuit agreement must be assessed separately."})
         report["status"]=status

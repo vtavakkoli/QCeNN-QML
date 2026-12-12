@@ -74,7 +74,7 @@ export V810_RUN=results/v810-pairs
 mkdir -p logs
 nohup bash scripts/v810.sh compare --gpus 8 --cpus 320 --memory 4 8 \
   --steps 1024 --batch 32 --eval-interval 128 --new-tokens 12 \
-  --skip-fast --skip-verify > logs/v810-pairs.log 2>&1 &
+  --skip-fast --skip-verify --min-heldout-exact 0.75 > logs/v810-pairs.log 2>&1 &
 ```
 
 A small single-GPU smoke is possible with --gpus 1 --memory 4 --seeds 810
@@ -146,3 +146,14 @@ readout controls. All validation subsets and noise draws use the same
 fixed cache-derived seed across the comparison. The pipeline computes
 paired benchmark differences and descriptive exact McNemar p-values
 (unadjusted), including question-blind baselines.
+
+Aer inference batches the independent position circuits of each reveal
+group (no whole-answer entanglement). CPU parallel experiments are bounded
+by the requested thread count; per-circuit timing is amortized group wall
+time. Optional --aer-device GPU requires a GPU-enabled Aer build and a
+free allocated GPU, otherwise execution fails; no hidden CPU fallback.
+The pairs pilot can enforce --min-heldout-exact 0.75 after validation
+selection. If no selected diffusion arm reaches 6/8 exact held-out answers
+the pilot is marked QUALITY_FAILED. This is a small diagnostic threshold,
+not a statistical claim and not a test-based checkpoint selection rule.
+Do not use the exact-string gate for open-ended Dolly instruction data.
