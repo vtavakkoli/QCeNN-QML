@@ -18,6 +18,7 @@ def main():
     p.add_argument("--kd-targets",type=int,default=32768); p.add_argument("--kd-topk",type=int,default=16)
     p.add_argument("--teacher-cache",type=Path); p.add_argument("--teacher-batch",type=int,default=64)
     p.add_argument("--skip-sentences",action="store_true")
+    p.add_argument("--visible-noise",type=float,default=.05); p.add_argument("--refine",type=int,default=1)
     p.add_argument("--cpu-workers", type=int, default=0, help="CPU trials instead of GPU allocation")
     p.set_defaults(architecture="qcenn-v8.4.0")
     p.add_argument("--root",type=Path,required=True); p.add_argument("--cache",type=Path,required=True)
@@ -44,6 +45,7 @@ def main():
     if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.recent,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
+    if a.refine<0 or not 0<=a.visible_noise<=.25: p.error("Invalid noise or refinement")
     if len(set(a.codebooks))!=len(a.codebooks) or not 0<=a.kd_weight<1 or min(a.kd_batch,a.kd_targets,a.kd_topk,a.teacher_batch)<1 or a.kd_topk>64: p.error("Invalid codebook or KD budget")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1 or len(a.codebooks)!=1): p.error("--scale requires one memory, seed and codebook")
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
@@ -128,7 +130,7 @@ def main():
             report["teacher"]=read(teacher_cache/"teacher.json")
             write(root/"pipeline-report.json",report)
         common=["--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,
-          "--route-bits",a.route_bits,"--kd-weight",a.kd_weight,"--kd-batch",a.kd_batch,
+          "--route-bits",a.route_bits,"--kd-weight",a.kd_weight,"--kd-batch",a.kd_batch,"--visible-noise",a.visible_noise,
           "--lr",a.lr,"--eval-interval",a.eval_interval,"--validation-targets",a.validation_targets]
         if a.kd_weight: common+=["--teacher-cache",teacher_cache]
         grid=[("diffusion",a.memory[0],a.codebooks[0],a.seeds[0])] if a.scale else [(mode,q,c,seed) for q in a.memory for c in a.codebooks for seed in a.seeds for mode in ("ar","diffusion")]
@@ -151,9 +153,10 @@ def main():
             "trials":[{k:r[k] for k in ("name","mode","config","logical_qubits","parameters","best_validation","checkpoint_sha256","validation_improved")} for r in rows]})
         stage("heldout",[(f"heldout-{n}",["heldout","--run",root/n,"--cache",cache,"--batch",a.batch,"--seed",12345,
           "--validation-targets",a.validation_targets,"--test-generations",a.test_generations,"--new-tokens",a.new_tokens,"--rounds",a.rounds]) for n in trials])
+        # Sentence diagnostics may include optional refinement; primary heldout stays matched-call.
         if not a.skip_sentences:
             stage("sentences",[(f"{n}-sentences-{engine}",["sentences","--run",root/n,"--engine",engine,"--seed",12345,
-                "--new-tokens",a.new_tokens,"--rounds",a.rounds]) for n in selected for engine in ("beam","sample")])
+                "--new-tokens",a.new_tokens,"--rounds",a.rounds,"--refine",a.refine]) for n in selected for engine in ("beam","sample")])
         eval_names=trials if a.all_trials_eval else selected
         if not a.skip_fast:
             stage("fast50",[(f"{n}-{task}",["fast50","--run",root/n,"--task",task,"--seed",12345,"--limit",a.limit,"--batch",a.batch]) for n in eval_names for task in a.tasks])

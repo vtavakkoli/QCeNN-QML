@@ -115,8 +115,8 @@ def distill(a):
     if sha(source)!=meta["source_file_sha256"]: raise RuntimeError("Teacher weight SHA mismatch")
     dtype=torch.bfloat16 if a.device.startswith("cuda") and torch.cuda.is_bf16_supported() else torch.float32
     teacher=AutoModelForCausalLM.from_pretrained(meta["model"],revision=meta["revision"],torch_dtype=dtype,
-        trust_remote_code=False).eval().to(a.device)
-    if teacher.config.vocab_size!=meta["vocab"]: raise RuntimeError("Teacher vocabulary mismatch")
+        use_safetensors=True,trust_remote_code=False).eval().to(a.device)
+    if teacher.config.vocab_size!=meta["vocab"] or a.kd_topk>=meta["vocab"]: raise RuntimeError("Teacher vocabulary mismatch")
     d=move(data["train"],a.device); index=subset_index(d,a.kd_targets,meta["seed"]+840)
     rng=generator(a.device,meta["seed"]+841); parts=[]; probs=[]; masses=[]; gold_loss=0.
     start=time.monotonic()
@@ -129,6 +129,7 @@ def distill(a):
         h=hidden[torch.arange(len(x),device=x.device),meta["context"]+pos-1]
         logits=teacher.get_output_embeddings()(h).float()
         lp=logits.log_softmax(-1)
+        if not torch.isfinite(lp).all(): raise RuntimeError("Nonfinite teacher logits")
         top,ids=lp.topk(a.kd_topk,dim=-1)
         gold_loss-=float(lp.gather(1,gold[:,None]).sum())
         parts.append(ids.cpu()); probs.append(top.exp().cpu()); masses.append(top.exp().sum(-1).cpu())
@@ -155,7 +156,17 @@ def load_teacher(a,meta,d):
         raise RuntimeError("Invalid teacher cache values")
     ix=ix.to(a.device)
     if bool((d["answer"][ix[:,0],ix[:,1]]<0).any()): raise RuntimeError("Teacher target is padding")
+    ordered=y.sort(dim=-1).values
+    if bool((ordered[:,1:]==ordered[:,:-1]).any()): raise RuntimeError("Duplicate teacher candidate")
+    if len(torch.unique(ix,dim=0))!=len(ix): raise RuntimeError("Duplicate teacher position")
     return move(t,a.device),r
+
+def replace_visible(ids,context,rate,vocab,rng):
+    """Corrupt only revealed answer slots, never prompt or masked target."""
+    answer=ids[:,context:]
+    choose=(torch.rand(answer.shape,device=ids.device,generator=rng)<rate)&(answer>=0)
+    replacement=torch.randint(vocab,answer.shape,device=ids.device,generator=rng)
+    return torch.cat((ids[:,:context],torch.where(choose,replacement,answer)),dim=1)
 
 def grouped_distillation_loss(student_logp,teacher_prob):
     """Cross entropy over distinct teacher top-K outcomes plus 'other' bin.
@@ -213,6 +224,8 @@ def train(a,rank=0,world=1):
     for step in range(1,a.steps+1):
         chosen=index[torch.randint(len(index),(a.batch,),device=a.device,generator=rng)]
         x,pos,gold=corrupt(train_data,chosen,a.mode,rng)
+        if a.mode=="diffusion" and a.visible_noise:
+            x=replace_visible(x,meta["context"],a.visible_noise,meta["vocab"],rng)
         opt.zero_grad(set_to_none=True)
         if kd is None:
             loss=-wrapped(x,pos,gold).mean()
@@ -407,20 +420,20 @@ def heldout(a):
     for prompt,ref in read(a.cache/"test-prompts.json")[:a.test_generations]:
         x=generate(m,tok,prompt,a,a.decode_mode or r["mode"])
         x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos")
-        if True:
-            expected = tok.encode((" " if r.get("answer_space") else "") + ref, add_special_tokens=False)
-            x["token_exact"] = x["output_ids"] == expected and x["finish"] == "eos"
+        expected=tok.encode((" " if r.get("answer_space") else "")+ref,add_special_tokens=False)
+        x["token_exact"]=x["output_ids"]==expected and x["finish"]=="eos"
+        x.update(sentence_metrics(x["text"],x["output_ids"],prompt_ids(tok,prompt)))
         rows.append(x); print("HELDOUT",repr(x["text"]),flush=True)
-    extra = {}
-    if True:
-        extra = dict(engine=a.engine, seed=a.seed, rounds=a.rounds, refine=a.refine,
-                     answer_space=r.get("answer_space", False),
-                     token_exact_matches=sum(x["token_exact"] for x in rows))
-        if meta.get("grouped_composition"):
-            extra["by_instruction"] = {}
-            for name in ("order", "reverse"):
-                part = [x for x in rows if ("in reverse order:" in x["prompt"]) == (name == "reverse")]
-                extra["by_instruction"][name] = dict(n=len(part), correct=sum(x["token_exact"] for x in part))
+    extra=dict(engine=a.engine,seed=a.seed,rounds=a.rounds,refine=a.refine,
+        answer_space=r.get("answer_space",False),token_exact_matches=sum(x["token_exact"] for x in rows),
+        average_words=sum(x["words"] for x in rows)/max(1,len(rows)),
+        eos_count=sum(x["finish"]=="eos" for x in rows),
+        sentence_like_count=sum(x["sentence_like"] for x in rows))
+    if meta.get("grouped_composition"):
+        extra["by_instruction"]={}
+        for name in ("order","reverse"):
+            part=[x for x in rows if ("in reverse order:" in x["prompt"])==(name=="reverse")]
+            extra["by_instruction"][name]=dict(n=len(part),correct=sum(x["token_exact"] for x in part))
     write(a.output or a.run/"heldout.json",dict(version=r["version"],checkpoint_sha256=r["checkpoint_sha256"],metrics=v,**extra,
       exact_matches=sum(x["exact"] for x in rows),generation_count=len(rows),rows=rows))
 
@@ -494,6 +507,7 @@ def main():
     p.add_argument("--codebook",choices=("semantic","native"),default="semantic")
     p.add_argument("--teacher-cache",type=Path); p.add_argument("--kd-weight",type=float,default=0.)
     p.add_argument("--kd-batch",type=int,default=16); p.add_argument("--kd-targets",type=int,default=32768); p.add_argument("--kd-topk",type=int,default=16)
+    p.add_argument("--visible-noise",type=float,default=.05,help="Random replacements in revealed answer tokens during diffusion training")
     p.add_argument("--grouped-composition", action="store_true")
     p.add_argument("--answer-space", action="store_true", help="Prepare a separate cache with a space before each answer")
 
@@ -513,9 +527,9 @@ def main():
     if a.grouped_composition and (a.action!="prepare" or not a.chat_file):
         p.error("Grouped composition requires prepare with a grouped JSONL file")
     if a.answer_space and a.action!="prepare": p.error("--answer-space is a cache preparation option")
-    if not 0<=a.kd_weight<1 or a.kd_topk>64: p.error("Invalid distillation budget")
+    if not 0<=a.kd_weight<1 or not 0<=a.visible_noise<=.25 or a.kd_topk>64: p.error("Invalid distillation budget")
     if a.action=="distill" and not a.teacher_cache: p.error("--teacher-cache required")
-    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight") and type(v) in (int,float)): p.error("Invalid sizes")
+    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight","visible_noise") and type(v) in (int,float)): p.error("Invalid sizes")
     if a.action in ("prepare","distill","train","heldout") and not a.cache: p.error("--cache required")
     if a.action not in ("prepare","distill") and not a.run: p.error("--run required")
     if a.aer_memory_mb<256: p.error("Aer memory budget too small")
