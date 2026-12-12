@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LRZ V8.1 / V8.3: matched AR/diffusion experiments on leased GPUs, then frozen evaluation."""
+"""LRZ V8.1 / V8.3 / V8.5: matched AR/diffusion experiments on leased GPUs, then frozen evaluation."""
 import argparse, json, math, os, signal, subprocess, sys, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -12,9 +12,10 @@ def write(p,x):
     p=Path(p); t=p.with_suffix(".tmp"); t.write_text(json.dumps(x,indent=2,allow_nan=False)+"\n"); t.replace(p)
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--no-copy",action="store_true")
     p.add_argument("--routed",action="store_true")
     p.add_argument("--cpu-workers", type=int, default=0, help="CPU trials instead of GPU allocation")
-    p.add_argument("--architecture", choices=("qcenn-v8.1.0","qcenn-v8.3.0"), default="qcenn-v8.1.0")
+    p.add_argument("--architecture", choices=("qcenn-v8.1.0","qcenn-v8.3.0","qcenn-v8.5.0"), default="qcenn-v8.1.0")
     p.add_argument("--root",type=Path,required=True); p.add_argument("--cache",type=Path,required=True)
     p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=320)
     p.add_argument("--memory",type=int,nargs="+",default=[4,8]); p.add_argument("--seeds",type=int,nargs="+",default=[810,811])
@@ -43,10 +44,14 @@ def main():
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
     if a.architecture=="qcenn-v8.1.0" and (a.routed or meta.get("answer_space") or meta["version"]!="qcenn-v8.1.0"):
         p.error("V8.1 requires its original settings and cache")
-    if meta["version"] not in ("qcenn-v8.1.0","qcenn-v8.2.0","qcenn-v8.3.0"):
+    if meta["version"] not in ("qcenn-v8.1.0","qcenn-v8.2.0","qcenn-v8.3.0","qcenn-v8.4.0"):
         raise RuntimeError("Wrong prepared cache")
-    if a.architecture=="qcenn-v8.3.0" and a.min_heldout_exact is not None and a.test_generations<len(meta["split"]["test"]):
-        p.error("For a V8.3 exact-match gate set --test-generations to at least the full test size")
+    if a.no_copy and a.architecture!="qcenn-v8.5.0":
+        p.error("--no-copy requires V8.5")
+    if a.architecture=="qcenn-v8.5.0" and (a.layers!=1 or a.routed or a.controls>3):
+        p.error("V8.5 needs --layers 1, at most three prefix controls and no --routed")
+    if a.architecture!="qcenn-v8.1.0" and a.min_heldout_exact is not None and a.test_generations<len(meta["split"]["test"]):
+        p.error("For an exact-match gate set --test-generations to at least the full test size")
     cpus=sorted(os.sched_getaffinity(0))[:a.cpus]
     if len(cpus)<workers: raise RuntimeError("Insufficient allocated CPU slots")
     leases=[]; running=[]; report=None; start=time.monotonic(); deadline=start+a.total_timeout
@@ -117,6 +122,7 @@ def main():
         common=["--architecture",a.architecture,"--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,"--passes",a.passes,"--recent",a.recent,
           "--lr",a.lr,"--eval-interval",a.eval_interval,"--validation-targets",a.validation_targets]
         if a.routed: common.append("--routed")
+        if a.no_copy: common.append("--no-copy")
         grid=[("diffusion",a.memory[0],a.seeds[0])] if a.scale else [(mode,q,seed) for q in a.memory for seed in a.seeds for mode in ("ar","diffusion")]
         trials=[]; jobs=[]
         for mode,q,seed in grid:
@@ -154,7 +160,7 @@ def main():
                 if path.exists():
                     d=read(path)
                     if d["checkpoint_sha256"]!=r["checkpoint_sha256"]: raise RuntimeError("Result identity")
-                    if a.architecture=="qcenn-v8.3.0" and label=="circuit" and not d.get("agreement"):
+                    if a.architecture!="qcenn-v8.1.0" and label=="circuit" and not d.get("agreement"):
                         report["failures"]["agreement-"+n]="MARGINAL_DISAGREEMENT"
                     r[label]={k:v for k,v in d.items() if k not in ("rows","counts")}
             for task in a.tasks:
@@ -202,7 +208,7 @@ def main():
         if a.min_heldout_exact is not None:
             for n in selected:
                 h=result[n].get("heldout",{})
-                metric="token_exact_matches" if a.architecture=="qcenn-v8.3.0" else "exact_matches"
+                metric="token_exact_matches" if a.architecture!="qcenn-v8.1.0" else "exact_matches"
                 total=h.get("generation_count",0)
                 rate=h[metric]/total if total>0 and metric in h else None
                 quality[n]={"exact_rate":rate,"metric":metric,"threshold":a.min_heldout_exact,

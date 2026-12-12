@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train, sample, and evaluate V8.1 or V8.3 without a classical language model."""
+"""Train, sample, and evaluate V8.1, V8.3 or V8.5 without a classical language model."""
 import argparse, hashlib, json, math, os, random, shutil, time
 from pathlib import Path
 import torch
@@ -66,7 +66,7 @@ def prepare(a):
 
 def cache_load(root,include_test=False):
     meta=read(root/"cache.json")
-    if meta["version"] not in (VERSION,"qcenn-v8.2.0","qcenn-v8.3.0"): raise RuntimeError("Wrong cache version")
+    if meta["version"] not in (VERSION,"qcenn-v8.2.0","qcenn-v8.3.0","qcenn-v8.4.0"): raise RuntimeError("Wrong cache version")
     check_files(root,meta["files"])
     data=torch.load(root/"data.pt",map_location="cpu",weights_only=True)
     embedding=torch.load(root/"embedding.pt",map_location="cpu",weights_only=True)
@@ -102,6 +102,9 @@ def architecture(version):
     from qcenn_qml.quantum_diffusion_v830 import PositionDenoiser, VERSION as V830
     if version == V830:
         return PositionDenoiser
+    from qcenn_qml.quantum_diffusion_v850 import AddressDenoiser, VERSION as V850
+    if version == V850:
+        return AddressDenoiser
     raise ValueError("Unknown denoiser version")
 
 
@@ -111,13 +114,17 @@ def train(a,rank=0,world=1):
     start=time.monotonic(); meta,data,embedding=cache_load(a.cache)
     config=dict(context=meta["context"],block=meta["block"],memory=a.memory,layers=a.layers,controls=a.controls,passes=a.passes,entangle=not a.no_ring,recent=a.recent)
     version = getattr(a, "architecture", VERSION)
-    if version != VERSION:
+    if version == "qcenn-v8.5.0":
+        config = dict(context=meta["context"], block=meta["block"], memory=a.memory,
+                      controls=a.controls, eos=meta["eos"], copy=not a.no_copy)
+    elif version != VERSION:
         config.pop("recent")
         config.pop("passes")
         config["direct"] = not a.no_direct
         config["routed"] = a.routed
     if (meta.get("answer_space") or meta["version"]!=VERSION) and version == VERSION:
         raise ValueError("The alternate answer format requires V8.3")
+    label = {"qcenn-v8.5.0":"V85", "qcenn-v8.3.0":"V83", VERSION:"V81"}[version]
     model=architecture(version)(embedding,**config).to(a.device)
     wrapped=DistributedDataParallel(model,device_ids=[torch.cuda.current_device()] if a.device.startswith("cuda") else None,broadcast_buffers=False) if world>1 else model
     train_data=move(data["train"],a.device); index=target_index(train_data)
@@ -141,7 +148,7 @@ def train(a,rank=0,world=1):
                 best=v["selection_nll"]; report["best_step"]=step; report["best_validation"]=v
                 save(a.run/"candidate.pt",model.state_dict()); report["checkpoint_sha256"]=sha(a.run/"candidate.pt")
             report["history"].append(v); write(a.run/"training.json",report); model.train()
-            print("V81_VALIDATION" if version==VERSION else "V83_VALIDATION",a.mode,a.memory,step,v,flush=True)
+            print(label+"_VALIDATION",a.mode,a.memory,step,v,flush=True)
         check(0)
     if world>1: dist.barrier()
     opt=torch.optim.AdamW(model.parameters(),lr=a.lr)
@@ -157,7 +164,7 @@ def train(a,rank=0,world=1):
         loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)
         opt.step(); sched.step()
         if rank==0 and (step==1 or step%a.log_every==0):
-            print("V81_STEP" if version==VERSION else "V83_STEP",a.mode,a.memory,step,float(loss.detach()),"seconds",time.monotonic()-start,flush=True)
+            print(label+"_STEP",a.mode,a.memory,step,float(loss.detach()),"seconds",time.monotonic()-start,flush=True)
         if step%a.eval_interval==0 or step==a.steps:
             if rank==0: check(step)
             if world>1: dist.barrier()
@@ -165,7 +172,7 @@ def train(a,rank=0,world=1):
         report.update(status="COMPLETE_CANDIDATE",validation_improved=best<report["history"][0]["selection_nll"],
             training_seconds=time.monotonic()-start,steps_completed=a.steps)
         write(a.run/"training.json",report)
-        print("V81_FINISH" if version==VERSION else "V83_FINISH",a.mode,a.memory,best,flush=True)
+        print(label+"_FINISH",a.mode,a.memory,best,flush=True)
 
 def restore(run,device):
     from transformers import AutoTokenizer
@@ -375,14 +382,15 @@ def verify(a):
        full_circuit_executed=True,agreement=prefix<=tv_threshold and suffix<=tv_threshold and bit_error<=threshold,
        prefix_tv=prefix,suffix_tv=suffix,max_bit_error=bit_error,bit_threshold=threshold,tv_threshold=tv_threshold,
        reference_shots=len(ys),qpy_sha256=sha(qpath),invalid_shots=0,physical_qpu=False,token=token,**record))
-    print("V81_VERIFY" if r["version"]==VERSION else "V83_VERIFY",m.qubits,prefix,suffix,bit_error,flush=True)
+    print({"qcenn-v8.5.0":"V85_VERIFY","qcenn-v8.3.0":"V83_VERIFY",VERSION:"V81_VERIFY"}[r["version"]],m.qubits,prefix,suffix,bit_error,flush=True)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","generate","probe","heldout","fast50","verify"))
+    p.add_argument("--no-copy", action="store_true", help="V8.5 generator-only control")
     p.add_argument("--routed", action="store_true", help="Control two token rotation banks with a memory bit")
     p.add_argument("--grouped-composition", action="store_true")
     p.add_argument("--answer-space", action="store_true", help="Prepare a separate cache with a space before each answer")
-    p.add_argument("--architecture", choices=(VERSION,"qcenn-v8.3.0"), default=VERSION)
+    p.add_argument("--architecture", choices=(VERSION,"qcenn-v8.3.0","qcenn-v8.5.0"), default=VERSION)
     p.add_argument("--no-direct", action="store_true", help="V8.3 memory-only ablation")
     p.add_argument("--cache",type=Path); p.add_argument("--run",type=Path); p.add_argument("--chat-file",type=Path)
     p.add_argument("--model",default=MODEL); p.add_argument("--revision",default=REV); p.add_argument("--device",default="cpu")
@@ -399,6 +407,10 @@ def main():
     a=p.parse_args()
     if a.grouped_composition and (a.action!="prepare" or not a.chat_file):
         p.error("Grouped composition requires prepare with a grouped JSONL file")
+    if a.no_copy and (a.action!="train" or a.architecture!="qcenn-v8.5.0"):
+        p.error("--no-copy requires V8.5 training")
+    if a.architecture=="qcenn-v8.5.0" and (a.routed or a.no_direct or a.no_ring or a.layers!=1):
+        p.error("V8.5 uses one address tree. Set --layers 1 and omit V8.3 routing options.")
     if a.routed and (a.action!="train" or a.architecture==VERSION or a.no_direct):
         p.error("--routed requires V8.3 training with direct gates")
     if a.answer_space and a.action!="prepare": p.error("--answer-space is a cache preparation option")

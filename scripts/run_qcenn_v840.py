@@ -482,12 +482,12 @@ SENTENCE_PROMPTS=(
 )
 def sentence_metrics(text,ids,prompt_ids_list):
     import re
-    words=re.findall(r"[^\\W_]+",text.casefold(),flags=re.UNICODE)
+    words=re.findall(r"[^\W_]+",text.casefold(),flags=re.UNICODE)
     grams=list(zip(words,words[1:],words[2:]))
     return {"words":len(words),"tokens":len(ids),"distinct_word_ratio":len(set(words))/max(1,len(words)),
         "repeated_trigram_fraction":1-len(set(grams))/len(grams) if grams else 0.,
         "novel_token_fraction":sum(t not in set(prompt_ids_list) for t in ids)/max(1,len(ids)),
-        "sentence_like":len(words)>=5 and bool(re.search(r"[.!?][\\s\\\"]*$",text))}
+        "sentence_like":len(words)>=5 and bool(re.search(r"[.!?][\s\"]*$",text))}
 def sentences(a):
     m,tok,r=restore(a.run,a.device); rows=[]
     for i,prompt in enumerate(SENTENCE_PROMPTS):

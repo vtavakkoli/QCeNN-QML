@@ -1,4 +1,4 @@
-"""Re-score a frozen V8.3 checkpoint using distinct seeds for every trial."""
+"""Re-score a frozen V8.3 or V8.5 checkpoint using distinct seeds for every trial."""
 import argparse
 from pathlib import Path
 import torch
@@ -24,8 +24,8 @@ def main():
         parser.error("Use 1-32 repeats and positive sizes")
     torch.set_num_threads(a.threads)
     model, tok, info = restore(a.run, "cpu")
-    if info["version"] != VERSION or sha(a.cache / "cache.json") != info["cache_sha256"]:
-        raise ValueError("Expected a V8.3 checkpoint and matching cache")
+    if info["version"] not in (VERSION,"qcenn-v8.5.0") or sha(a.cache / "cache.json") != info["cache_sha256"]:
+        raise ValueError("Expected a V8.3 or V8.5 checkpoint and matching cache")
     data = read(a.cache / "test-prompts.json")
     meta = read(a.cache / "cache.json")
     if sha(a.cache / "test-prompts.json") != meta["files"]["test-prompts.json"]:
@@ -48,7 +48,7 @@ def main():
                      rows=rows, checkpoint_sha256=info["checkpoint_sha256"],
                      repeats=a.repeats, rounds=a.rounds, shots=a.shots if a.engine=="aer" else None,
                      new_tokens=a.new_tokens, beam=a.beam if a.engine=="beam" else None))
-    print("V83_REPEAT", a.engine, count, len(rows) * a.repeats)
+    print("V83_REPEAT" if info["version"]==VERSION else "V85_REPEAT", a.engine, count, len(rows) * a.repeats)
 
 
 if __name__ == "__main__":
