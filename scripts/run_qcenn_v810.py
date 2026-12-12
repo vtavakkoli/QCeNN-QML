@@ -91,23 +91,23 @@ def train(a,rank=0,world=1):
     if rank==0: a.run.mkdir(parents=True,exist_ok=False)
     if world>1: dist.barrier()
     start=time.monotonic(); meta,data,embedding=cache_load(a.cache)
-    config=dict(context=meta["context"],block=meta["block"],memory=a.memory,layers=a.layers,controls=a.controls,passes=a.passes,entangle=not a.no_ring)
+    config=dict(context=meta["context"],block=meta["block"],memory=a.memory,layers=a.layers,controls=a.controls,passes=a.passes,entangle=not a.no_ring,recent=a.recent)
     model=QuantumDenoiser(embedding,**config).to(a.device)
     wrapped=DistributedDataParallel(model,device_ids=[torch.cuda.current_device()] if a.device.startswith("cuda") else None,broadcast_buffers=False) if world>1 else model
     train_data=move(data["train"],a.device); index=target_index(train_data)
     if rank==0:
-        vd=move(data["validation"],a.device); vi=subset_index(vd,a.validation_targets,a.seed+9000)
+        vd=move(data["validation"],a.device); vi=subset_index(vd,a.validation_targets,meta["seed"]+9000)
         shutil.copytree(a.cache/"tokenizer",a.run/"tokenizer")
         report=dict(version=VERSION,status="RUNNING",config=config,mode=a.mode,args=vars(a),
           cache_sha256=sha(a.cache/"cache.json"),dataset_sha256=meta["dataset_sha256"],world_size=world,
           logical_qubits=model.qubits,global_batch=a.batch*world,parameters=sum(p.numel() for p in model.parameters()),
           parameter_groups={k:v.numel() for k,v in model.named_parameters()},train_targets=len(index),
-          tokenizer_sha256=files_hash(a.run/"tokenizer"),history=[],training_engine="classical exact differentiable quantum contraction")
+          tokenizer_sha256=files_hash(a.run/"tokenizer"),history=[],validation_seed=meta["seed"]+9000,training_engine="classical exact differentiable quantum contraction")
         best=math.inf
         def check(step):
             nonlocal best
             model.eval()
-            v=validation(model,vd,vi,a.batch,a.seed+9001); v.update(step=step,seconds=time.monotonic()-start)
+            v=validation(model,vd,vi,a.batch,meta["seed"]+9001); v.update(step=step,seconds=time.monotonic()-start)
             if v["selection_nll"]<best:
                 best=v["selection_nll"]; report["best_step"]=step; report["best_validation"]=v
                 save(a.run/"candidate.pt",model.state_dict()); report["checkpoint_sha256"]=sha(a.run/"candidate.pt")
@@ -327,7 +327,7 @@ def main():
     p.add_argument("--threads",type=int,default=4); p.add_argument("--seed",type=int,default=810); p.add_argument("--mode",choices=("ar","diffusion"),default="diffusion")
     p.add_argument("--decode-mode",choices=("ar","diffusion")); p.add_argument("--no-ring",action="store_true")
     for name,value in (("examples",4096),("validation",128),("test-examples",128),("context",96),("block",8),("max-answer",128),
-      ("memory",6),("layers",4),("controls",3),("passes",1),("steps",2048),("batch",32),("eval-interval",256),("log-every",50),
+      ("memory",6),("layers",4),("controls",3),("passes",1),("recent",8),("steps",2048),("batch",32),("eval-interval",256),("log-every",50),
       ("validation-targets",512),("rounds",4),("beam",16),("new-tokens",32),("shots",1),("reference-shots",8192),("limit",50),("test-generations",8)):
         p.add_argument("--"+name,type=int,default=value)
     p.add_argument("--refine",type=int,default=0); p.add_argument("--lr",type=float,default=.003)

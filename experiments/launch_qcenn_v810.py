@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """LRZ V8.1: matched AR/diffusion experiments on leased GPUs, then frozen evaluation."""
-import argparse, json, os, signal, subprocess, sys, time
+import argparse, json, math, os, signal, subprocess, sys, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"experiments"))
@@ -17,7 +17,7 @@ def main():
     p.add_argument("--memory",type=int,nargs="+",default=[4,8]); p.add_argument("--seeds",type=int,nargs="+",default=[810,811])
     p.add_argument("--scale",action="store_true",help="One diffusion model with DDP across all allocated GPUs")
     p.add_argument("--steps",type=int,default=2048); p.add_argument("--batch",type=int,default=32)
-    p.add_argument("--layers",type=int,default=4); p.add_argument("--controls",type=int,default=3); p.add_argument("--passes",type=int,default=1)
+    p.add_argument("--layers",type=int,default=4); p.add_argument("--controls",type=int,default=3); p.add_argument("--passes",type=int,default=1); p.add_argument("--recent",type=int,default=8)
     p.add_argument("--lr",type=float,default=.003); p.add_argument("--eval-interval",type=int,default=256)
     p.add_argument("--validation-targets",type=int,default=512); p.add_argument("--test-generations",type=int,default=8)
     p.add_argument("--limit",type=int,default=50); p.add_argument("--tasks",nargs="+",choices=TASKS,default=list(TASKS))
@@ -29,7 +29,7 @@ def main():
     a=p.parse_args()
     if not 1<=a.gpus<=8 or not a.memory or any(not 3<=q<=8 for q in a.memory) or len(set(a.memory))!=len(a.memory) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
         p.error("Invalid resource or trial grid")
-    if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
+    if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.recent,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1): p.error("--scale requires one --memory and one --seeds value")
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
@@ -95,7 +95,7 @@ def main():
                 if slots or queue: time.sleep(.5)
             report["stages"][name]=time.monotonic()-tick; report["failures"].update(failures); write(root/"pipeline-report.json",report)
             if required and failures: raise RuntimeError("Training failed; inspect individual logs; completed candidates preserved")
-        common=["--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,"--passes",a.passes,
+        common=["--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,"--passes",a.passes,"--recent",a.recent,
           "--lr",a.lr,"--eval-interval",a.eval_interval,"--validation-targets",a.validation_targets]
         grid=[("diffusion",a.memory[0],a.seeds[0])] if a.scale else [(mode,q,seed) for q in a.memory for seed in a.seeds for mode in ("ar","diffusion")]
         trials=[]; jobs=[]
@@ -155,8 +155,29 @@ def main():
                     pair["heldout_causal_delta"]=y["heldout"]["metrics"]["ar_nll"]-x["heldout"]["metrics"]["ar_nll"]
                     pair["heldout_denoising_delta"]=y["heldout"]["metrics"]["diffusion_nll"]-x["heldout"]["metrics"]["diffusion_nll"]
                 comparisons.append(pair)
+        # Frozen validation-selected AR and diffusion candidates, paired by
+        # exact benchmark manifest and question content.
+        paired_benchmarks=[]
+        for q in a.memory:
+            ar=next((n for n in selected if result[n]["mode"]=="ar" and result[n]["memory"]==q),None)
+            df=next((n for n in selected if result[n]["mode"]=="diffusion" and result[n]["memory"]==q),None)
+            if ar is None or df is None: continue
+            for task in a.tasks:
+                pa,pd=(root/n/("fast50-"+task+".json") for n in (ar,df))
+                if not pa.exists() or not pd.exists(): continue
+                ra,rd=read(pa),read(pd); xa,xd=ra["rows"],rd["rows"]
+                if ra["manifest"]!=rd["manifest"] or len(xa)!=len(xd) or any((x["item_sha256"],x["gold"],x["id"])!=(y["item_sha256"],y["gold"],y["id"]) for x,y in zip(xa,xd,strict=True)):
+                    raise RuntimeError("Unmatched benchmark manifest")
+                wins=sum(y["prediction"]==y["gold"] and x["prediction"]!=x["gold"] for x,y in zip(xa,xd))
+                losses=sum(x["prediction"]==x["gold"] and y["prediction"]!=y["gold"] for x,y in zip(xa,xd))
+                discordant=wins+losses
+                pvalue=min(1.,2*sum(math.comb(discordant,j) for j in range(min(wins,losses)+1))/2**discordant) if discordant else 1.
+                paired_benchmarks.append({"task":task,"memory":q,"ar":ar,"diffusion":df,"n":len(xa),
+                    "ar_accuracy":ra["accuracy"],"diffusion_accuracy":rd["accuracy"],"delta":rd["accuracy"]-ra["accuracy"],
+                    "ar_blind_accuracy":ra["blind_accuracy"],"diffusion_blind_accuracy":rd["blind_accuracy"],
+                    "diffusion_question_gain":rd["accuracy"]-rd["blind_accuracy"],"wins":wins,"losses":losses,"mcnemar_exact_p_unadjusted":pvalue})
         status="PARTIAL" if report["failures"] else "COMPLETE_DIAGNOSTIC"
-        write(root/"report.json",{"version":"qcenn-v8.1.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,
+        write(root/"report.json",{"version":"qcenn-v8.1.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,
           "release_status":"RESEARCH_ONLY","full_answer_joint_quantum_circuit":False,"physical_qpu":False,
           "note":"No capability or quantum advantage claim; held-out generation, question-blind baseline and sampled circuit agreement must be assessed separately."})
         report["status"]=status

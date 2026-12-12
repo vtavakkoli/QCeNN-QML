@@ -14,30 +14,34 @@ MASK=-1
 PAD=-2
 
 class QuantumDenoiser(nn.Module):
-    def __init__(self,embedding,context=64,block=8,memory=6,layers=4,controls=3,passes=1,entangle=True):
+    def __init__(self,embedding,context=64,block=8,memory=6,layers=4,controls=3,passes=1,entangle=True,recent=8):
         super().__init__()
         vocab,width=embedding.shape
         self.bits=(vocab-1).bit_length()
         if vocab!=3<<(self.bits-2) or not 2<=self.bits<=16 or not 3<=memory<=8 or self.bits+memory>24:
             raise ValueError("Expected 3*2**k vocabulary and <=24 logical qubits")
-        if not 1<=controls<=min(4,self.bits-1) or not 1<=block<=32 or not 1<=context<=512 or not 1<=layers<=16 or passes not in (1,2):
+        if not 1<=controls<=min(4,self.bits-1) or not 1<=block<=32 or not 1<=context<=512 or not 1<=layers<=16 or passes not in (1,2) or not 1<=recent<=16:
             raise ValueError("Invalid circuit dimensions")
         self.vocab,self.context,self.block,self.memory,self.layers,self.controls,self.passes,self.entangle=vocab,context,block,memory,layers,controls,passes,entangle
+        self.recent=recent; self.banks=2*(recent+1)
         self.length=context+block
         self.padded=math.ceil(self.length/memory)*memory
         self.register_buffer("embedding",embedding.detach().float())
-        self.encoder=nn.Parameter(torch.randn(2,width,2*memory)*.35)
+        # Relative-distance and prompt/answer-specific token-local maps.
+        self.encoder=nn.Parameter(torch.randn(self.banks,width,2*memory)*.35)
         self.mask_angles=nn.Parameter(torch.randn(2,memory)*.3)
         self.relative=nn.Parameter(torch.randn(2*self.padded+1,2)*.08)
         self.target_angles=nn.Parameter(torch.randn(block,2,memory)*.12)
         self.time_angles=nn.Parameter(torch.randn(block+1,2,memory)*.12)
-        self.chunk_angles=nn.Parameter(torch.randn(passes,2,memory)*.12)
+        self.chunk_angles=nn.Parameter(torch.randn(passes,self.padded//memory,2,memory)*.12)
         self.core=nn.Parameter(torch.randn(layers,2,memory)*.2)
+        self.interaction=nn.Parameter(torch.randn(layers,2,memory)*.12)
         n=1<<controls
         self.bias=nn.Parameter(torch.full((self.bits,n),math.pi/2))
         self.head=nn.Parameter(torch.randn(self.bits,n,2*memory)*.10)
         self.update=nn.Parameter(torch.randn(self.bits,2,memory)*.12)
         i=torch.arange(1<<memory); b=((i[:,None]>>torch.arange(memory))&1).float()
+        self.register_buffer("basis_bits",b,persistent=False)
         self.register_buffer("features",torch.cat((b,b*b.roll(-1,1)),1),persistent=False)
         self.register_buffer("sign",(2*b-1).T,persistent=False)
         self.register_buffer("flip",torch.stack([i^(1<<j) for j in range(memory)]),persistent=False)
@@ -70,17 +74,24 @@ class QuantumDenoiser(nn.Module):
             if bool((ids[:,self.context:].gather(1,target[:,None])!=MASK).any()):
                 raise ValueError("Target must be masked")
         safe=ids.clamp_min(0)
+        positions=torch.arange(self.length,device=ids.device)
+        offset=positions[None]-(self.context+target[:,None])
+        bank=offset.abs().clamp_max(self.recent)+(positions>=self.context).long()[None]*(self.recent+1)
         if self.lookup is None:
             e=self.embedding[safe]
-            rows=torch.cat((e[:,:self.context]@self.encoder[0],e[:,self.context:]@self.encoder[1]),1)
+            # One batched GEMM for static token-local projections; select
+            # only the bank for each token position. No contextual mixing.
+            weight=self.encoder.permute(1,0,2).reshape(e.shape[-1],-1)
+            rows=(e@weight).reshape(len(ids),self.length,self.banks,2*self.memory)
+            rows=rows.gather(2,bank[...,None,None].expand(-1,-1,1,2*self.memory)).squeeze(2)
         else:
-            rows=torch.cat((self.lookup[0,safe[:,:self.context]],self.lookup[1,safe[:,self.context:]]),1)
-        wire=torch.arange(self.length,device=ids.device)%self.memory
+            rows=self.lookup[bank,safe]
+        wire=positions%self.memory
         ix=torch.stack((wire,wire+self.memory),-1)
         angles=rows.gather(-1,ix[None].expand(len(ids),-1,-1))
         mask=self.mask_angles[:,wire].T
         angles=torch.where((ids==MASK)[...,None],mask[None],angles)
-        rel=torch.arange(self.length,device=ids.device)[None]-(self.context+target[:,None])+self.padded
+        rel=offset+self.padded
         angles=angles+self.relative[rel]
         angles=angles.masked_fill((ids==PAD)[...,None],0.)
         if self.padded>self.length:
@@ -92,9 +103,24 @@ class QuantumDenoiser(nn.Module):
         return angles.reshape(len(ids),-1,self.memory,2).transpose(-1,-2),initial
 
     def ry(self,s,a):
+        c=(a/2).cos(); t=(a/2).sin()
         for j in range(self.memory):
-            t=a[...,j,None]/2
-            s=s*t.cos()+s[...,self.flip[j]]*self.sign[j]*t.sin()
+            s=s*c[...,j,None]+s.index_select(-1,self.flip[j])*self.sign[j]*t[...,j,None]
+        return s
+
+    def interactions(self,s,angles):
+        # Trainable controlled RY on short- and long-range memory edges.
+        # The ring-off ablation uses the same parameter count and gates
+        # without the memory control; output readout remains conditional.
+        c=(angles/2).cos(); t=(angles/2).sin()
+        for r,stride in enumerate((1,self.memory//2)):
+            for u in range(self.memory):
+                j=(u+stride)%self.memory
+                active=self.basis_bits[:,u]
+                if self.entangle:
+                    cos=1+active*(c[r,u]-1); sin=active*t[r,u]
+                else: cos=c[r,u]; sin=t[r,u]
+                s=s*cos+s.index_select(-1,self.flip[j])*self.sign[j]*sin
         return s
 
     def ring(self,s,reverse=False):
@@ -108,11 +134,11 @@ class QuantumDenoiser(nn.Module):
         for p in range(self.passes):
             indices=range(angles.shape[1]) if p==0 else reversed(range(angles.shape[1]))
             for k in indices:
-                z=angles[:,k]+self.chunk_angles[p]
+                z=angles[:,k]+self.chunk_angles[p,k]
                 s=self.ring(self.ry(s,z[:,0]),reverse=bool(p))
                 s=self.ring(self.ry(s,z[:,1]),reverse=not bool(p))
-        for layer in self.core:
-            s=self.ring(self.ry(s,layer[0])); s=self.ring(self.ry(s,layer[1]),reverse=True)
+        for i,layer in enumerate(self.core):
+            s=self.ring(self.ry(s,layer[0])); s=self.interactions(s,self.interaction[i]); s=self.ring(self.ry(s,layer[1]),reverse=True)
         return s
 
     def bit_angle(self,j,prefix):
@@ -210,8 +236,15 @@ class QuantumDenoiser(nn.Module):
         for p in range(self.passes):
             indices=range(len(angles)) if p==0 else reversed(range(len(angles)))
             for i in indices:
-                z=angles[i]+chunk[p]; ry(z[0]); ring(bool(p)); ry(z[1]); ring(not bool(p))
-        for layer in self.core.cpu().numpy(): ry(layer[0]); ring(); ry(layer[1]); ring(True)
+                z=angles[i]+chunk[p,i]; ry(z[0]); ring(bool(p)); ry(z[1]); ring(not bool(p))
+        for i,layer in enumerate(self.core.cpu().numpy()):
+            ry(layer[0]); ring()
+            for r,stride in enumerate((1,m//2)):
+                for u,v in enumerate(self.interaction[i,r].cpu().numpy()):
+                    j=(u+stride)%m
+                    if self.entangle: ucry([0.,float(v)],[u],j)
+                    else: qc.ry(float(v),j)
+            ry(layer[1]); ring(True)
         bias=self.bias.cpu().numpy(); head=self.head.cpu().numpy(); update=self.update.cpu().numpy()
         for j in range(k):
             out=m+j; d=min(j,self.controls); n=1<<d; ctrl=list(range(m+j-1,m+j-d-1,-1))

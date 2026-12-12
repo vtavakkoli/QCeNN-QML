@@ -136,3 +136,13 @@ test, supplemented by small exact statevector tests across full vocabularies.
 Real-model training, LRZ GPU scaling, and full 24-qubit speed/quality remain
 to be demonstrated. A failure to improve unseen ordered pairs or
 question-conditioned accuracy is a reason to stop scaling and redesign.
+
+The expanded input maps use 2*(recent+1) relative-distance and role-specific
+token-local banks (default recent=8), compiled into static gate lookup
+tables. Position-specific chunk rotations and trainable controlled RY
+interactions on short/long-range memory edges add quantum processing
+capacity. The ring-off ablation removes memory-only controls, not output
+readout controls. All validation subsets and noise draws use the same
+fixed cache-derived seed across the comparison. The pipeline computes
+paired benchmark differences and descriptive exact McNemar p-values
+(unadjusted), including question-blind baselines.
