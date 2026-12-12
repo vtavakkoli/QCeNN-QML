@@ -30,7 +30,7 @@ def main():
     p.add_argument("--memory",type=int,nargs="+",default=[4,8]); p.add_argument("--seeds",type=int,nargs="+",default=[860,861])
     p.add_argument("--scale",action="store_true",help="One diffusion model with DDP across all allocated GPUs")
     p.add_argument("--steps",type=int,default=2048); p.add_argument("--batch",type=int,default=32)
-    p.add_argument("--layers",type=int,default=2); p.add_argument("--controls",type=int,default=3); p.add_argument("--passes",type=int,default=1); p.add_argument("--recent",type=int,default=8)
+    p.add_argument("--layers",type=int,default=2); p.add_argument("--controls",type=int,default=3); p.add_argument("--passes",type=int,default=1)
     p.add_argument("--lr",type=float,default=.003); p.add_argument("--eval-interval",type=int,default=256)
     p.add_argument("--validation-targets",type=int,default=512); p.add_argument("--test-generations",type=int,default=8)
     p.add_argument("--limit",type=int,default=50); p.add_argument("--tasks",nargs="+",choices=TASKS,default=list(TASKS))
@@ -46,11 +46,11 @@ def main():
     workers = a.cpu_workers or a.gpus
     if not 1<=a.gpus<=8 or not a.memory or any(q not in (4,8,12) for q in a.memory) or len(set(a.memory))!=len(a.memory) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
         p.error("Invalid resource or trial grid")
-    if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.recent,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
+    if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if a.refine<0 or not 0<=a.visible_noise<=.25: p.error("Invalid noise or refinement")
-    if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or a.contrast_blocks<1 or a.contrast_margin<=0 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or min(a.kd_batch,a.kd_targets,a.kd_topk,a.teacher_batch,a.seq_blocks)<1 or a.kd_topk>64 or not 4<=a.chunk<=32 or a.passes not in (1,2):
+    if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or a.contrast_blocks<1 or a.contrast_margin<=0 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or min(a.kd_batch,a.kd_targets,a.kd_topk,a.teacher_batch,a.seq_blocks)<1 or a.kd_topk>64 or not 4<=a.chunk<=32 or a.passes not in (1,2) or not 1<=a.layers<=8 or not 1<=a.controls<=4:
         p.error("Invalid training budget")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1): p.error("--scale requires one memory and seed")
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")

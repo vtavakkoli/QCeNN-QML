@@ -51,8 +51,8 @@ class CellularDenoiser(PositionDenoiser):
         self.readout=nn.Parameter(torch.randn(self.bits,4)*.12)
         self.read_pair=nn.Parameter(torch.randn(self.bits,4)*.08)
         self.output_bias=nn.Parameter(torch.zeros(block,4,self.bits))
-        # Optional token-local gate-angle residual; unlike V8.4 it cannot
-        # bypass or replace the sequential memory circuit.
+        # Optional token-local gate-angle residual; the recurrent circuit
+        # still executes, though learned readout may ignore its memory.
         if direct:
             self.direct_projection=nn.Parameter(torch.randn(2,width,4*self.bits)*.08)
             self.direct_slot=nn.Parameter(torch.randn(self.recent+block,4*self.bits)*.2)

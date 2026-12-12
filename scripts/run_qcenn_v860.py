@@ -603,7 +603,7 @@ def main():
     p.add_argument("--threads",type=int,default=4); p.add_argument("--seed",type=int,default=810); p.add_argument("--mode",choices=("ar","diffusion"),default="diffusion")
     p.add_argument("--decode-mode",choices=("ar","diffusion")); p.add_argument("--no-ring",action="store_true")
     for name,value in (("examples",4096),("validation",128),("test-examples",128),("context",96),("block",8),("max-answer",128),
-      ("memory",6),("layers",4),("controls",3),("passes",1),("recent",8),("steps",2048),("batch",32),("eval-interval",256),("log-every",50),
+      ("memory",8),("layers",2),("controls",3),("passes",1),("steps",2048),("batch",32),("eval-interval",256),("log-every",50),
       ("validation-targets",512),("rounds",4),("beam",16),("new-tokens",32),("shots",1),("reference-shots",8192),("limit",50),("test-generations",8)):
         p.add_argument("--"+name,type=int,default=value)
     p.add_argument("--refine",type=int,default=0); p.add_argument("--lr",type=float,default=.003)
@@ -616,6 +616,7 @@ def main():
         p.error("Grouped composition requires prepare with a grouped JSONL file")
     if a.answer_space and a.action!="prepare": p.error("--answer-space is a cache preparation option")
     if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or not 0<=a.visible_noise<=.25 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or a.kd_topk>64: p.error("Invalid loss or corruption budget")
+    if a.memory not in (4,8,12) or a.passes not in (1,2) or not 4<=a.chunk<=32 or not 1<=a.layers<=8 or not 1<=a.controls<=4: p.error("Invalid cellular configuration")
     if a.action=="distill" and not a.teacher_cache: p.error("--teacher-cache required")
     if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight","visible_noise","seq_weight","rollin_rate","rollin_warmup","contrast_weight") and type(v) in (int,float)): p.error("Invalid sizes")
     if a.action in ("prepare","distill","train","heldout") and not a.cache: p.error("--cache required")
