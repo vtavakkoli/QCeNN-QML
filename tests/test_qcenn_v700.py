@@ -113,3 +113,19 @@ class V700Tests(unittest.TestCase):
         self.assertEqual(x.tolist(), [[-1, 4, 5], [4, 5, 6], [5, 6, 7]])
         self.assertEqual(y.tolist(), [6, 7, 2])
         self.assertEqual(examples(tr, TinyTokenizer(), 3, 2)[1].tolist(), [6, 7])
+
+    def test_multiscale_context_and_coherent_parity(self):
+        from qcenn_qml.quantum_core_v700 import MultiScaleLM
+
+        model = MultiScaleLM(17, 8, context=1024, cells=2, width=3, layers=3).double()
+        ids = torch.arange(1024)[None] % 17
+        angles = model.angles(ids)
+        self.assertEqual(angles.shape[1], 15)
+        changed = ids.clone()
+        changed[0, 0] = 4
+        self.assertFalse(torch.allclose(model(ids), model(changed)))
+        padded = torch.nn.functional.pad(ids[:, -21:], (1003, 0), value=-1)
+        torch.testing.assert_close(model(padded), model(ids[:, -21:]))
+        qc = model.core.circuit(angles[0], measure=False)
+        hist = Statevector.from_instruction(qc).probabilities_dict()
+        torch.testing.assert_close(model(ids), model.logits(model.core.from_counts(hist)))

@@ -163,3 +163,26 @@ class CircuitLM(nn.Module):
 
     def forward(self, ids):
         return self.logits(self.core(self.angles(ids[:, -self.context:])))
+
+
+VERSION_71 = "qcenn-v7.1.0"
+
+
+class MultiScaleLM(CircuitLM):
+    """One RY/CZ layer per lag band. Sum commuting RYs before circuit synthesis."""
+
+    def angles(self, ids):
+        # Keep recent tokens separate. Older bands double in width.
+        # Right alignment makes padding and single-example decoding equivalent.
+        end = ids.shape[1]
+        rotations = super().angles(ids)
+        groups = []
+        lag = 0
+        while lag < end:
+            stop = min(end, lag + 1 if lag < 8 else lag * 2)
+            band = rotations[:, end-stop:end-lag]
+            # Additional scaling bounds variance for long bands.
+            scale = 1.0 if lag < 8 else (lag / 8) ** -0.25
+            groups.append(band.sum(dim=1) * scale)
+            lag = stop
+        return torch.stack(groups[::-1], dim=1)

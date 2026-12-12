@@ -11,7 +11,7 @@ from pathlib import Path
 import torch
 from torch.nn import functional as F
 
-from qcenn_qml.quantum_core_v700 import CircuitLM, VERSION
+from qcenn_qml.quantum_core_v700 import CircuitLM, MultiScaleLM, VERSION, VERSION_71
 
 
 def sha(path):
@@ -82,7 +82,10 @@ def examples(rows, tok, context, max_answer, teacher=None):
         targets.extend(reply)
         if (i+1) % 256 == 0:
             print("ENCODED", i+1, len(rows), flush=True)
-    return torch.cat(windows), torch.tensor(targets), torch.cat(hidden) if hidden else None
+    inputs = torch.cat(windows)
+    # Trim columns consisting entirely of leading padding.
+    used = int((inputs >= 0).sum(1).max())
+    return inputs[:, -used:].contiguous(), torch.tensor(targets), torch.cat(hidden) if hidden else None
 
 
 @torch.no_grad()
@@ -108,11 +111,12 @@ def train(a):
         raise ValueError("Expected SmolLM2-135M-Instruct dimensions")
     config = dict(vocab=cfg.vocab_size, hidden=cfg.hidden_size, eps=cfg.rms_norm_eps,
                   cells=a.cells, width=a.width, layers=a.layers, context=a.context)
-    model = CircuitLM(**config)
+    version = VERSION_71 if a.v71 else VERSION
+    model = (MultiScaleLM if a.v71 else CircuitLM)(**config)
     model.import_boundaries(teacher)
     tok.save_pretrained(a.run / "tokenizer")
     sources = [Path(__file__), Path(__file__).parents[1] / "src/qcenn_qml/quantum_core_v700.py"]
-    report = dict(version=VERSION, config=config, logical_qubits=model.core.qubits,
+    report = dict(version=version, config=config, logical_qubits=model.core.qubits,
                   terminal_features=model.core.features,
                   teacher_revision=teacher_revision(cfg, a.model, a.revision),
                   training_engine="PyTorch exact observable simulation + AdamW",
@@ -139,6 +143,7 @@ def train(a):
     print("V7_START", model.core.qubits, "qubits", len(y), "targets", "initial_nll", best, flush=True)
     if not math.isfinite(best):
         raise RuntimeError("Nonfinite initial validation")
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.steps) if a.v71 else None
     for step in range(1, a.steps+1):
         idx = torch.randint(len(y), (a.batch,))
         logits = model(x[idx].to(a.device))
@@ -152,6 +157,8 @@ def train(a):
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
         opt.step()
+        if schedule is not None:
+            schedule.step()
         if step % a.eval_interval and step != a.steps:
             continue
         nll = validation_loss(model, valid, a.batch)
@@ -159,7 +166,7 @@ def train(a):
         if nll < best:
             best = nll
             report["best_step"] = step
-            torch.save(dict(version=VERSION, config=config, weights=model.state_dict()),
+            torch.save(dict(version=version, config=config, weights=model.state_dict()),
                        a.run / "candidate.tmp")
             (a.run / "candidate.tmp").replace(a.run / "candidate.pt")
         print("V7_VALIDATION", step, nll, "best", best, flush=True)
@@ -183,9 +190,9 @@ def restore(run, device):
     if sha(path) != report.get("checkpoint_sha256"):
         raise ValueError("Checkpoint incomplete or hash mismatch")
     state = torch.load(path, weights_only=True, map_location="cpu")
-    if state["version"] != VERSION:
+    if state["version"] not in (VERSION, VERSION_71) or state["version"] != report["version"]:
         raise ValueError("Wrong student version")
-    model = CircuitLM(**state["config"])
+    model = (MultiScaleLM if state["version"] == VERSION_71 else CircuitLM)(**state["config"])
     model.load_state_dict(state["weights"])
     tok = AutoTokenizer.from_pretrained(run / "tokenizer", local_files_only=True)
     return model.eval().to(device), tok
@@ -228,6 +235,7 @@ def main():
         p.add_argument("--device", default="cpu")
         p.add_argument("--threads", type=int, default=2)
         p.add_argument("--seed", type=int, default=700)
+    tr.add_argument("--v71", action="store_true", help="Use multiscale quantum lag bands")
     tr.add_argument("--model", default="HuggingFaceTB/SmolLM2-135M-Instruct")
     tr.add_argument("--revision", default="main")
     tr.add_argument("--chat-file", type=Path, required=True)
@@ -256,7 +264,7 @@ def main():
     else:
         model, tok = restore(a.run, a.device)
         result = generate(model, tok, a.prompt, a)
-        write(a.trace_output, dict(version=VERSION, engine=a.engine, args=vars(a),
+        write(a.trace_output, dict(version=VERSION_71 if isinstance(model, MultiScaleLM) else VERSION, engine=a.engine, args=vars(a),
                                    full_circuit=a.engine == "aer", qubits=model.core.qubits,
                                    checkpoint_sha256=sha(a.run / "candidate.pt"), **result))
         print(result["text"])
