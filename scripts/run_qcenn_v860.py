@@ -93,7 +93,7 @@ def validation(model,d,ix,batch,seed):
             total-=model(x,p,y).sum().item()
         values[mode+"_nll"]=total/len(ix)
     if not all(map(math.isfinite,values.values())): raise RuntimeError("Nonfinite validation")
-    values["selection_nll"]=.5*(values["ar_nll"]+values["diffusion_nll"])
+    values["selection_nll"]=.5*values["ar_nll"]+.25*values["diffusion_nll"]+.25*values["full_mask_nll"]
     values["targets"]=len(ix)
     return values
 
