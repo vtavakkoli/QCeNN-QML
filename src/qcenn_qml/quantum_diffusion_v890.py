@@ -256,6 +256,12 @@ class QuantumFirst89(nn.Module):
         return (mid[...,None]*p3[:,None,None,:,:]).sum(0).flatten()
 
     @torch.no_grad()
+    def mode(self,encoded):
+        probs=[self.full(row[None]) for row in encoded]
+        token=torch.stack([p.argmax() for p in probs])
+        return token,self.logprob(encoded,token)
+
+    @torch.no_grad()
     def circuit(self,ids,target,measure=True):
         from qiskit import QuantumCircuit
         from qiskit.circuit.library import UCRYGate
@@ -288,7 +294,9 @@ class QuantumFirst89(nn.Module):
                 previous=list(reversed(range(q-8,q-4))) if prev>1 else []
                 # Both controlled rotations act on the same target and
                 # commute. Their angles add without any host prediction.
-                qc.append(UCRYGate(base[...,nodes].flatten().tolist()),[q+j,*prefix,*previous])
+                angles=base[...,nodes].flatten().tolist()
+                if prefix or previous: qc.append(UCRYGate(angles),[q+j,*prefix,*previous])
+                else: qc.ry(angles[0],q+j)
                 qc.append(UCRYGate(local[...,nodes].flatten().tolist()),[q+j,*prefix,q-4,q-3,q-2,q-1])
         if measure: qc.measure(REGISTERS["output"],list(reversed(range(16))))
         return qc

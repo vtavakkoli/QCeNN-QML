@@ -18,7 +18,7 @@ def main():
     p.add_argument("--contrast-weight",type=float,default=.05); p.add_argument("--contrast-blocks",type=int,default=1); p.add_argument("--contrast-margin",type=float,default=.15)
     p.add_argument("--rollin-rate",type=float,default=.25); p.add_argument("--rollin-warmup",type=int,default=256)
     p.add_argument("--verify-method",choices=("matrix_product_state","statevector"),default="matrix_product_state")
-    p.add_argument("--full-marginal",action="store_true")
+    p.add_argument("--full-marginal",action="store_true"); p.add_argument("--verify-shots",type=int,default=256)
     p.add_argument("--kd-weight",type=float,default=.35); p.add_argument("--kd-batch",type=int,default=16)
     p.add_argument("--kd-targets",type=int,default=32768); p.add_argument("--kd-topk",type=int,default=16)
     p.add_argument("--teacher-cache",type=Path); p.add_argument("--teacher-batch",type=int,default=64)
@@ -47,8 +47,9 @@ def main():
     workers = a.cpu_workers or a.gpus
     if not 1<=a.gpus<=8 or len(set(a.readouts))!=len(a.readouts) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
         p.error("Invalid resource or trial grid")
-    if min(a.cpus,a.steps,a.batch,a.passes,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
+    if min(a.cpus,a.steps,a.batch,a.passes,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.verify_shots,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
+    if a.verify_shots<256: p.error("Verification requires at least 256 shots")
     if a.verify_method!="matrix_product_state" and not a.skip_verify: p.error("Automatic 32-wire verification uses CPU MPS; run explicit statevector separately")
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if a.refine<0 or not 0<=a.visible_noise<=.25: p.error("Invalid noise or refinement")
@@ -170,7 +171,7 @@ def main():
         if not a.skip_fast:
             stage("fast50",[(f"{n}-{task}",["fast50","--run",root/n,"--task",task,"--seed",12345,"--limit",a.limit,"--batch",a.batch]) for n in eval_names for task in a.tasks])
         if not a.skip_verify:
-            stage("circuit",[(f"verify-{n}",["verify","--run",root/n,"--shots",1024,"--seed",12345,
+            stage("circuit",[(f"verify-{n}",["verify","--run",root/n,"--shots",a.verify_shots,"--seed",12345,
                 "--aer-method",a.verify_method]+(["--full-marginal"] if a.full_marginal else [])) for n in selected],"verify")
         result={}
         for n in trials:
@@ -249,8 +250,15 @@ def main():
                 rate=h[metric]/total if total>0 and metric in h else None
                 quality[n]={"exact_rate":rate,"metric":metric,"threshold":a.min_heldout_exact,
                             "passed":rate is not None and rate>=a.min_heldout_exact}
+        generation_diagnostics={}
+        for n in selected:
+            r=result[n]; h=r.get("heldout",{}); b=r.get("sentences_beam",{}); z=r.get("sentences_sample",{}); f=r.get("fast_summary",{})
+            generation_diagnostics[n]={"heldout_causal_nll":h.get("metrics",{}).get("ar_nll"),"reference_token_f1":h.get("mean_reference_token_f1"),
+                "beam_sentence_like":b.get("sentence_like"),"beam_eos":b.get("eos"),"born_sentence_like":z.get("sentence_like"),"born_eos":z.get("eos"),
+                "question_gain":f.get("question_gain"),"shuffled_gain":f.get("shuffled_gain"),"circuit_agreement":r.get("circuit",{}).get("agreement"),
+                "semantic_quality":"REQUIRES_INSPECTION"}
         status="PARTIAL" if report["failures"] else "QUALITY_FAILED" if quality and not any(v["passed"] for n,v in quality.items() if result[n]["mode"]=="diffusion") else "COMPLETE_DIAGNOSTIC"
-        write(root/"report.json",{"version":a.architecture,"answer_space":meta.get("answer_space",False),"status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,"heldout_exact_gate":quality,
+        write(root/"report.json",{"version":a.architecture,"answer_space":meta.get("answer_space",False),"status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,"heldout_exact_gate":quality,"generation_diagnostics":generation_diagnostics,
           "release_status":"RESEARCH_ONLY","quantum_first":True,"classical_neural_inference":False,"full_answer_joint_quantum_circuit":False,"physical_qpu":False,"teacher":report.get("teacher"),
           "note":"No capability or quantum advantage claim; held-out generation, question-blind baseline and sampled circuit agreement must be assessed separately."})
         report["status"]=status

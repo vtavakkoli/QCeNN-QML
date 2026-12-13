@@ -408,7 +408,7 @@ def predict(m,history,answer,positions,a,rng,seed):
     if a.engine=="aer":
         return measured_batch(m,x,p,a,seed)
     s=m.encode(x,p)
-    y,lp=m.beam(s,a.beam) if a.engine=="beam" else m.sample(s,rng)
+    y,lp=m.beam(s,a.beam) if a.engine=="beam" else m.mode(s) if a.engine=="mode" else m.sample(s,rng)
     return y.tolist(),[{"log_probability":float(v)} for v in lp]
 
 @torch.no_grad()
@@ -417,7 +417,7 @@ def generate(m,tok,prompt,a,mode):
     rng=generator(m.embedding.device,a.seed); control=random.Random(a.seed)
     finish="length"; calls=0
     schedule=getattr(a,"schedule","random")
-    if schedule=="confidence" and a.engine!="beam": raise ValueError("Confidence reveal requires beam diagnostics")
+    if schedule=="confidence" and a.engine not in ("beam","mode"): raise ValueError("Confidence reveal requires exact-probability diagnostics")
     while len(out)<a.new_tokens:
         b=[MASK]*m.block
         if mode=="ar":
@@ -441,7 +441,16 @@ def generate(m,tok,prompt,a,mode):
         # Optional refinement: random remasking; no teacher, no retrieval.
         if mode=="diffusion" and a.refine:
             for rstep in range(a.refine):
-                positions=sorted(control.sample(range(m.block),max(1,m.block//4)))
+                count=max(1,m.block//4)
+                if schedule=="confidence":
+                    # Evaluate the CURRENT tokens, not the best alternatives.
+                    from qcenn_qml.diffusion_data_v810 import fixed_inputs
+                    allpos=list(range(m.block)); rx,rp=fixed_inputs(history,b,allpos,m.context)
+                    dev=m.embedding.device
+                    old=torch.tensor(b,device=dev,dtype=torch.long)
+                    lp=m.logprob(m.encode(rx.to(dev),rp.to(dev)),old).tolist(); calls+=len(allpos)
+                    positions=sorted(sorted(allpos,key=lambda j:(lp[j],j))[:count])
+                else: positions=sorted(control.sample(range(m.block),count))
                 for pos in positions: b[pos]=MASK
                 tokens,records=predict(m,history,b,positions,a,rng,a.seed+calls); calls+=len(positions)
                 for pos,y,r in zip(positions,tokens,records,strict=True):
@@ -533,13 +542,19 @@ def heldout(a):
         x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos")
         expected=tok.encode((" " if r.get("answer_space") else "")+ref,add_special_tokens=False)
         x["token_exact"]=x["output_ids"]==expected and x["finish"]=="eos"
+        x["reference_token_f1"]=reference_f1(x["output_ids"],expected)
+        x["reference_tokens"]=len(expected)
         x.update(sentence_metrics(x["text"],x["output_ids"],prompt_ids(tok,prompt)))
         rows.append(x); print("HELDOUT",repr(x["text"]),flush=True)
     extra=dict(engine=a.engine,seed=a.seed,rounds=a.rounds,refine=a.refine,
         answer_space=r.get("answer_space",False),token_exact_matches=sum(x["token_exact"] for x in rows),
         average_words=sum(x["words"] for x in rows)/max(1,len(rows)),
         eos_count=sum(x["finish"]=="eos" for x in rows),
-        sentence_like_count=sum(x["sentence_like"] for x in rows))
+        sentence_like_count=sum(x["sentence_like"] for x in rows),
+        mean_reference_token_f1=sum(x["reference_token_f1"] for x in rows)/max(1,len(rows)))
+    extra["length_panels"]={}
+    for key,panel in (("short",[x for x in rows if x["reference_tokens"]<=32]),("long",[x for x in rows if x["reference_tokens"]>32])):
+        extra["length_panels"][key]={"n":len(panel),"exact":sum(x["token_exact"] for x in panel),"mean_reference_token_f1":sum(x["reference_token_f1"] for x in panel)/max(1,len(panel))}
     if meta.get("grouped_composition"):
         extra["by_instruction"]={}
         for name in ("order","reverse"):
@@ -616,6 +631,13 @@ SENTENCE_PROMPTS=(
     "What is the difference between a proton and an electron?",
     "A train travels 120 kilometers in 90 minutes. What is its average speed in kilometers per hour?",
 )
+def reference_f1(ids,reference):
+    from collections import Counter
+    if not ids or not reference: return float(not ids and not reference)
+    overlap=sum((Counter(ids)&Counter(reference)).values())
+    return 2*overlap/(len(ids)+len(reference))
+
+
 def sentence_metrics(text,ids,prompt_ids_list):
     import re
     words=re.findall(r"[^\W_]+",text.casefold(),flags=re.UNICODE)
@@ -660,7 +682,7 @@ def main():
       ("validation-targets",512),("rounds",4),("beam",16),("new-tokens",32),("shots",1),("reference-shots",8192),("limit",50),("test-generations",8)):
         p.add_argument("--"+name,type=int,default=value)
     p.add_argument("--refine",type=int,default=0); p.add_argument("--lr",type=float,default=.003)
-    p.add_argument("--schedule",choices=("random","confidence"),default="random"); p.add_argument("--engine",choices=("beam","sample","aer"),default="beam"); p.add_argument("--output",type=Path)
+    p.add_argument("--schedule",choices=("random","confidence"),default="random"); p.add_argument("--engine",choices=("beam","mode","sample","aer"),default="beam"); p.add_argument("--output",type=Path)
     p.add_argument("--full-marginal",action="store_true"); p.add_argument("--export-only",action="store_true"); p.add_argument("--aer-method",choices=("statevector","matrix_product_state"),default="matrix_product_state")
     p.add_argument("--aer-device",choices=("CPU","GPU"),default="CPU"); p.add_argument("--aer-memory-mb",type=int,default=4096)
     p.add_argument("--task",choices=TASKS,default="piqa"); p.add_argument("--prompt",default="Explain quantum computing in simple words.")
@@ -670,7 +692,7 @@ def main():
     if a.answer_space and a.action!="prepare": p.error("--answer-space is a cache preparation option")
     if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or not 0<=a.visible_noise<=.25 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or a.kd_topk>64: p.error("Invalid loss or corruption budget")
     if a.passes not in (1,2) or not 4<=a.chunk<=64 or not 0<=a.prior_alpha<=100 or a.short_tokens<2: p.error("Invalid cellular configuration")
-    if a.schedule=="confidence" and a.engine!="beam": p.error("Confidence schedule requires beam")
+    if a.schedule=="confidence" and a.engine not in ("beam","mode"): p.error("Confidence schedule requires beam or mode")
     if a.aer_method=="statevector" and a.action in ("verify","generate") and not a.export_only and (a.action=="verify" or a.engine=="aer") and a.aer_memory_mb<65536: p.error("32-qubit statevector needs at least 65536 MiB budget for conservative headroom; use CPU MPS")
     if a.action=="distill" and not a.teacher_cache: p.error("--teacher-cache required")
     if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight","visible_noise","seq_weight","rollin_rate","rollin_warmup","contrast_weight","prior_alpha") and type(v) in (int,float)): p.error("Invalid sizes")
