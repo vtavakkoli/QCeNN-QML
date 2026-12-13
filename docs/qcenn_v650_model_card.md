@@ -30,4 +30,4 @@ PYTHONPATH=src python scripts/run_qcenn_v650.py generate --root . \
   --device cpu --engine aer --new-tokens 1 --prompt "Explain quantum computing."
 ```
 
-QCeNN-QML by Vahid Tavakkoli (2026). See the [license](LICENSE), [citation](CITATION.cff) and [repository](https://github.com/vtavakkoli/QCeNN-QML). The included tokenizer comes from [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) under its upstream Apache-2.0 license.
+QCeNN-QML by Vahid Tavakkoli (2026). See the [license](../LICENSE), [citation](../CITATION.cff) and [repository](https://github.com/vtavakkoli/QCeNN-QML). The included tokenizer comes from [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) under its upstream Apache-2.0 license.

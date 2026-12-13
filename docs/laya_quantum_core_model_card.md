@@ -31,4 +31,4 @@ python experiments/launch_laya_quantum_core.py \
 
 For Typed Decisions, supply the workflow, question name as `name`, original question object as `question`, and input as `state`. Inference selects the corresponding trained schema.
 
-QCeNN-QML by Vahid Tavakkoli (2026). See the included [license](LICENSE), [citation](CITATION.cff), and [source repository](https://github.com/vtavakkoli/QCeNN-QML).
+QCeNN-QML by Vahid Tavakkoli (2026). See the included [license](../LICENSE), [citation](../CITATION.cff), and [source repository](https://github.com/vtavakkoli/QCeNN-QML).

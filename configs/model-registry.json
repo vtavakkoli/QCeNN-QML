@@ -4908,7 +4908,9 @@
         "verify": [
           "bash",
           "scripts/v810.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -4981,7 +4983,9 @@
         "verify": [
           "bash",
           "scripts/v820.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -5058,7 +5062,9 @@
         "verify": [
           "bash",
           "scripts/v830.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -5134,7 +5140,9 @@
         "verify": [
           "bash",
           "scripts/v840.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -5209,7 +5217,9 @@
         "verify": [
           "bash",
           "scripts/v850.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -5291,7 +5301,9 @@
         "verify": [
           "bash",
           "scripts/v860.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -5409,7 +5421,7 @@
         "Exact classical contraction",
         "Qiskit Aer"
       ],
-      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "checkpoint": "candidate.pt, training.json and tokenizer.json",
       "generation": "Bounded addresses",
       "circuit_execution": "Exact classical contraction / Qiskit Aer"
     },
@@ -5602,7 +5614,9 @@
         "verify": [
           "bash",
           "scripts/v890.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",
@@ -5675,7 +5689,9 @@
         "verify": [
           "bash",
           "scripts/v890_quantum.sh",
-          "verify"
+          "verify",
+          "--shots",
+          "256"
         ],
         "generate": [
           "bash",

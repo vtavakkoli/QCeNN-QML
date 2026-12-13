@@ -16,8 +16,8 @@ so the entire host pipeline is not purely quantum.
 The full pretrained SmolLM2-135M is **not converted or executed** here. A small
 attention component, a two-token fixed-weight coherent block, and an explicit
 full-model coverage/resource audit are implemented. Historical hybrid
-experiments remain explicit legacy references. See [the staged study protocol](docs/STAGED_STUDIES.md),
-[quantum core definitions](docs/QUANTUM_CORE.md) and [research rules](AGENTS.md).
+experiments remain explicit legacy references. See [the staged study protocol](../docs/STAGED_STUDIES.md),
+[quantum core definitions](../docs/QUANTUM_CORE.md) and [research rules](../AGENTS.md).
 
 ## License, attribution, and commercial use
 
@@ -28,9 +28,9 @@ experiments remain explicit legacy references. See [the staged study protocol](d
 > QCeNN-QML — Vahid Tavakkoli (2026)  
 > https://github.com/vtavakkoli/QCeNN-QML
 
-If you publish research, benchmarks, presentations, or reports materially using this repository, you must also cite QCeNN-QML using [CITATION.cff](CITATION.cff). To request a commercial license and pricing, contact the copyright holder through [the GitHub repository](https://github.com/vtavakkoli/QCeNN-QML). No fixed price or automatic payment authorization is offered here.
+If you publish research, benchmarks, presentations, or reports materially using this repository, you must also cite QCeNN-QML using [CITATION.cff](../CITATION.cff). To request a commercial license and pricing, contact the copyright holder through [the GitHub repository](https://github.com/vtavakkoli/QCeNN-QML). No fixed price or automatic payment authorization is offered here.
 
-See [LICENSE](LICENSE) for legally controlling terms, [NOTICE.md](NOTICE.md) for attribution and upstream provenance, and [CITATION.cff](CITATION.cff) for the recommended software citation. Versions previously distributed under MIT retain their original MIT permissions; this change does not retroactively remove them.
+See [LICENSE](../LICENSE) for legally controlling terms, [NOTICE.md](../NOTICE.md) for attribution and upstream provenance, and [CITATION.cff](../CITATION.cff) for the recommended software citation. Versions previously distributed under MIT retain their original MIT permissions; this change does not retroactively remove them.
 
 ## Installation
 
@@ -57,7 +57,7 @@ This creates immutable source and separate environments, upgrades Aer to the
 tested 0.18.2 sampler, runs the tests and launches fresh studies. With an old
 run active, use `--replace-run results/EXACT_OLD_DIRECTORY`. Existing results and
 the original venv are preserved. Full instructions, stop/resume commands and
-limits: [ACCELERATED_RUNS.md](docs/ACCELERATED_RUNS.md).
+limits: [ACCELERATED_RUNS.md](../docs/ACCELERATED_RUNS.md).
 
 Inspect the actual execution machine/allocation before tuning parallelism:
 
@@ -93,7 +93,7 @@ Equal-shot and identical per-image CX budgets are both reported. A hashed freeze
 precedes testing 100 fresh images per digit per data seed; the 30 already
 inspected images from the uploaded runs are excluded. Additional exclusions,
 separate validation/test commands and resumable checkpoints are documented in
-[STAGED_STUDIES.md](docs/STAGED_STUDIES.md).
+[STAGED_STUDIES.md](../docs/STAGED_STUDIES.md).
 
 ```bash
 .venv-qcenn/bin/python -m qcenn_qml.mnist_study --phase validation \
@@ -142,7 +142,7 @@ Use `--encoding amplitude` with the same side for a comparison. Other controls
 are `--rounds 1`, `2`, `4` and `--damping 0`, `0.05`. Choose configurations
 using training/validation, never test scores. `--validation-only` never
 evaluates test, even after a passed retrieval gate. Use a fresh output directory;
-the default raw memory limit is 32 records. Details: [QUANTUM_CORE.md](docs/QUANTUM_CORE.md).
+the default raw memory limit is 32 records. Details: [QUANTUM_CORE.md](../docs/QUANTUM_CORE.md).
 
 The original per-exemplar reference remains available, explicitly using k=0:
 
@@ -198,7 +198,7 @@ component is not a full-precision coherent transformer block.
 The audit uses the [actual Smol configuration](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/raw/main/config.json),
 lists missing operators and input/readout costs, and reports
 **NOT_IMPLEMENTED_NOT_DEMONSTRATED** for full pretrained model conversion.
-See [scope and accounting](docs/QUANTUM_CORE.md).
+See [scope and accounting](../docs/QUANTUM_CORE.md).
 
 ## Run experiments in parallel and check completion
 
@@ -320,9 +320,9 @@ The older experiments remain reproducible only through explicit flags:
 `recurrent_mnist --legacy-hybrid`, `smol135 --legacy-classical-memory`, and
 `diffusion.benchmark --legacy-count-table`. Classical teacher text generation
 requires the text legacy flag and the optional `teacher` dependencies.
-See the [v0.2 recurrent protocol](docs/RECURRENT_MNIST.md),
-[legacy diffusion protocol](docs/QUANTUM_DIFFUSION.md), and
-[archived original-MNIST results](evidence/recurrent-mnist-smoke/README.md).
+See the [v0.2 recurrent protocol](../docs/RECURRENT_MNIST.md),
+[legacy diffusion protocol](../docs/QUANTUM_DIFFUSION.md), and
+[archived original-MNIST results](../evidence/recurrent-mnist-smoke/README.md).
 Negative historical results are preserved.
 
 ## Attribution

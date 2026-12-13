@@ -67,6 +67,7 @@ def export(run, output):
         (stage / "requirements.txt").write_text("".join(
             f"{name}=={version(name).split('+', 1)[0]}\n" for name in requirements))
         card = (ROOT / "docs/laya_quantum_core_model_card.md").read_text()
+        card = card.replace("](../LICENSE)", "](LICENSE)").replace("](../CITATION.cff)", "](CITATION.cff)")
         (stage / "README.md").write_text(card.replace("<!-- RESULTS -->", "\n".join(table)))
         stage.rename(output)
 

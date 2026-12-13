@@ -105,6 +105,7 @@ def export(run, output):
                 raise ValueError("QPY circuit checksum mismatch")
             shutil.copyfile(qpy, results/qpy.name)
         card = (ROOT/"docs/qcenn_v650_model_card.md").read_text()
+        card = card.replace("](../LICENSE)", "](LICENSE)").replace("](../CITATION.cff)", "](CITATION.cff)")
         card = card.replace("<!-- RESULTS -->", "\n".join(table))
         card = card.replace("<!-- STATUS -->", recorded.get("status", "NO_FINAL_REPORT"))
         (bundle/"README.md").write_text(card)
