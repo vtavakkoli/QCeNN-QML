@@ -39,11 +39,13 @@ class QuantumFirst89(nn.Module):
         self.recurrent=nn.Parameter(torch.randn(passes,4,4)*.15)
         self.context_gate=nn.Parameter(torch.randn(block,4,4)*.7+math.pi/2)
         self.context_noise=nn.Parameter(torch.randn(block+1,4,4)*.15)
+        self.context_gain=nn.Parameter(torch.randn(block,4,4)*.35)
+        self.diffusion_gain=nn.Parameter(torch.randn(block,4,2)*.35)
         self.diffusion_gate=nn.Parameter(torch.randn(block,4,2)*.7+math.pi/2)
         self.diffusion_noise=nn.Parameter(torch.randn(block+1,4,2)*.15)
         # 4 nibbles, previous nibble (or one shared bank), 4 local quantum
         # routes, 15 binary-tree nodes. Static learned gate parameters.
-        self.tree=nn.Parameter(torch.randn(4,16 if linked else 1,4,15)*.15)
+        self.tree=nn.Parameter(torch.randn(4,16 if linked else 1,4,15)*.45)
         self.slot_tree=nn.Parameter(torch.zeros(block,4,15))
         self.time_tree=nn.Parameter(torch.zeros(block+1,4,15))
         self.register_buffer("lookup",None,persistent=False)
@@ -109,8 +111,11 @@ class QuantumFirst89(nn.Module):
         upload=v.reshape(len(ids),self.chunks,self.chunk,4,4).sum(2)/math.sqrt(self.chunk)
         noise=(ids[:,self.context:]==MASK).sum(1)
         init=self.initial[target]+self.noise[noise]
-        c=self.context_gate[target]+self.context_noise[noise]
-        d=self.diffusion_gate[target]+self.diffusion_noise[noise]
+        # Additional token-local data encoding into the controlled context
+        # and diffusion rotations; no classical route or token prediction.
+        recent=v[:,max(0,self.context-16):self.length].sum(1).reshape(len(ids),4,4)/math.sqrt(min(self.context,16)+self.block)
+        c=self.context_gate[target]+self.context_noise[noise]+recent*self.context_gain[target]
+        d=self.diffusion_gate[target]+self.diffusion_noise[noise]+recent[...,:2]*self.diffusion_gain[target]
         shift=self.slot_tree[target]+self.time_tree[noise]
         return upload,init,c,d,shift
 
@@ -151,7 +156,7 @@ class QuantumFirst89(nn.Module):
         """B x prefix candidates x 4 local routes x 16 nibble outcomes."""
         index=previous if self.linked and g else torch.zeros_like(previous)
         z=self.tree[g,index]+shift[:,None,g,None,:]
-        p=z.clamp(-20,20).sigmoid()*self.legal[g]
+        p=z.clamp(-14,14).sigmoid()*self.legal[g]
         mass=p.new_ones(*p.shape[:-1],1)
         for j in range(4):
             q=p[...,2**j-1:2**(j+1)-1]
@@ -251,7 +256,7 @@ class QuantumFirst89(nn.Module):
         for g in range(4):
             q=8*g+4
             prev=16 if self.linked and g else 1
-            z=(self.tree[g,:prev]+shift[0,g]).clamp(-20,20)
+            z=(self.tree[g,:prev]+shift[0,g]).clamp(-14,14)
             # Exact sigmoid -> RY probability, including forbidden prefix.
             theta=2*torch.atan(torch.exp(z/2))*self.legal[g]
             for j in range(4):
