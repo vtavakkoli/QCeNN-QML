@@ -49,6 +49,7 @@ def main():
         p.error("Invalid resource or trial grid")
     if min(a.cpus,a.steps,a.batch,a.passes,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
         p.error("Invalid budgets")
+    if a.verify_method!="matrix_product_state" and not a.skip_verify: p.error("Automatic 32-wire verification uses CPU MPS; run explicit statevector separately")
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if a.refine<0 or not 0<=a.visible_noise<=.25: p.error("Invalid noise or refinement")
     if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or a.contrast_blocks<1 or a.contrast_margin<=0 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or min(a.kd_batch,a.kd_targets,a.kd_topk,a.teacher_batch,a.seq_blocks)<1 or a.kd_topk>64 or not 4<=a.chunk<=64 or a.passes not in (1,2) or not 0<=a.prior_alpha<=100 or a.short_tokens<2:

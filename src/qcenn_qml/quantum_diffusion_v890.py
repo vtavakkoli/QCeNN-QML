@@ -1,6 +1,6 @@
 """V8.9 quantum-first: 32-wire conditional masked language model.
 
-Four coherent cells, all eight context/diffusion bits participate in the
+Four coherent cells, all sixteen hidden wires participate in the
 readout, and successive native-ID nibbles are coherently conditional on
 earlier output bits. Torch contracts exactly the same circuit marginal.
 No classical neural contextual model or classical learned output head.
@@ -19,7 +19,7 @@ VOCAB=49152
 class QuantumFirst89(nn.Module):
     memory=8
     qubits=32
-    read_wires=tuple(REGISTERS["context"]+REGISTERS["diffusion"])
+    read_wires=tuple(sorted(REGISTERS["memory"]+REGISTERS["context"]+REGISTERS["diffusion"]))
     def __init__(self,embedding,*,context=192,block=8,chunk=16,passes=1,linked=True,entangle=True):
         super().__init__()
         self.vocab,width=embedding.shape
@@ -43,19 +43,22 @@ class QuantumFirst89(nn.Module):
         self.diffusion_gain=nn.Parameter(torch.randn(block,4,2)*.35)
         self.diffusion_gate=nn.Parameter(torch.randn(block,4,2)*.7+math.pi/2)
         self.diffusion_noise=nn.Parameter(torch.randn(block+1,4,2)*.15)
-        # 4 nibbles, previous nibble (or one shared bank), 4 local quantum
-        # routes, 15 binary-tree nodes. Static learned gate parameters.
-        self.tree=nn.Parameter(torch.randn(4,16 if linked else 1,4,15)*.45)
+        # Factorized controlled rotations: previous-nibble tree and
+        # local four-wire route add RY angles on the same target wire.
+        # This is exact and avoids an exponential joint control table.
+        self.tree=nn.Parameter(torch.randn(4,16 if linked else 1,15)*.12)
+        self.route_tree=nn.Parameter(torch.randn(4,16,15)*.10)
         self.slot_tree=nn.Parameter(torch.zeros(block,4,15))
         self.time_tree=nn.Parameter(torch.zeros(block+1,4,15))
         self.register_buffer("lookup",None,persistent=False)
-        z=torch.arange(256)
-        raw=(z[:,None]>>(2*torch.arange(4)))&3
+        z=torch.arange(16)
+        raw=(z[:,None]>>torch.arange(4))&1
         routes=raw.clone()
         if entangle:
-            for u,v in LINKS: routes[:,v]^=((routes[:,u]>>1)&1)<<1
+            for u,v in LINKS: routes[:,v]^=routes[:,u]
         self.register_buffer("raw_routes",raw,persistent=False)
         self.register_buffer("routes",routes,persistent=False)
+        self.register_buffer("local_index",(routes[:,:,None]*8+torch.arange(8)).permute(1,0,2).reshape(4,128),persistent=False)
         legal=torch.ones(4,15); legal[0,2]=0
         self.register_buffer("legal",legal,persistent=False)
 
@@ -90,8 +93,7 @@ class QuantumFirst89(nn.Module):
                 pair=row.reshape(len(row),1<<j,2,-1).sum(-1)
                 parts.append((pair[...,1].clamp_min(1e-8)/pair[...,0].clamp_min(1e-8)).log())
             logits=torch.cat(parts,-1).clamp(-12,12).to(self.tree)
-            # Tiny route-specific variation breaks identical route symmetry.
-            self.tree[g].add_(logits[:,None,:])
+            self.tree[g].add_(logits)
         return self
 
     def angles(self,ids,target):
@@ -140,32 +142,48 @@ class QuantumFirst89(nn.Module):
                 u=upload[:,k]+self.chunk_bias[p,k]+self.recurrent[p]
                 state=self.cx(self.rotate(state,u[...,:2]))
                 state=self.cx(self.rotate(state,u[...,2:]))
-        pc=(state.square()*(c/2).sin().square()).sum(-1)
-        # Joint (context,diffusion) probabilities per cell, before CX links.
-        pd=(d/2).sin().square()
-        joint=torch.stack(((1-pc)*(1-pd[...,0]),pc*(1-pd[...,1]),
-                           (1-pc)*pd[...,0],pc*pd[...,1]),-1)
-        mass=joint[:,0,self.raw_routes[:,0]]
-        for j in range(1,4): mass=mass*joint[:,j,self.raw_routes[:,j]]
-        return torch.cat((mass,shift.flatten(1)),1)
+        # Local hidden outcomes are orthogonal: retain their joint
+        # probabilities, including both recurrent memory bits.
+        mp=state.square()
+        cp=(c/2).sin().square()
+        cp=torch.stack((mp*(1-cp),mp*cp),-2) # B, cell, context, memory
+        dp=(d/2).sin().square()
+        joint=torch.stack((cp*(1-dp[...,None]),cp*dp[...,None]),2)
+        joint=joint.reshape(len(ids),4,2,8) # before link diffusion, local ctx+mem
+        diff=joint.sum(-1)
+        cond=joint/diff[...,None].clamp_min(1e-30)
+        mass=diff[:,0,self.raw_routes[:,0]]
+        for j in range(1,4): mass=mass*diff[:,j,self.raw_routes[:,j]]
+        return torch.cat((mass,cond.flatten(1),shift.flatten(1)),1)
 
     def components(self,encoded):
-        return encoded[:,:256],encoded[:,256:].reshape(len(encoded),4,15)
+        return encoded[:,:16],encoded[:,16:80].reshape(len(encoded),4,2,8),encoded[:,80:].reshape(len(encoded),4,15)
 
     def bank(self,g,previous,shift):
-        """B x prefix candidates x 4 local routes x 16 nibble outcomes."""
+        """B x prefix candidates x 16 local hidden routes x 16 outcomes."""
         index=previous if self.linked and g else torch.zeros_like(previous)
-        z=self.tree[g,index]+shift[:,None,g,None,:]
-        p=z.clamp(-14,14).sigmoid()*self.legal[g]
+        base=2*torch.atan(torch.exp(self.tree[g,index].clamp(-14,14)/2))
+        theta=(base[...,None,:]+self.route_tree[g]+shift[:,None,g,None,:])*self.legal[g]
+        p=(theta/2).sin().square()
         mass=p.new_ones(*p.shape[:-1],1)
         for j in range(4):
             q=p[...,2**j-1:2**(j+1)-1]
             mass=torch.stack((mass*(1-q),mass*q),-1).flatten(-2)
         return mass
 
+    def factors(self,g,previous,cond,shift):
+        # For each of 16 global pre-link diffusion patterns, sum the
+        # eight local (memory, context) possibilities. Cross-cell links
+        # only permute diffusion bits, so this is exact variable elimination.
+        b,k=previous.shape
+        bank=self.bank(g,previous,shift)
+        bank=bank.index_select(-2,self.local_index[g]).reshape(b,k,16,8,16)
+        weights=cond[:,g,self.raw_routes[:,g],:]
+        return (bank*weights[:,None,:,:,None]).sum(-2)
+
     def many(self,encoded,gold):
         if gold.ndim!=2 or len(gold)!=len(encoded) or bool(((gold<0)|(gold>=self.vocab)).any()): raise ValueError("Invalid target matrix")
-        mass,shift=self.components(encoded)
+        mass,cond,shift=self.components(encoded)
         results=[]
         for ys in gold.split(16,1):
             b,k=ys.shape
@@ -173,9 +191,9 @@ class QuantumFirst89(nn.Module):
             prev=torch.zeros_like(ys)
             for g in range(4):
                 nib=(ys>>(12-4*g))&15
-                bank=self.bank(g,prev,shift)
-                values=bank.gather(-1,nib[...,None,None].expand(-1,-1,4,1)).squeeze(-1)
-                path=path*values.index_select(-1,self.routes[:,g])
+                bank=self.factors(g,prev,cond,shift)
+                values=bank.gather(-1,nib[...,None,None].expand(-1,-1,16,1)).squeeze(-1)
+                path=path*values
                 prev=nib
             results.append(path.sum(-1).clamp_min(1e-30).log())
         return torch.cat(results,1)
@@ -192,14 +210,14 @@ class QuantumFirst89(nn.Module):
 
     @torch.no_grad()
     def sample(self,encoded,generator):
-        mass,shift=self.components(encoded); prefix=torch.zeros(len(mass),1,dtype=torch.long,device=mass.device)
+        mass,cond,shift=self.components(encoded); prefix=torch.zeros(len(mass),1,dtype=torch.long,device=mass.device)
         path=mass[:,None,:]
         for g in range(4):
-            bank=self.bank(g,prefix&15,shift).index_select(-2,self.routes[:,g])
+            bank=self.factors(g,prefix&15,cond,shift)
             joint=path[...,None]*bank
             probs=joint.sum(-2)[:,0]
             y=torch.multinomial(probs,1,generator=generator)
-            path=joint.gather(-1,y[:,None,None].expand(-1,1,256,1)).squeeze(-1)
+            path=joint.gather(-1,y[:,None,None].expand(-1,1,16,1)).squeeze(-1)
             path=path/path.sum(-1,keepdim=True).clamp_min(1e-30)
             prefix=prefix*16+y
         token=prefix[:,0]
@@ -208,18 +226,18 @@ class QuantumFirst89(nn.Module):
     @torch.no_grad()
     def beam(self,encoded,width=16):
         if not 1<=width<=128: raise ValueError("Beam width")
-        mass,shift=self.components(encoded); n=len(mass)
+        mass,cond,shift=self.components(encoded); n=len(mass)
         prefix=torch.zeros(n,1,dtype=torch.long,device=mass.device); path=mass[:,None,:]
         for g in range(4):
-            bank=self.bank(g,prefix&15,shift).index_select(-2,self.routes[:,g])
+            bank=self.factors(g,prefix&15,cond,shift)
             joint=path[...,None]*bank
             score=joint.sum(-2).flatten(1)
             # Only legal 12 first nibbles; zero branches never reappear.
             if g==0: score[:,12:]=-1
             keep=score.topk(min(width,12 if g==0 else score.shape[1]),1).indices
             parent=keep//16; nib=keep%16
-            joint=joint.permute(0,1,3,2).reshape(n,-1,256)
-            path=joint.gather(1,keep[...,None].expand(-1,-1,256))
+            joint=joint.permute(0,1,3,2).reshape(n,-1,16)
+            path=joint.gather(1,keep[...,None].expand(-1,-1,16))
             prefix=prefix.gather(1,parent)*16+nib
         best=path.sum(-1).argmax(1,keepdim=True)
         token=prefix.gather(1,best)[:,0]
@@ -227,9 +245,15 @@ class QuantumFirst89(nn.Module):
 
     @torch.no_grad()
     def full(self,encoded):
-        """Exact legal marginal for one query; enumerate in bounded chunks."""
+        """Exact 49,152-way marginal; retain only sixteen diffusion paths."""
         if len(encoded)!=1: raise ValueError("One query for exhaustive verification")
-        return torch.cat([self.many(encoded,y[None]).exp()[0] for y in torch.arange(self.vocab,device=encoded.device).split(256)])
+        mass,cond,shift=self.components(encoded)
+        p0=self.factors(0,torch.zeros(1,1,dtype=torch.long,device=mass.device),cond,shift)[0,0,:,:12]
+        prev=torch.arange(16,device=mass.device)[None]
+        p1,p2,p3=[self.factors(g,prev,cond,shift)[0].transpose(0,1) for g in (1,2,3)]
+        left=mass[0,:,None,None]*p0[...,None]*p1[:,:12,:]
+        mid=left[...,None]*p2[:,None,:,:]
+        return (mid[...,None]*p3[:,None,None,:,:]).sum(0).flatten()
 
     @torch.no_grad()
     def circuit(self,ids,target,measure=True):
@@ -256,13 +280,15 @@ class QuantumFirst89(nn.Module):
         for g in range(4):
             q=8*g+4
             prev=16 if self.linked and g else 1
-            z=(self.tree[g,:prev]+shift[0,g]).clamp(-14,14)
-            # Exact sigmoid -> RY probability, including forbidden prefix.
-            theta=2*torch.atan(torch.exp(z/2))*self.legal[g]
+            base=(2*torch.atan(torch.exp(self.tree[g,:prev].clamp(-14,14)/2))+shift[0,g])*self.legal[g]
+            local=self.route_tree[g]*self.legal[g]
             for j in range(4):
-                table=theta[...,2**j-1:2**(j+1)-1].flatten().tolist()
-                controls=list(reversed(range(q,q+j)))+[q-2,q-1]
-                if prev>1: controls+=list(reversed(range(q-8,q-4)))
-                qc.append(UCRYGate(table),[q+j,*controls])
+                nodes=slice(2**j-1,2**(j+1)-1)
+                prefix=list(reversed(range(q,q+j)))
+                previous=list(reversed(range(q-8,q-4))) if prev>1 else []
+                # Both controlled rotations act on the same target and
+                # commute. Their angles add without any host prediction.
+                qc.append(UCRYGate(base[...,nodes].flatten().tolist()),[q+j,*prefix,*previous])
+                qc.append(UCRYGate(local[...,nodes].flatten().tolist()),[q+j,*prefix,q-4,q-3,q-2,q-1])
         if measure: qc.measure(REGISTERS["output"],list(reversed(range(16))))
         return qc

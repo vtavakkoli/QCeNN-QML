@@ -566,7 +566,8 @@ def verify(a):
     # terminal measurement marginals (not exhaustive joint parity).
     with torch.no_grad():
         state=m.encode(x,p)
-        ys,_=m.sample(state.expand(a.reference_shots,-1),generator("cpu",a.seed+123456))
+        rng=generator("cpu",a.seed+123456)
+        ys=torch.cat([m.sample(state.expand(n,-1),rng)[0] for n in [min(512,a.reference_shots-i) for i in range(0,a.reference_shots,512)]])
     counts=record["raw_code_counts"]; k=min(4,m.bits)
     def tv(shift):
         n=1<<k; ref=torch.bincount((ys>>shift)&(n-1),minlength=n).double()/len(ys)
