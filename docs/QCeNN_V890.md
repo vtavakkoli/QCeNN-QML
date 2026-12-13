@@ -48,8 +48,8 @@ Use the completed V8.4 cache; no additional dataset download required
 when the pinned model is already cached locally. Run tests first:
 
 ```bash
-git fetch origin
-git switch --track origin/research/v890-quality-hybrid
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export PYTHONPATH=src:scripts:examples
 OMP_NUM_THREADS=2 "$PY" -m pytest -q tests/test_qcenn_v890.py

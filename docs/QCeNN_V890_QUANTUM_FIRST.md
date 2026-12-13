@@ -77,8 +77,8 @@ Use fresh output paths. The original hybrid and V8.7 branches are unchanged.
 
 ```bash
 cd ~/research/QCeNN-QML
-git fetch origin
-git switch --track origin/research/v890-quantum-first
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export PYTHONPATH=src:scripts:examples
 OMP_NUM_THREADS=2 "$PY" -m pytest -q tests/test_qcenn_v890_quantum.py

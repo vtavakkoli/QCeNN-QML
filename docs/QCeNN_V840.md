@@ -56,8 +56,8 @@ FastEval reports truncation. For longer prompts consider a separate
 larger-context run; do not silently change the matched baseline.
 
 ```bash
-git fetch origin
-git switch --track origin/research/v840-quantum-diffusion
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export PYTHONPATH=src:scripts:examples
 OMP_NUM_THREADS=4 "$PY" -m pytest -q tests/test_qcenn_v840.py

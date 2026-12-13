@@ -69,8 +69,8 @@ split/context. Otherwise prepare a new cache with --examples 8192
 caches as matched comparisons. Use fresh output paths.
 
 ```bash
-git fetch origin
-git switch --track origin/research/v860-quantum-diffusion
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export PYTHONPATH=src:scripts:examples
 OMP_NUM_THREADS=2 "$PY" -m pytest -q tests/test_qcenn_v860.py

@@ -7,8 +7,8 @@ V8.7 uses 32 logical qubits for each predicted token. The training simulator and
 From the repository root, copy QCeNN-V870-32Q.zip there or reuse the local SmolLM2 Instruct tokenizer from V8.6, the V8.3 cache or V8.5 runs.
 
 ```bash
-git fetch origin
-git switch research/v870-32q-diffusion
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export V870_RUN=results/v870-32q
 bash scripts/v870.sh setup --train-if-missing

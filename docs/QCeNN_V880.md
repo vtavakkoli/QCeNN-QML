@@ -7,8 +7,8 @@ V8.8 pairs the repository's frozen Qwen/Qwen3.5-0.8B reference with the existing
 From QCeNN-QML, using the existing V8.7 setup and a Python environment with PyTorch, Transformers supporting Qwen3.5, tokenizers, huggingface_hub, safetensors, pyarrow, Qiskit and Aer installed, run the following.
 
 ```bash
-git fetch origin
-git switch research/v880-qwen-fast50
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export V870_RUN=results/v870-32q
 export V880_RUN=results/v880-qwen
@@ -107,3 +107,39 @@ For continuation scoring, the default hybrid changed one answer relative to Qwen
 For letter scoring, the default hybrid changed 10 answers relative to Qwen. It gained 4 correct answers and lost 3. The exact two-sided McNemar p-value was 1. The centered diagnostic obtained 130/350. The default hybrid with a shuffled quantum question obtained 129/350.
 
 These small, heterogeneous samples do not demonstrate quantum advantage. Similar aggregate scores do not establish that the models are equivalent. Strong agreement is expected because the default correction is bounded and Qwen remains the primary scorer. Generation also depends on Qwen. On the sky prompt, Qwen and the Aer-scored hybrid both selected proposal zero from three candidates.
+
+## Standalone export
+
+Use the existing LRZ checkout and the same environment as FastEval. Run from
+the repository root on `main`. The check requires a complete V8.8 setup,
+the matching V8.7 quantum checkpoint, cached Qwen files and both 350-item
+reports. Set `V880_RUN` if they live outside `results/v880-qwen`. Allow
+about 1.8 GB of extra disk space per export.
+
+```bash
+export PY=.venv-qcenn/bin/python
+bash scripts/v880.sh check
+```
+
+To require a particular source checkpoint, append `--expect-sha` followed
+by the SHA-256 printed at setup. The check runs both audits, refreshes the
+summary CSVs, exports the two models and tokenizers, and runs an offline
+generation test. It prints `LOCAL_TEST_PASSED` with the bundle directory and
+a separate publish command. Keep the directory for local use or transfer it
+intact. For example, set `BUNDLE` to that printed path and run
+
+```bash
+"$PY" "$BUNDLE/run.py" "Why is the sky blue?"
+"$PY" "$BUNDLE/run.py" --aer "Why is the sky blue?"
+```
+
+To release publicly, authenticate with `.venv-qcenn/bin/hf auth login`, check
+the account using `.venv-qcenn/bin/hf auth whoami`, then run the printed
+`bash scripts/v880.sh publish "$BUNDLE"` command with the actual directory.
+The publisher verifies the local file hashes, fetches the pinned Qwen license
+and uploads the inference files and aggregate scores directly from LRZ to
+the signed-in account's public QCeNN-V8.8 model repository. It refuses to
+overwrite an existing model. Raw task records, logs, local setup paths and
+the private test receipt stay on LRZ. The public model uses a custom Python
+runner. QCeNN-QML attribution and noncommercial licensing terms apply, and
+third-party files retain their own licenses.

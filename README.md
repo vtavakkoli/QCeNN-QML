@@ -27,6 +27,17 @@
 
 ## Research overview
 
+The V8 research scripts are available together on `main`. Use the guides for each model's checkpoint format and evaluation protocol.
+
+| Model | Launcher | Purpose |
+| --- | --- | --- |
+| [V8.3](docs/QCeNN_V830.md), [V8.4](docs/QCeNN_V840.md), [V8.5](docs/QCeNN_V850.md) | `scripts/v830.sh`, `scripts/v840.sh`, `scripts/v850.sh` | Composition, instruction learning and reliability |
+| [V8.6](docs/QCeNN_V860.md) and [sentence generation](docs/QCeNN_V860_Sentences.md) | `scripts/v860.sh`, `scripts/v860_sentence.sh` | Sequential denoising and bounded English sentences |
+| [V8.7](docs/QCeNN_V870.md) | `scripts/v870.sh` | 32-qubit masked diffusion with classical controls |
+| [V8.8](docs/QCeNN_V880.md) | `scripts/v880.sh` | Qwen3.5-0.8B proposals, quantum reranking, FastEval-50 and [standalone export](docs/QCeNN_V880.md#standalone-export) |
+| [V8.9 hybrid](docs/QCeNN_V890.md) | `scripts/v890.sh` | Partial MLP replacement in SmolLM2 |
+| [V8.9 quantum-first](docs/QCeNN_V890_QUANTUM_FIRST.md) | `scripts/v890_quantum.sh` | 32-qubit token circuits with a native vocabulary readout |
+
 [QCeNN V8.0](docs/QCeNN_V800.md) uses classical token embeddings and a coherent 16-qubit circuit through terminal vocabulary measurement. The guide separates single-shot generation, multi-shot counting, and exact diagnostics, with measured results and generalization failures.
 
 [QCeNN V7.0 on LRZ](docs/QCeNN_V700.md#run-on-lrz-from-git) uses a 24-qubit sequence circuit with classical SmolLM2 input and output layers. The guide covers training from Git, loading an existing checkpoint, and comparing ideal and measured generation on eight familiar definitions.

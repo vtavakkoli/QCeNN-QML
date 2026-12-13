@@ -52,8 +52,8 @@ composition cache can be reused, including its answer_space flag.
 Use a fresh output directory for each run. Logs are created by the shell.
 
 ```bash
-git fetch origin
-git switch research/v850-quantum-diffusion
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export V850_CACHE=results/v830-composition-cache
 export V850_RUN=results/v850-composition

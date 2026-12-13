@@ -9,8 +9,8 @@ The sentence specialist lives alongside the larger recurrent V8.6 experiment in 
 Run from the repository root with the project's Python environment. The ZIP already includes the tokenizer and selected weights. Generation needs torch and tokenizers. Aer and verification also need Qiskit and qiskit-aer. No teacher, network, GPU or training corpus is needed for inference.
 
 ```bash
-git fetch origin
-git switch research/v860-sentence-generation
+git switch main
+git pull --ff-only origin main
 export PY=.venv-qcenn/bin/python
 export V860_SENTENCE_RUN=results/v860-sentences
 bash scripts/v860_sentence.sh setup
