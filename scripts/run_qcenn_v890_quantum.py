@@ -374,7 +374,7 @@ def measured_batch(m,x,p,a,seed):
     options=dict(method=method,device=device,max_parallel_threads=a.threads,max_parallel_experiments=parallel,
         max_memory_mb=getattr(a,"aer_memory_mb",4096))
     if method=="statevector": options.update(precision="single",statevector_parallel_threshold=14)
-    else: options.update(matrix_product_state_truncation_threshold=0.)
+    else: options.update(matrix_product_state_truncation_threshold=0.,mps_sample_measure_algorithm="mps_apply_measure")
     sim=AerSimulator(**options)
     print("V89_TRANSPILE_START",len(circuits),m.qubits,flush=True)
     qcs=transpile(circuits,sim,optimization_level=0)
@@ -670,6 +670,7 @@ def main():
     if not 0<=a.kd_weight<1 or not 0<=a.seq_weight<1 or not 0<=a.contrast_weight<1 or a.kd_weight+a.seq_weight+a.contrast_weight>=1 or not 0<=a.visible_noise<=.25 or not 0<=a.rollin_rate<=1 or a.rollin_warmup<0 or a.kd_topk>64: p.error("Invalid loss or corruption budget")
     if a.passes not in (1,2) or not 4<=a.chunk<=64 or not 0<=a.prior_alpha<=100 or a.short_tokens<2: p.error("Invalid cellular configuration")
     if a.schedule=="confidence" and a.engine!="beam": p.error("Confidence schedule requires beam")
+    if a.aer_method=="statevector" and a.action in ("verify","generate") and not a.export_only and (a.action=="verify" or a.engine=="aer") and a.aer_memory_mb<65536: p.error("32-qubit statevector needs at least 65536 MiB budget for conservative headroom; use CPU MPS")
     if a.action=="distill" and not a.teacher_cache: p.error("--teacher-cache required")
     if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","kd_weight","visible_noise","seq_weight","rollin_rate","rollin_warmup","contrast_weight","prior_alpha") and type(v) in (int,float)): p.error("Invalid sizes")
     if a.action in ("prepare","distill","train","heldout") and not a.cache: p.error("--cache required")
