@@ -86,6 +86,9 @@ Use the [Original protocol](../../../docs/QCeNN_V830.md) for required paths and 
 | --- | --- | --- | --- | --- |
 | [exp-067](../../results/ledger.md#exp-067) | Selected archive model | generation_count 32, token_exact_matches 26, exact_matches 26 | archived-checksummed | — |
 | [exp-068](../../results/ledger.md#exp-068) | Separate LRZ transcript · held-out exact rates | ar-q4-s820 0.46875, ar-q8-s820 0.65625, diffusion-q4-s820 0.625 | user-reported | — |
+| [exp-153](../../results/ledger.md#exp-153) | Standard | n 32, ar_820 15, ar_821 16 | historical | — |
+| [exp-154](../../results/ledger.md#exp-154) | Leading space | n 32, ar_820 17, ar_821 15 | historical | — |
+| [exp-155](../../results/ledger.md#exp-155) | Same 32 prompts across schedules | beam_ar 136, beam_diffusion 183, beam_total 256 | historical | — |
 
 ## 17. Classical Baseline Comparison
 

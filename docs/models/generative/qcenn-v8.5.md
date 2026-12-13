@@ -90,6 +90,10 @@ Use the [Original protocol](../../../docs/QCeNN_V850.md) for required paths and 
 | [exp-072](../../results/ledger.md#exp-072) | ar-q8-s820 | beam 256/256 · paraphrase 16/32 | archived-checksummed | True |
 | [exp-073](../../results/ledger.md#exp-073) | diffusion-q4-s821 | beam 256/256 · paraphrase 11/32 | archived-checksummed | True |
 | [exp-074](../../results/ledger.md#exp-074) | diffusion-q8-s820 | beam 256/256 · paraphrase 16/32 | archived-checksummed | True |
+| [exp-143](../../results/ledger.md#exp-143) | ar-q4-s820 | beam 256/256 · paraphrase 16/32 | user-reported | True |
+| [exp-144](../../results/ledger.md#exp-144) | ar-q8-s821 | beam 256/256 · paraphrase 0/32 | user-reported | True |
+| [exp-145](../../results/ledger.md#exp-145) | diffusion-q4-s821 | beam 256/256 · paraphrase 11/32 | user-reported | True |
+| [exp-146](../../results/ledger.md#exp-146) | diffusion-q8-s820 | beam 256/256 · paraphrase 16/32 | user-reported | True |
 
 ## 17. Classical Baseline Comparison
 

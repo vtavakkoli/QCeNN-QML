@@ -79,7 +79,9 @@ Use the [Original protocol](../../../docs/QWEN35_FAST_EVAL.md) for required path
 
 ## 16. Experimental Results
 
-No independent result attached here. Treat any protocol examples as historical until reconciled.
+| Record | Panel | Observed summary | Evidence | Gate or status |
+| --- | --- | --- | --- | --- |
+| [exp-138](../../results/ledger.md#exp-138) | Reported LRZ WikiText-2 test | delta_nll 0.09619, perplexity 47.709, agreement 0.825 | historical | True |
 
 ## 17. Classical Baseline Comparison
 

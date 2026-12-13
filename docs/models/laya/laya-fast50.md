@@ -4,7 +4,7 @@
 
 ## 1. Executive Summary
 
-Bind decision rotations to multiple-choice features. **Implemented** · Experimentally evaluated.
+Bind decision rotations to multiple-choice features. **Implemented** · Measured-simulator-validated.
 
 ## 2. Scientific Motivation
 

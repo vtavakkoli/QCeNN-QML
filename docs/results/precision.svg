@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 411" role="img">
+<title>V5.6 · shot cost and absolute NLL error</title>
+<rect width="100%" height="100%" fill="#f3f7fa"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#163048" font-size="15">
+<text x="24" y="36" font-size="22" font-weight="bold">V5.6 · shot cost and absolute NLL error</text>
+<text x="24" y="65">Measured hybrid arithmetic · one prediction per configuration · all seven quality gates failed</text>
+<text x="24" y="102">O-block128</text>
+<rect x="201" y="88" width="23.75" height="18" rx="3" fill="#126983"/>
+<text x="437" y="103">8.8955</text>
+<rect x="550" y="88" width="224.00" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="103">0.10317</text>
+<text x="24" y="140">P-block64</text>
+<rect x="201" y="126" width="38.50" height="18" rx="3" fill="#126983"/>
+<text x="437" y="141">14.419</text>
+<rect x="550" y="126" width="8.46" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="141">0.0038958</text>
+<text x="24" y="178">Q-block256-64k</text>
+<rect x="201" y="164" width="65.57" height="18" rx="3" fill="#126983"/>
+<text x="437" y="179">24.559</text>
+<rect x="550" y="164" width="74.67" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="179">0.034392</text>
+<text x="24" y="216">R-rms-stratified</text>
+<rect x="201" y="202" width="16.92" height="18" rx="3" fill="#126983"/>
+<text x="437" y="217">6.3385</text>
+<rect x="550" y="202" width="28.76" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="217">0.013247</text>
+<text x="24" y="254">S-targeted</text>
+<rect x="201" y="240" width="180.82" height="18" rx="3" fill="#126983"/>
+<text x="437" y="255">67.726</text>
+<rect x="550" y="240" width="176.15" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="255">0.081135</text>
+<text x="24" y="292">T-targeted-small</text>
+<rect x="201" y="278" width="224.00" height="18" rx="3" fill="#126983"/>
+<text x="437" y="293">83.9</text>
+<rect x="550" y="278" width="7.67" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="293">0.0035334</text>
+<text x="24" y="330">U-targeted-high</text>
+<rect x="201" y="316" width="189.28" height="18" rx="3" fill="#126983"/>
+<text x="437" y="331">70.894</text>
+<rect x="550" y="316" width="90.00" height="18" rx="3" fill="#a24a17"/>
+<text x="786" y="331">0.041453</text>
+<text x="24" y="374">Left (blue) · billion shots                            Right (rust) · absolute NLL difference in nats</text>
+<text x="24" y="398" font-size="13">Individual scales from zero to column maximum. Source · experiments.json, exp-018 through exp-024.</text>
+</g>
+</svg>

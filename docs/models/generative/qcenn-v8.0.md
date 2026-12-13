@@ -85,6 +85,9 @@ Use the [Original protocol](../../../docs/QCeNN_V800.md) for required paths and 
 | Record | Panel | Observed summary | Evidence | Gate or status |
 | --- | --- | --- | --- | --- |
 | [exp-066](../../results/ledger.md#exp-066) | Mean answer token likelihood | seed 12345, rolling_context 48, correct 26 | archived-checksummed | — |
+| [exp-149](../../results/ledger.md#exp-149) | Definitions · short training | steps 512, validation_nll 0.107, mean_reference_probability 0.242 | historical | — |
+| [exp-150](../../results/ledger.md#exp-150) | Definitions · cosine decay | steps 2048, validation_nll 0.06, mean_reference_probability 0.382 | historical | — |
+| [exp-151](../../results/ledger.md#exp-151) | Qubit definition · 4096 shots per position | depth_min 17130, depth_max 20991, compile_seconds_approx 4.2 | historical | — |
 
 ## 17. Classical Baseline Comparison
 

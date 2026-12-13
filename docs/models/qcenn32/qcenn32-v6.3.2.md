@@ -4,7 +4,7 @@
 
 ## 1. Executive Summary
 
-Model two future coarse tokens from a two-token prefix. **Implemented** · Incomplete.
+Model two future coarse tokens from a two-token prefix. **Implemented** · Experimentally evaluated.
 
 ## 2. Scientific Motivation
 

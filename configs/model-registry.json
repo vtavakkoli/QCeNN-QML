@@ -702,7 +702,9 @@
           "qcenn_qml.smol_feasibility"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-148"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -1005,7 +1007,9 @@
           "tests/test_qwen35_fast_eval.py"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-137"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -1064,7 +1068,9 @@
           "tests/test_qwen35_fast_eval.py"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-138"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -1126,7 +1132,10 @@
           "tests/test_qwen35_fast_eval.py"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-139",
+        "results/summaries/experiments.json#exp-141"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -1185,7 +1194,10 @@
           "tests/test_qwen35_fast_eval.py"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-140",
+        "results/summaries/experiments.json#exp-142"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -3306,7 +3318,7 @@
       "hugging_face": "vtava/QCeNN-LM-v6.3.2",
       "zenodo_doi": null,
       "implementation_status": "Implemented",
-      "validation_status": "Incomplete",
+      "validation_status": "Experimentally evaluated",
       "architecture": "Recurrent quantum student",
       "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
       "training": "Fit exact trajectory probabilities with a classical optimizer.",
@@ -4107,7 +4119,7 @@
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
-      "validation_status": "Experimentally evaluated",
+      "validation_status": "Measured-simulator-validated",
       "architecture": "Typed decisions",
       "classical_dependencies": "A learned angle map consumes lexical features at inference. Host counts decide labels.",
       "training": "Fit exact Born probabilities to typed labels and teacher targets.",
@@ -4848,7 +4860,10 @@
         ]
       },
       "evidence": [
-        "results/summaries/experiments.json#exp-066"
+        "results/summaries/experiments.json#exp-066",
+        "results/summaries/experiments.json#exp-149",
+        "results/summaries/experiments.json#exp-150",
+        "results/summaries/experiments.json#exp-151"
       ],
       "hugging_face": null,
       "zenodo_doi": null,
@@ -4928,7 +4943,9 @@
           "train"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-152"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -5084,7 +5101,10 @@
       },
       "evidence": [
         "results/summaries/experiments.json#exp-067",
-        "results/summaries/experiments.json#exp-068"
+        "results/summaries/experiments.json#exp-068",
+        "results/summaries/experiments.json#exp-153",
+        "results/summaries/experiments.json#exp-154",
+        "results/summaries/experiments.json#exp-155"
       ],
       "hugging_face": null,
       "zenodo_doi": null,
@@ -5160,7 +5180,9 @@
           "train"
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "results/summaries/experiments.json#exp-156"
+      ],
       "hugging_face": null,
       "zenodo_doi": null,
       "implementation_status": "Implemented",
@@ -5243,7 +5265,11 @@
         "results/summaries/experiments.json#exp-071",
         "results/summaries/experiments.json#exp-072",
         "results/summaries/experiments.json#exp-073",
-        "results/summaries/experiments.json#exp-074"
+        "results/summaries/experiments.json#exp-074",
+        "results/summaries/experiments.json#exp-143",
+        "results/summaries/experiments.json#exp-144",
+        "results/summaries/experiments.json#exp-145",
+        "results/summaries/experiments.json#exp-146"
       ],
       "hugging_face": null,
       "zenodo_doi": null,
@@ -5482,7 +5508,8 @@
         "results/summaries/experiments.json#exp-083",
         "results/summaries/experiments.json#exp-084",
         "results/summaries/experiments.json#exp-085",
-        "results/summaries/experiments.json#exp-086"
+        "results/summaries/experiments.json#exp-086",
+        "results/summaries/experiments.json#exp-147"
       ],
       "hugging_face": null,
       "zenodo_doi": null,
@@ -5507,7 +5534,7 @@
         "Exact classical contraction",
         "Qiskit Aer"
       ],
-      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "checkpoint": "weights.pt, training.json and tokenizer.json",
       "generation": "Token register with host scheduling",
       "circuit_execution": "Exact classical contraction / Qiskit Aer"
     },

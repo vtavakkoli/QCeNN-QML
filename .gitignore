@@ -30,3 +30,4 @@ logs/
 *.zip
 *.tar.gz
 .env
+!/docs/results/

@@ -80,7 +80,9 @@ Use the [Original protocol](../../../docs/QUANTUM_CORE.md) for required paths an
 
 ## 16. Experimental Results
 
-No independent result attached here. Treat any protocol examples as historical until reconciled.
+| Record | Panel | Observed summary | Evidence | Gate or status |
+| --- | --- | --- | --- | --- |
+| [exp-148](../../results/ledger.md#exp-148) | Explicit weight-bit encoding only | parameters_from_shapes 1.3452e+08, weight_bits 16, chosen_basis_encoding_weight_qubits 2.1522e+09 | theoretical | — |
 
 ## 17. Classical Baseline Comparison
 

@@ -65,7 +65,7 @@ def summary(row):
         return f"Test accuracy {m['test']['accuracy']:.1%}"
     if "student_exact" in m:
         return f"Bucket NLL {m['student_exact']['nll']:.4f}"
-    if "piqa" in m:
+    if isinstance(m.get("piqa"), dict):
         return " · ".join(f"{n} {x['correct']['quantum']}/{x['n']}" for n, x in m.items())
     if "standard_letters" in m:
         return f"Letters eligible {m['standard_letters']['eligible']}/{m['standard_letters']['questions']}"

@@ -82,7 +82,9 @@ Use the [Original protocol](../../../docs/QCeNN_V840.md) for required paths and 
 
 ## 16. Experimental Results
 
-No independent result attached here. Treat any protocol examples as historical until reconciled.
+| Record | Panel | Observed summary | Evidence | Gate or status |
+| --- | --- | --- | --- | --- |
+| [exp-156](../../results/ledger.md#exp-156) | Dolly pilot | See record | historical | — |
 
 ## 17. Classical Baseline Comparison
 

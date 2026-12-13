@@ -73,7 +73,7 @@ Generated from the [registry](../configs/model-registry.json). Each model links 
 | [qcenn32-v6.0-release](models/qcenn32/qcenn32-v6.0-release.md) | Final model qualification | Implemented | Incomplete |
 | [qcenn32-v6.3-coherent](models/qcenn32/qcenn32-v6.3-coherent.md) | Terminal-only compilation | Implemented | Incomplete |
 | [qcenn32-v6.3.1](models/qcenn32/qcenn32-v6.3.1.md) | Pebbled reversible compilation | Implemented | Experimentally evaluated |
-| [qcenn32-v6.3.2](models/qcenn32/qcenn32-v6.3.2.md) | Latent recurrent student | Implemented | Incomplete |
+| [qcenn32-v6.3.2](models/qcenn32/qcenn32-v6.3.2.md) | Latent recurrent student | Implemented | Experimentally evaluated |
 | [qcenn32-v6.3.2-release](models/qcenn32/qcenn32-v6.3.2-release.md) | Frozen student evaluation | Implemented | Quality gate passed |
 | [qcenn32-v6.3.3](models/qcenn32/qcenn32-v6.3.3.md) | Coherent byte pair | Implemented | Incomplete |
 | [qcenn32-v6.3.4](models/qcenn32/qcenn32-v6.3.4.md) | Adaptive byte model | Implemented | Incomplete |
@@ -90,7 +90,7 @@ Generated from the [registry](../configs/model-registry.json). Each model links 
 | [qcenn-laya-v0.4.0](models/laya/qcenn-laya-v0.4.0.md) | Laya typed decisions | Implemented | Incomplete |
 | [qcenn-laya-v0.5.0](models/laya/qcenn-laya-v0.5.0.md) | Laya typed revision | Implemented | Incomplete |
 | [qcenn-laya-v0.6.0](models/laya/qcenn-laya-v0.6.0.md) | Laya specialist | Implemented | Quality gate failed |
-| [laya-fast50](models/laya/laya-fast50.md) | Laya FastEval | Implemented | Experimentally evaluated |
+| [laya-fast50](models/laya/laya-fast50.md) | Laya FastEval | Implemented | Measured-simulator-validated |
 | [laya-quantum-core](models/laya/laya-quantum-core.md) | Fixed-gate quantum decision core | Implemented | Experimentally evaluated |
 | [qcenn-laya-v1.0.0](models/laya/qcenn-laya-v1.0.0.md) | Laya source distribution | Archived | Smoke-tested |
 

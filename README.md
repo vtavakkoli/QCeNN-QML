@@ -1,373 +1,309 @@
-<div align="center">
-
 # QCeNN-QML
 
-### Quantum Cellular Neural Networks for Quantum Machine Learning & Language Models
+**Quantum Cellular Neural Networks for Quantum Machine Learning and Generative Intelligence**
 
-**From measured quantum memory and coherent toy transformers to trainable, quantized replacement of pretrained language-model token mixers.**
+Vahid Tavakkoli · Kabeh Mohsenzadegan
 
-**Vahid Tavakkoli · Kabeh Mohsenzadegan**
-
-[![CI](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows/ci.yml)
+[![CPU CI](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows/ci.yml)
 [![Package version](https://img.shields.io/badge/package-0.6.1-blue)](pyproject.toml)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![Qiskit](https://img.shields.io/badge/Qiskit-circuit%20simulation-6929C4)](https://www.ibm.com/quantum/qiskit)
-[![PyTorch](https://img.shields.io/badge/PyTorch-differentiable%20emulation-EE4C2C?logo=pytorch&logoColor=white)](docs/QWEN35_HYBRID.md)
-[![Qwen3.5](https://img.shields.io/badge/Qwen3.5-0.8B-615CED)](docs/QWEN35_ATTENTION.md)
-[![Research](https://img.shields.io/badge/QCeNN--24-experimental-0D9488)](docs/QWEN35_HYBRID.md)
-[![License](https://img.shields.io/badge/license-source%20available%20%7C%20NC-amber)](LICENSE)
 [![QCeNN-Laya v1.0.0 DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25073044-blue)](https://doi.org/10.5281/zenodo.25073044)
-[![Citation](https://img.shields.io/badge/cite-CITATION.cff-2563EB)](CITATION.cff)
 
-[Research overview](#research-overview) · [QCeNN-24](#qcenn-24-hybrid-architecture) · [Results](#reported-exploratory-results) · [Quick start](#quick-start-qwen35) · [Measured circuits](#measured-quantum-research) · [Citation & license](#license-attribution-and-commercial-use)
+**[Run a small circuit](#8-getting-started) · [Browse models](docs/README.md) · [Read the evidence](docs/results/ledger.md) · [Run on LRZ](docs/infrastructure/lrz.md)**
 
-</div>
+[1 Overview](#1-project-overview) · [2 Theory](#2-theoretical-foundations) · [3 Architecture](#3-qcenn-research-architecture) · [4 Families](#4-model-families) · [5 Evolution](#5-model-evolution) · [6 Comparison](#6-model-comparison) · [7 Results](#7-experimental-results) · [8 Setup](#8-getting-started) · [9 HPC](#9-hpc-and-lrz-execution) · [10 Distribution](#10-model-distribution) · [11 Reproducibility](#11-reproducibility) · [12 Structure](#12-repository-structure) · [13 Docs](#13-documentation-index) · [14 Citation](#14-research-publications-and-citations) · [15 Roadmap](#15-research-roadmap) · [16 Team](#16-research-team-and-acknowledgements) · [17 License](#17-contributions-and-licensing)
 
----
+<a id="research-overview"></a>
 
-## Research overview
+## 1. Project Overview
 
-The V8 research scripts are available together on `main`. Use the guides for each model's checkpoint format and evaluation protocol.
+### 1.1 Scientific Vision
 
-| Model | Launcher | Purpose |
-| --- | --- | --- |
-| [V8.3](docs/QCeNN_V830.md), [V8.4](docs/QCeNN_V840.md), [V8.5](docs/QCeNN_V850.md) | `scripts/v830.sh`, `scripts/v840.sh`, `scripts/v850.sh` | Composition, instruction learning and reliability |
-| [V8.6](docs/QCeNN_V860.md) and [sentence generation](docs/QCeNN_V860_Sentences.md) | `scripts/v860.sh`, `scripts/v860_sentence.sh` | Sequential denoising and bounded English sentences |
-| [V8.7](docs/QCeNN_V870.md) | `scripts/v870.sh` | 32-qubit masked diffusion with classical controls |
-| [V8.8](docs/QCeNN_V880.md) | `scripts/v880.sh` | Qwen3.5-0.8B proposals, quantum reranking, FastEval-50 and [standalone export](docs/QCeNN_V880.md#standalone-export) |
-| [V8.9 hybrid](docs/QCeNN_V890.md) | `scripts/v890.sh` | Partial MLP replacement in SmolLM2 |
-| [V8.9 quantum-first](docs/QCeNN_V890_QUANTUM_FIRST.md) | `scripts/v890_quantum.sh` | 32-qubit token circuits with a native vocabulary readout |
+Can a small system of interacting quantum cells retain context and make useful decisions? QCeNN-QML tests that question at three scales, from an isolated circuit to a component inside a pretrained decoder and finally to a sequence of token decisions.
 
-[QCeNN V8.0](docs/QCeNN_V800.md) uses classical token embeddings and a coherent 16-qubit circuit through terminal vocabulary measurement. The guide separates single-shot generation, multi-shot counting, and exact diagnostics, with measured results and generalization failures.
+### 1.2 Research Objectives
 
-[QCeNN V7.0 on LRZ](docs/QCeNN_V700.md#run-on-lrz-from-git) uses a 24-qubit sequence circuit with classical SmolLM2 input and output layers. The guide covers training from Git, loading an existing checkpoint, and comparing ideal and measured generation on eight familiar definitions.
+Determine which operations can run as circuits, measure how approximation affects predictions and test whether a quantum component contributes beyond a matched classical alternative. Quantum-first generation targets native token readout without invoking a pretrained language model at inference.
 
-QCeNN-QML investigates quantum cellular neural network (QCeNN) mechanisms for classification, recurrent memory and language-model token mixing. It combines independent circuit experiments with a separate, explicitly classical differentiable research track for adapting pretrained Qwen3.5-0.8B.
+### 1.3 Main Contributions
 
-| Research track | Mechanism | Evidence / maturity |
-| --- | --- | --- |
-| Quantum-memory MNIST | Balanced raw-record banks, coherent overlap and measured readout | Simulator experiments; 100% fresh-test accuracy is a target |
-| Coherent small transformer | Quantum embeddings, one/two complete three-bit blocks and vocabulary readout | Bounded toy-model circuit tests |
-| Quantum attention | Reversible ternary scores and postselected key sampling | Measured simulator circuits; host value aggregation |
-| QCeNN-6 | Pretrained Qwen full-attention kernel replacement | Classical probability emulation plus a short measured-circuit experiment |
-| QCeNN-24 | Trainable multi-bit full attention and independent gated delta recurrence | Experimental classical implementation; full-model training/evaluation pending |
-| Quantum hardware | Physical backend execution of these models | Not demonstrated |
+The repository includes measured memory experiments, reversible arithmetic, teacher-guided decision circuits and generative studies. The [registry](configs/model-registry.json) connects each architecture to code, controls, validation and known failures.
 
-> **Scientific scope:** measured circuit simulation, exact probability emulation, differentiable hybrid training and physical QPU execution are different evidence levels. This repository does not establish quantum advantage, full pretrained model execution on a QPU, or an entirely quantum training pipeline.
+### 1.4 Current Research Status
 
-## QCeNN-24 hybrid architecture
+**Simulator research.** The V8.7 model reproduced a controlled sentence and its operator checks passed. It scored 0/64 exact on an external open-QA probe. V8.8 uses Qwen for language ability. The two V8.9 designs investigate different responses to this limitation. No physical-QPU validation or quantum advantage is established.
 
-Qwen3.5-0.8B contains six full-attention and eighteen gated-delta token mixers. QCeNN-24 targets all 24 of those cores while preserving the original pretrained projections, causal convolution, RoPE, output gating, residuals and MLPs. The frozen backbone remains classical.
+## 2. Theoretical Foundations
+
+### 2.1 Quantum Cellular Neural Networks
+
+A cell carries a local state. Controlled operations couple cells or expose a retained state to successive inputs. The architecture determines which variables remain quantum between operations.
+
+### 2.2 Quantum Recurrent Memory
+
+The [collision model](docs/RECURRENT_MNIST.md) couples retained wires to an input environment and traces out the environment. The [index memory](docs/QUANTUM_CORE.md) instead conditions retrieval on successive overlap tests. Report postselection acceptance with conditional accuracy.
+
+### 2.3 Quantum Attention and Transformer Replacement
+
+An attention intervention can replace a similarity, a normalized probability, a value aggregate or a complete toy block. The [measured operator protocol](docs/QWEN35_MEASURED.md) specifies how classical preparation and readout enter the computation.
+
+### 2.4 Reversible and Quantized Quantum Arithmetic
+
+Fixed-point encodings make finite-register arithmetic explicit. Gates, scratch space, rounding, saturation or overflow, and uncomputation all enter the cost. [QCoherent](docs/QCOHERENT_V42.md) separates numerical simulation from compiled operator verification.
+
+### 2.5 Quantum Generative Models and Diffusion
+
+V8 models learn conditional token probabilities. A classical schedule masks, reveals and refines positions. The [retired replacement channel](results/benchmarks/2026-10-25/REPORT.md) used an engineered transition and remains historical.
+
+## 3. QCeNN Research Architecture
+
+### 3.1 Overall Platform Architecture
 
 ```mermaid
-flowchart TB
-    A["Input tokens / frozen embeddings"] --> B["24-layer pretrained Qwen backbone"]
-    B --> C["6 full-attention cores"]
-    B --> D["18 gated-delta cores"]
-    C --> E["QCeNN-A: adaptive signed Q/K quantization"]
-    D --> F["QCeNN-Delta: quantized recurrent matrix state"]
-    E --> G["Trainable output adapters"]
-    F --> G
-    G --> H["Frozen remaining decoder operations and LM head"]
-    T["Frozen teacher logits"] -. "KL + NLL distillation" .-> G
-    classDef native fill:#e8eef8,stroke:#315b9d,color:#172b4d
-    classDef proposed fill:#e2f5ef,stroke:#087f67,color:#064e3b
-    class A,B,C,D,H,T native
-    class E,F,G proposed
+flowchart TD
+  R[Registry and original protocols] --> C[CLI or native study launcher]
+  C --> M[Model and fixed dataset split]
+  M --> T[Classical fitting or frozen loading]
+  T --> X[Exact contraction]
+  T --> A[Aer circuit execution]
+  T --> B[Classical controls]
+  X --> E[Paired evaluation]
+  A --> E
+  B --> E
+  E --> D[Reports and provenance]
 ```
 
-| QCeNN-A (full attention) | QCeNN-Delta (linear attention) |
-| --- | --- |
-| Signed 2/3/4/8-bit fake quantization | Independent causal matrix-state recurrence |
-| Learned head/feature gains and clipping | Trainable Q/K adapters and quantization |
-| Learned head temperatures | Learned decay and write gates |
-| Low-rank Q/K and output adapters | Bounded chunked triangular solve and output adapters |
+### 3.2 Quantum and Classical Component Boundaries
 
-The diagram groups layer types for clarity, not parallel branches in the actual decoder. Both replacements are currently classical computations. The multi-bit score construction, recurrent state storage, triangular solve and adapters have **not** been mapped to measured quantum circuits. See [architecture and experimental protocol](docs/QWEN35_HYBRID.md).
+Check the [architecture atlas](docs/architecture/atlas.md) for what runs at each token. Classical state preparation, parameter optimization and decoding still consume resources in quantum-first experiments.
 
-### Training curriculum
+### 3.3 Execution Backends
 
-| Phase | Replacement scope | Planned steps | Learning rate |
-| --- | --- | ---: | --- |
-| Full attention | 6 cores | 2,000 | 0.01 → 0.0005 |
-| DeltaNet | 18 cores; full replacements enabled | 3,000 | 0.1 → 0.005 (experimental slow cosine) |
-| Joint | All 24 cores | 5,000 | 0.0005 |
+Analytical contraction computes a distribution. Aer runs a circuit using a configured simulator such as MPS. Finite-shot results have sampling error. Measurements in this repository refer to simulated circuits unless an independent hardware record exists.
 
-The default 4-bit/rank-8 design uses AdamW and teacher-student distillation with a frozen backbone. Checkpoints are selected using separate WikiText validation data, never benchmark answers. Early stopping can shorten the budget; convergence is an experimental outcome, not guaranteed.
+### 3.4 Training and Inference Lifecycle
 
-## Measured QCeNN-24 reference experiment
+Freeze splits, fit on training data, select on validation, save hashes, verify operators, then score held-out examples. Preserve failed trials. Test examples inspected during development become exploratory.
 
-A separate experimental backend uses signed amplitude-interference circuits for all selected full-attention Q/K and DeltaNet causal Q/K and K/K dot products, keeping the trained 4-bit adapter checkpoint frozen. Host normalization, softmax, value aggregation and recurrence remain classical. Circuit widths are bounded to 10 qubits, actual sampled counts are required, and no measured quality or acceleration claim is made before execution. See [measured reference experiment](docs/QWEN35_MEASURED.md).
+## 4. Model Families
 
-## QCoherent V4.2 — full-width numerical target
+### 4.1 Quantum Memory and Classification
 
-All 24 text decoder layers, full dimensions/heads/vocabulary, independent streaming fixed-scale numerical evaluation and exact scoped integer MAC circuits. The full quantum lowering remains unimplemented; quantum mode explicitly refuses fallback. See [V4.2 documentation](docs/QCOHERENT_V42.md).
+[Image studies](docs/ACCURACY_AND_REPLACEMENT.md) contrast exemplar, banked and recurrent memory. [Text retrieval](docs/models/memory/sequence-memory.md) stores raw context windows.
 
-## QCoherent V4.1 — scale-aware arithmetic and workspace recycling
+<a id="qcenn-24-hybrid-architecture"></a>
 
-Static per-register calibration, independent floating-slice diagnostics, quality gates, Boolean synthesis and reversible workspace checkpointing. See [V4.1 documentation](docs/QCOHERENT_V41.md). This remains a narrow prototype, not a full pretrained model conversion.
+### 4.2 QCeNN-24 and Quantum Attention
 
-## QCeNN-24-QCoherent V4 — coherent autoregressive proof of concept
+[QCeNN-24](docs/QWEN35_HYBRID.md) targets six full-attention cores and 18 DeltaNet mixers. Compare [QSV-X](docs/QWEN35_FINAL.md), [QFull](docs/QWEN35_QFULL.md) and [QMemory](docs/QWEN35_QMEMORY.md) by operator coverage.
 
-A bounded reversible hybrid decoder with DeltaNet, causal attention, MLPs, quantum token selection and in-circuit generation. No intermediate activation measurement or classical hidden-state reconstruction. Synthetic and exact-checkpoint-verified V3 weight-slice experiments are supported; the full pretrained 0.8B decoder is not yet converted. See [V4 documentation](docs/QWEN35_QCOHERENT.md).
+### 4.3 QCoherent
 
-## QCeNN-24-QMemory V3 — persistent heralded recurrent registers
+[Reversible decoder studies](docs/QWEN35_QCOHERENT.md) trace finite arithmetic from numerical calibration to bounded coherent generation.
 
-V3 extends QFull with a signed amplitude memory representation and one-ancilla block dilation of the Gated DeltaNet affine update. The actual memory remains in the quantum register throughout each measured prefix; readout requires prefix replay and host communication. Classical exact-memory training and matched V1/V2/V3 evaluation, bounded measured memory and optional operator circuits, and standalone export are provided. No claim of fully coherent end-to-end inference or measured results until validation. See [V3 documentation](docs/QWEN35_QMEMORY.md).
+### 4.4 QCeNN-32
 
-## QCeNN-24-QFull text decoder arithmetic conversion
+[Precision](docs/QCENN32_V56.md), [integer accumulation](docs/QCENN32_V60.md) and [streaming](docs/models/qcenn32/qcenn32-v6.3.9.md) use different budgets. The family name does not fix every circuit width.
 
-A new pipeline retains original embeddings and extends the actual 24-layer Qwen model with circuit implementations for remaining projections, Conv1D, gating, RoPE application, normalization arithmetic, adapters, residuals and recurrent coefficients. Includes classical instruction/EOS-aware training, matched V1 ablations, scoped measured-circuit validation and standalone export. Classical encoding, measurement aggregation and host recurrent history remain explicit. No completed QFull training/measurement results are claimed yet. See [QFull documentation](docs/QWEN35_QFULL.md).
+### 4.5 QCeNN-Laya
 
-## Standalone QCeNN-24-QSV-X training and release
+[Typed decisions](docs/QCeNN_LAYA_V060.md), [multiple choice](docs/LAYA_FAST50_LRZ.md) and [fixed-gate decisions](docs/LAYA_QUANTUM_CORE.md) have distinct outputs and teacher controls.
 
-A new research pipeline composes all five implemented operator families, trains the frozen-backbone adapter/calibration state with a finite-shot variance surrogate, evaluates paired ablations and benchmarks, executes explicitly scoped Qiskit measurements on the trained candidate, and exports full local model weights plus a verified offline loader and statistics. The fast model is a classical expectation emulator, not a fully quantum LLM. No training or measured results for this new candidate are claimed yet. See [training, evaluation and standalone export](docs/QWEN35_FINAL.md).
+### 4.6 Quantum Language Models
 
-## Reported exploratory results
+Follow [decoder distillation](docs/QCeNN_V650.md), [sequence cores](docs/QCeNN_V700.md) and [MLP conversion](docs/QCeNN_V720.md). A classical vocabulary head can remain even when a circuit computes the recurrent state.
 
-The following values are from a user-reported LRZ simulator study of the **earlier six-full-attention model**, not measurements of the new QCeNN-24 architecture. Exact mode uses classical circuit-probability emulation. The model revision was `2fc06364715b967f1860aea9cf38778875588b17`; WikiText-2 test used 64 sequences of 128 tokens (8,128 next-token predictions per configuration).
+### 4.7 Quantum Diffusion and Generative Models
 
-| Configuration | Replaced cores | ΔNLL ↓ | Perplexity ↓ | Top-1 agreement ↑ |
-| --- | ---: | ---: | ---: | ---: |
-| Native Qwen3.5 | 0/24 | 0.00000 | 43.33375 | 100.00% |
-| Earlier QCeNN-1 (L11) | 1/24 | 0.01062 | 43.79662 | 93.98% |
-| Earlier QCeNN-4 | 4/24 | 0.09619 | 47.70921 | 82.50% |
-| Earlier QCeNN-6 | 6/24 | 0.23499 | 54.81275 | 73.98% |
-| Earlier QCeNN-6, calibrated | 6/24 | 0.20124 | 52.99337 | 75.23% |
-| New QCeNN-24 | 24/24 targeted | Pending | Pending | Pending |
+[V8.0](docs/QCeNN_V800.md) introduces token readout. [V8.5](docs/QCeNN_V850.md) tests composition. V8.6 has both a [sequential denoiser](docs/QCeNN_V860.md) and a [bounded specialist](docs/QCeNN_V860_Sentences.md). [V8.7](docs/QCeNN_V870.md) exposes the full 49,152-token alphabet. [V8.8](docs/QCeNN_V880.md) reranks Qwen proposals.
 
-Temperature-only calibration (48 parameters) reduced the excess held-out NLL by approximately 14.4%. Four earlier full-attention replacements passed the exploratory gate (ΔNLL ≤ 0.1 and agreement ≥ 80%); six did not. The new trainable architecture is intended to address this gap.
+### 4.8 Latest V8.9 Research Directions
 
-<details>
-<summary><strong>FastEval-50 screening — earlier QCeNN-6</strong></summary>
+| Path | Runtime dependency | Quantum scope |
+|---|---|---|
+| [Hybrid](docs/QCeNN_V890.md) | SmolLM2-135M-Instruct, projections and LM head | Blend 4- or 6-qubit branch outputs with the existing MLP |
+| [Quantum-first](docs/QCeNN_V890_QUANTUM_FIRST.md) | Tokenization, frozen features, angle preparation and host schedule | 8 memory + 4 context + 4 diffusion + 16 readout wires per position |
 
-| Dataset (50 questions) | Native Qwen | Untrained QCeNN-6 | Calibrated QCeNN-6 |
-| --- | ---: | ---: | ---: |
-| MMLU-Pro | 20% | 14% | 14% |
-| PIQA validation | 52% | 52% | 52% |
-| MMMLU German | 32% | 24% | 26% |
-| GPQA-Diamond | Unavailable | Unavailable | Unavailable |
+## 5. Model Evolution
 
-Zero-shot answer-letter likelihood, not the full official leaderboard protocol. One correct answer changes a dataset's score by two percentage points. GPQA requires authorized access. Results do not demonstrate statistically significant reasoning improvement. The full machine-readable LRZ evidence for these Qwen runs is not archived in this documentation commit.
+Arrows show selected research relationships. Independent roots represent distinct questions.
 
-</details>
+```mermaid
+flowchart TD
+  A[Memory] --> A1[Collision and index designs]
+  B[Token mixer studies] --> B1[QCeNN-24 variants]
+  B --> B2[QCoherent]
+  B2 --> C[Quantized and streaming arithmetic]
+  D[Laya decisions] --> D1[Typed students and fixed core]
+  E[Language modeling] --> E1[Sequence core and MLP studies]
+  F[Token readout] --> F1[Learned masked generation]
+  F1 --> F2[V8.7 full vocabulary]
+  F2 --> F3[V8.8 reranking]
+  F2 --> F4[V8.9 quantum-first]
+  E1 --> H[V8.9 hybrid]
+```
 
-<details>
-<summary><strong>Measured ternary attention experiment</strong></summary>
+## 6. Model Comparison
 
-An earlier short-context run executed 192 Qiskit Aer circuits across all six full-attention layers at 4,096 shots per circuit (786,432 total shots; approximately 19.48% postselection acceptance; maximum 15 logical qubits). It used one four-token input and classical value aggregation. ΔNLL was 0.54159 over just three predictions, failing the exploratory quality gate. This is measured simulator feasibility evidence, not physical hardware or a large-sample accuracy result.
+The [full comparison matrix](docs/models/comparison.md) lists width, circuit scope, classical dependencies, execution, generation, validation and evidence for each study. Within a family, distinguish operator checks from quality gates.
 
-</details>
+<a id="reported-exploratory-results"></a>
 
-## Quick start: Qwen3.5
+## 7. Experimental Results
 
-Use an existing CUDA-enabled environment with compatible PyTorch, Transformers (Qwen3.5 support), Hugging Face Hub, PyArrow and pytest. The LRZ experiments use direct CSV/Parquet ingestion and do not require the `datasets` package. Verify package compatibility before running; the hybrid architecture's full GPU integration is not yet validated.
+### 7.1 Classification
+
+[Original MNIST smoke](evidence/recurrent-mnist-smoke/README.md) averaged 12.5% for retained memory, 7.5% for reset and 87.5% for classical centroids across two seeds. This is a small execution check. The CI digits proxy is a separate dataset.
+
+### 7.2 Language Modeling
+
+[Partial QSV-X](docs/results/ledger.md#exp-004) reports NLL 3.22583 versus native 3.66937 over 8,128 WikiText predictions in classical expectation mode. The report lists zero measured circuits.
+
+### 7.3 Reasoning and FastEval-50
+
+[Laya CPU](docs/results/ledger.md#exp-015) scored 70/300 quantum, 66/300 matched classical and 84/300 teacher. [V8.8](docs/QCeNN_V880.md) uses seven tasks and Qwen. Compare only within each row below. The Hub and compact archive use different quantum checkpoints.
+
+![Qwen and hybrid correct counts by checkpoint and protocol](docs/results/paired.svg)
+
+### 7.4 Sentence Generation
+
+[Bounded V8.6](docs/results/ledger.md#exp-076) achieved 46/48 novel and 45/45 rephrased sentences at 256 Aer shots. [V8.7](docs/QCeNN_V870.md) achieved 75/93 across those panels with unrestricted mode decoding, tying its selected dephased control. All nine trials missed all 64 external QA references under exact match.
+
+### 7.5 Quantum Resource Consumption
+
+[Seven V5.6 configurations](docs/results/precision.svg) consumed billions of shots on one prediction each. Every configuration failed a quality gate. Width alone understates cost.
+
+### 7.6 Comparison with Classical Reference Models
+
+Use [paired references](docs/benchmarks/references.md) to separate teacher fidelity, task accuracy and the effect of removing a quantum component. Different task lists and score reductions cannot be pooled.
+
+### 7.7 Negative Results and Research Limitations
+
+[V8.5 without copying](docs/results/ledger.md#exp-069) failed its exact gate. The [Laya confirmation](docs/QCeNN_LAYA_V060.md) missed teacher agreement and distribution thresholds. Exact circuit parity alone cannot demonstrate generalization.
+
+<a id="quick-start-qwen35"></a>
+
+## 8. Getting Started
+
+### 8.1 Installation
 
 ```bash
-git clone https://github.com/vtavakkoli/QCeNN-QML.git
-cd QCeNN-QML
-export PYTHONPATH="$PWD/src:${PYTHONPATH:-}"
-mkdir -p logs results
-
-# In the already configured Python environment:
-python -m pytest -q tests/test_qwen35_hybrid.py tests/test_qwen35_fast_eval.py
-python -u scripts/run_qwen35_hybrid_study.py --gpu 0 --threads 16 --smoke
+python3 -m venv .venv-qcenn
+source .venv-qcenn/bin/activate
+python -m pip install -e '.[test,accelerated]'
 ```
 
-The smoke run is a diagnostic only. Use resources assigned to you.
-
-### One-command training, evaluation and reporting
+### 8.2 Environment Setup
 
 ```bash
-nohup python -u scripts/run_qwen35_hybrid_study.py \
-  --gpu 0 --threads 16 --bits 4 --rank 8 \
-  --full-steps 2000 --delta-steps 3000 --joint-steps 5000 \
-  --train-windows 4096 --val-windows 64 --seq-len 128 \
-  --lr-start 0.01 --lr-end 0.0005 \
-  --delta-lr-start 0.1 --delta-lr-end 0.005 --delta-lr-power 1.5 \
-  --patience 0 \
-  --limit 50 --lm-test-windows 64 --generate 512 \
-  > logs/qwen35-hybrid.log 2>&1 &
-
-tail -f logs/qwen35-hybrid.log
+export PY="$PWD/.venv-qcenn/bin/python"
+export PYTHONPATH=src:scripts:examples
+qcenn list-models --family F
+qcenn describe --model qcenn-v8.9-quantum-first
 ```
 
-The runner verifies floating-point parity before quantized training, selects a validation checkpoint and evaluates native Qwen, previous QCeNN-6, initial hybrid-24, trained full-only, trained delta-only and trained hybrid-24. Benchmark inputs are paired across configurations. GPQA-Diamond requires authorized dataset access (or `--gpqa-csv` with an authorized local file).
+### 8.3 Quick Inference
 
-```text
-results/qwen35-hybrid-TIMESTAMP/
-├── status.json
-├── REPORT.md
-├── summary.json
-├── training/
-│   ├── report.json
-│   ├── initial.pt
-│   └── trained.pt
-├── evaluation/
-│   └── report.json
-└── research-results.zip
-```
-
-`COMPLETE` means all requested stages and benchmarks completed; `PARTIAL` flags unavailable benchmarks and `FAILED` flags execution errors. The compact ZIP excludes checkpoints by default; `--include-checkpoint` adds the selected adapter checkpoint. Full backbone weights are not exported. See [QCeNN-24](docs/QWEN35_HYBRID.md), [earlier integrated study](docs/QWEN35_FULL_STUDY.md), [FastEval-50](docs/QWEN35_FAST_EVAL.md) and [measured attention](docs/QWEN35_ATTENTION.md).
-
-## Measured quantum research
-
-The established v0.6/v0.6.1 tracks remain available. MNIST is a nonparametric raw-record quantum memory, not neural-weight training. Predictions use measured counts; loading, fixed input encoding, compilation, simulation and decoding are classical. The bounded coherent transformer forward is separate from the hybrid autoregressive host. Diffusion is retired from active launchers, downloads and CI benchmarks; historical implementation and negative evidence remain for reproducibility.
-
-**100% held-out MNIST accuracy is a target, not an achieved or guaranteed result.** Full pretrained Smol weights, quantum neural training, physical QPU runs and quantum advantage remain unimplemented or undemonstrated.
-
-## Install and verify
+This small Aer example uses an included text fixture and requires no checkpoint.
 
 ```bash
-python -m pip install -e '.[accelerated,mnist,test]'
-python -m pytest -q
+qcenn generate --model smol-memory --corpus-file tests/fixtures/quantum_sequence.txt \
+  --prompt cat --new-tokens 2 --shots 128 --output-dir "$(mktemp -d)"
 ```
 
-Original MNIST uses checksummed IDX archives and does not require PyTorch.
-The tested simulator is Qiskit 2.6.1 / Aer 0.18.2; see requirements-tested.txt.
+For the controlled sentence demo, use [V8.7 setup](docs/QCeNN_V870.md). For Qwen-guided answers, use [V8.8 setup](docs/QCeNN_V880.md). See [optional dependencies](docs/getting-started/setup.md).
 
-## Run the improved experiments
+### 8.4 Training
 
-From the project directory, first run the small diagnostic:
+Preview the native command with `qcenn train --model qcenn-v8.7 --mode quantum --seed 870 --dry-run`. Prepare the required tokenizer and select a fresh output directory before running it.
+
+### 8.5 Benchmarking
 
 ```bash
-bash scripts/update_and_run_research.sh --smoke --cpu-only
+qcenn verify --model mnist-exemplar
+qcenn evaluate --model qcenn-v8.8 --benchmark fast50 --scoring letter --dry-run
 ```
 
-Then start a fresh full run:
+<a id="measured-quantum-research"></a>
 
-```bash
-mkdir -p results
-nohup bash scripts/update_and_run_research.sh \
-  > results/research-launch.log 2>&1 < /dev/null &
-bash scripts/update_and_run_research.sh --status
-```
+## 9. HPC and LRZ Execution
 
-The updater creates immutable source and isolated environments. Results and
-separate per-experiment ZIPs are saved inside the original project's `results/`.
-Version 0.6.1 also writes **`archives/analysis.zip`**, the compact file to share
-for model review. It keeps reports, measured counts, predictions, splits/seeds,
-frozen settings, resources, task receipts and selected raw memory examples.
-Large logs, QPY circuit binaries, pretrained weights and redundant caches are
-omitted from ZIPs. Original files stay on the host. Each ZIP has a CRC check,
-SHA256 sidecar and an included-file/omission manifest; log tails are bounded.
-CPU/GPU workers share bounded resources. GPU selection uses the supported Aer
-runtime option; actual CUDA qualification is still required on the execution
-machine. Unsupported wide circuits remain on CPU MPS.
+### 9.1 CPU Execution
 
-Run just one track with `--study-only mnist` or `--study-only transformer`.
-Direct commands using an already prepared environment:
+Start with one BLAS thread per worker. Follow the [allocation checklist](docs/infrastructure/lrz.md).
 
-```bash
-.venv-qcenn/bin/python -m qcenn_qml.mnist_study --accuracy-profile \
-  --image-batch-size 1 --shot-budgets 4096 16384 65536 \
-  --gate-shot-budgets 4096 16384 65536 --validation-per-class 5 \
-  --jobs 6 --cpu-budget 6 --output-dir results/mnist-accuracy
-.venv-qcenn/bin/python -m qcenn_qml.transformer_replacement \
-  --layers 1 2 --measurement-seeds 101 202 303 --shots 1024 \
-  --jobs 6 --cpu-budget 6 --output-dir results/transformer-replacement
-```
+### 9.2 GPU-Accelerated Training
 
-Use fresh output directories and CPU budgets within your allocation. A full run
-can take substantially longer than a smoke test. `DONE` means requested work and
-archives completed; scientific metrics and target achievement are separate.
-Exit 2 means MNIST fit/stability gates blocked testing. Source/configuration
-changes require a fresh run; existing evidence is never silently relabeled.
+Check device visibility, driver and framework compatibility. Qualify circuit simulation separately from tensor training.
 
-To make a compact export of an existing finished run without rerunning models:
+### 9.3 Multi-GPU Execution
 
-```bash
-.venv-qcenn/bin/python -m qcenn_qml.analysis_archive \
-  --run-root results/EXISTING_RUN \
-  --output results/EXISTING_RUN/archives/analysis.zip
-```
+Use [distributed training](docs/QCeNN_V800.md) or [separate leased trials](docs/QCeNN_V890_QUANTUM_FIRST.md#lrz) as required by the study.
 
-Use the current installed environment for this export command. The ZIP is for
-analysis, while resuming computation uses the original full run directory.
+### 9.4 Qiskit Aer and MPS Simulation
 
-## MNIST accuracy protocol
+Keep [backend qualification and memory guards](docs/ACCELERATED_RUNS.md) active. MPS runtime depends on entanglement.
 
-- Establish convergence at 10 records, then evaluate 20 and 30 records.
-- Compare fixed centering/deskew and class-sum/nearest-record measured readout.
-- Grow to 40, 80 and 160 records, in balanced 20-record quantum banks. Each bank
-  receives equal shots; rejected shots and every bank's CNOT cost are charged.
-- Require 100% measured stored-image retrieval before each candidate's validation,
-  and at least 95% measurement agreement. Numeric roundoff does not lower that gate.
-- Select on validation only; freeze before evaluating 3,000 reserved fresh test
-  images across seeds 42/43/44. Keep k=0 and both equal-shot/equal-CNOT comparisons.
+### 9.5 LRZ Qaptiva and qlm2
 
-Damping is off by default. Request it explicitly with `--damping-values .05`
-for a separate bounded investigation. The accuracy profile uses independently
-resumable measurement tasks and a locked, hashed native-QPY compilation cache.
-`--growth-memories 4 8` bounds a smaller campaign; values through 64 are supported.
-No test-driven tuning or analytic prediction fallback is used.
+Confirm allocation and backend before launch. The documented eight-A30 qlm2 campaign is a resource example. Access to an HPC environment does not establish hardware quantum execution.
 
-## Complete small transformer replacement
+### 9.6 Experiment Monitoring and Recovery
 
-The new test executes quantum token embeddings, all transformer block operators
-(RMSNorm, QKV, RoPE, causal softmax, weighted values, output projection, residuals
-and SwiGLU), and quantum vocabulary projection/argmax. One and two complete
-blocks are checked against an independent classical reference. All 16 input-token
-pairs are sampled in small coherent groups that can run in parallel; separate interference tests
-check phase coherence and clean workspace. An explicit hybrid host then checks
-two-token autoregressive generation using the same measured forward operation.
+Check heartbeats, exit codes, frozen manifests and gate status. Use [version-specific recovery](docs/infrastructure/lrz.md) and avoid updating active checkouts.
 
-This is a four-token, two-context-token, width-two, three-bit, fixed-weight model.
-It tests replacement correctness for that declared model. It does not demonstrate
-pretrained Smol replacement, useful language quality, or neural training.
+## 10. Model Distribution
 
-See [the detailed v0.6 protocol](docs/ACCURACY_AND_REPLACEMENT.md),
-[bounded execution and recovery](docs/ACCELERATED_RUNS.md),
-[research rules](AGENTS.md), and [historical instructions](docs/README_V05_ARCHIVE.md).
+### 10.1 Standalone Models
 
-## Research team and related work
+The [Laya package](packages/qcenn-laya/README.md) requires separately supplied trusted model files. A self-contained V8.8 folder includes a classical proposal generator.
 
-| Research author | Project credit |
-| --- | --- |
-| **Vahid Tavakkoli** | QCeNN-QML |
-| **Kabeh Mohsenzadegan** | QCeNN-QML research credit and QCeNN-MI |
+### 10.2 Hugging Face
 
-Use [CITATION.cff](CITATION.cff) for the updated software-author record. Preserve the mandatory attribution and citation specified in [LICENSE](LICENSE), including the original legal credit. Authorship credit does not modify copyright ownership or license terms.
+The [distribution guide](docs/deployment/distribution.md) links six model repositories through pinned model pages and lists offline entry points.
 
-Related research: [QCeNN-MI](https://github.com/vtavakkoli/QCeNN-MI) — Vahid Tavakkoli and Kabeh Mohsenzadegan (2026). Its independent license/citation obligations and all third-party rights remain applicable.
+### 10.3 Zenodo
 
+[QCeNN-Laya 1.0.0](https://doi.org/10.5281/zenodo.25073044) is the archived software release.
 
-## License, attribution, and commercial use
+### 10.4 Checkpoint Export and Offline Execution
 
-**QCeNN-QML uses a custom source-available license, not an OSI-approved open-source license.** The current code is free for **non-commercial personal, educational, and academic research use**, provided the required attribution is included. **All commercial use requires a separately negotiated and paid written license before use**, including commercial research and development, internal business use, products, APIs, and consulting.
+`qcenn export --model qcenn-v8.8 --dry-run` previews the [local bundle check](docs/QCeNN_V880.md#standalone-export). Publication is separate.
 
-**Mandatory project credit:**
+## 11. Reproducibility
 
-> QCeNN-QML — Vahid Tavakkoli (2026)  
-> https://github.com/vtavakkoli/QCeNN-QML
+Use `python tools/collect_experimental_evidence.py --run-root results/ --output qcenn-evidence.zip` to inventory reports offline. Review the [evidence policy](docs/reproducibility/evidence.md) before sharing.
 
-If you publish research, benchmarks, presentations, or reports materially using this repository, you must also cite QCeNN-QML using [CITATION.cff](CITATION.cff). To request a commercial license and pricing, contact the copyright holder through [the GitHub repository](https://github.com/vtavakkoli/QCeNN-QML). No fixed price or automatic payment authorization is offered here.
+## 12. Repository Structure
 
-See [LICENSE](LICENSE) for legally controlling terms, [NOTICE.md](NOTICE.md) for attribution and upstream provenance, and [CITATION.cff](CITATION.cff) for the recommended software citation. Versions previously distributed under MIT retain their original MIT permissions; this change does not retroactively remove them.
+| Location | Responsibility |
+|---|---|
+| [src](src/qcenn_qml) · [configs](configs) | Model implementations, simulator paths, CLI and registry |
+| [scripts](scripts) · [experiments](experiments) · [examples](examples) | Compatible launchers, campaign orchestration and fixtures |
+| [results](results) · [evidence](evidence) | Curated summaries, manifests and retained small archives |
+| [tools](tools) · [tests](tests) · [CI](.github/workflows) | Collection, rendering and regression checks |
+| [packages](packages) · [docs](docs) | Independent distributions and research guides |
 
-## QCeNN-32 V5 (research branch)
+## 13. Documentation Index
 
-Strict <=32-logical-qubit amplitude circuits for a joint DeltaNet head, selected full-width coherent embedding rows, and full-input-width overlap probes. Full coherent LLM conversion remains unresolved. See [V5 scope and commands](docs/QCENN32_V5.md).
+[All models](docs/README.md) · [Benchmark protocols](docs/benchmarks/protocols.md) · [Migration](docs/development/migration-guide.md) · [Audit](docs/development/repository-audit.md) · [Integration report](docs/development/consolidation-report.md)
 
-## QCeNN-32 V5.1
+## 14. Research Publications and Citations
 
-Signal-normalized hybrid query-dual history readout with actual finite-shot injection and strict circuit/shot budgets. Preserves V5 persistent memory as a separate baseline. See [V5.1 experiment and limitations](docs/QCENN32_V51.md).
+Cite [the software record](CITATION.cff) when publicly reporting research that materially uses QCeNN-QML. Preserve [separate upstream citations](NOTICE.md) including QCeNN-MI where applicable.
 
-## QCeNN-32 V5.2
+## 15. Research Roadmap
 
-Shot-aware classical adapter fine-tuning with ideal binomial noise, clean preservation, independent validation and actual sampled checkpoint re-evaluation. See [training protocol](docs/QCENN32_V52.md).
+The [roadmap](ROADMAP.md) prioritizes blinded evaluation of native token readout and matched-resource controls.
 
-## QCeNN-32 V5.3
+## 16. Research Team and Acknowledgements
 
-Batched sampled experiments for all recurrent heads across test windows, all six full-attention layers, and budget-gated full-model hybrid arithmetic. See [V5.3 experiment protocol and boundaries](docs/QCENN32_V53.md).
+Vahid Tavakkoli and Kabeh Mohsenzadegan are the recorded software authors. See [NOTICE](NOTICE.md) for related research and upstream acknowledgements.
 
-## QCeNN-Laya typed decisions
+<a id="license-attribution-and-commercial-use"></a>
 
-[QCeNN-Laya v0.6.0](docs/QCeNN_LAYA_V060.md) trains and checks a 24–32-qubit circuit student on LRZ. The guide includes the v0.5.0 cache import, measured speed, held-out agreement with Laya and frozen-checkpoint inference.
+## 17. Contributions and Licensing
 
-[LRZ Laya FastEval-50](docs/LAYA_FAST50_LRZ.md) runs the Laya teacher, a 24–32-qubit circuit student and a matched classical student on 50 questions per benchmark. The guide includes the eight-A30 launch command and measured CPU reference results.
+QCeNN-QML — Vahid Tavakkoli (2026)
+https://github.com/vtavakkoli/QCeNN-QML
 
-
-### QCeNN-Laya archival release
-
-[QCeNN-Laya 1.0.0](https://github.com/vtavakkoli/QCeNN-QML/releases/tag/qcenn-laya-v1.0.0) · DOI: [10.5281/zenodo.25073044](https://doi.org/10.5281/zenodo.25073044). See [layer construction and experimental evidence](packages/qcenn-laya/docs/EXPERIMENTAL_EVIDENCE.md).
+Source-available for non-commercial use under the [custom license](LICENSE). Attribution and public research citation are mandatory. Commercial use requires a separate paid written license. Previously granted MIT permissions remain applicable to those earlier copies. See [contributing](CONTRIBUTING.md) and [security](SECURITY.md).

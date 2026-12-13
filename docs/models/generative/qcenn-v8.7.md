@@ -94,6 +94,7 @@ Use the [Original protocol](../../../docs/QCeNN_V870.md) for required paths and 
 | [exp-084](../../results/ledger.md#exp-084) | quantum-s871 | novel 31/48, rephrased 42/45, transfer 31/48, dolly 0/64 | archived-checksummed | — |
 | [exp-085](../../results/ledger.md#exp-085) | quantum-s872 | novel 32/48, rephrased 42/45, transfer 36/48, dolly 0/64 | archived-checksummed | — |
 | [exp-086](../../results/ledger.md#exp-086) | Operator parity | max TV 9.67e-11 over 21 checks | archived-checksummed | PASSED |
+| [exp-147](../../results/ledger.md#exp-147) | Separate LRZ parity check | max TV 1.34e-10 over 21 checks | user-reported | — |
 
 ## 17. Classical Baseline Comparison
 
@@ -117,7 +118,7 @@ Regression coverage — [test_qcenn_v870.py](../../../tests/test_qcenn_v870.py).
 
 ## 22. Checkpoint Export and Deployment
 
-Run-specific tensor state, tokenizer and training.json. [Distribution and offline checks](../../deployment/distribution.md).
+weights.pt, training.json and tokenizer.json. [Distribution and offline checks](../../deployment/distribution.md).
 
 ## 23. Hugging Face and Zenodo Availability
 
