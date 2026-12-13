@@ -28,3 +28,9 @@ qcenn_qml = ["assets/*.json", "assets/*.txt"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "scripts"]
+
+[project.scripts]
+qcenn = "qcenn_qml.cli:main"
+
+[tool.setuptools.data-files]
+"share/qcenn-qml" = ["configs/model-registry.json"]

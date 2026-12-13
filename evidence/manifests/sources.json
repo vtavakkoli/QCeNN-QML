@@ -1,0 +1,435 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "QCeNN-V700.zip": {
+      "bytes": 57692140,
+      "sha256": "43b2b9d32f63c3fda4d6349582f384fc693bb66f4f5df9fc30c05f8924caf9a2",
+      "url": null
+    },
+    "QCeNN-V710.zip": {
+      "bytes": 61694224,
+      "sha256": "f7dde436932b777ec5cdb7f2c0c6756d5acb884dd1299d4e469358f35cf53668",
+      "url": null
+    },
+    "QCeNN-V720.zip": {
+      "bytes": 2299343,
+      "sha256": "934d9374d501a131dd4ddcd9c195262c3edc5b9fec6f7c13b9c5b38649220d0b",
+      "url": null
+    },
+    "QCeNN-V800-Definitions.zip": {
+      "bytes": 82475331,
+      "sha256": "314d8aaa4e9bbdb3cf56e14f0d7f6d5eeb700c303c65950875af60fdaeff1c6c",
+      "url": null
+    },
+    "QCeNN-V830-Composition.zip": {
+      "bytes": 161265224,
+      "sha256": "f3d4bbe4ad3d4262e5b423e6f2d3c9647720e1ea6727811289486302dffb8850",
+      "url": null
+    },
+    "QCeNN-V850-Composition.zip": {
+      "bytes": 243849031,
+      "sha256": "026dc7aefe2ab5f6f9c4ba6a3f70e148618dc67f53796079510d2f5ebccb7f93",
+      "url": null
+    },
+    "QCeNN-V860-Sentences.zip": {
+      "bytes": 5204315,
+      "sha256": "a42dd2bf48c354f4d948efc4c543b48d4a10143061c69684584646940faa30a2",
+      "url": null
+    },
+    "QCeNN-V870-32Q.zip": {
+      "bytes": 25481298,
+      "sha256": "a4b528e10a1bd90c5540c1d1e33356a02a7594529fc9c0d854f52505b089c85c",
+      "url": null
+    },
+    "QCeNN-V880-FastEval50.zip": {
+      "bytes": 510503,
+      "sha256": "42710bbf13ad84062f77191131423f0ae68d9586e3f2a395aa1484552a1c3aca",
+      "url": null
+    },
+    "QCeNN-v6.8-Definitions.zip": {
+      "bytes": 9296514,
+      "sha256": "30d1ba344d1f37a3a6ae951c5828007ca290d8d78c7320f29af2ac26d42b7cd3",
+      "url": null
+    },
+    "qcenn-final-decision-report.json": {
+      "bytes": 3766999,
+      "sha256": "fff89d796ab287ab3918b09a26dbd36db79471a81b73c1c5788b928a0580316e",
+      "url": null
+    },
+    "qcenn24-delta-state-l0.zip": {
+      "bytes": 242570,
+      "sha256": "688193e2d44062ded14f10fda5795dd03479e379bcc79f20030e4b280a3346ed",
+      "url": null
+    },
+    "qcenn24-final-evaluation.json": {
+      "bytes": 2322110,
+      "sha256": "62769be3738477d4af93389e53cacecc4d66ef2197db52ea9d103c9c68194be0",
+      "url": null
+    },
+    "qcenn24-final-training.json": {
+      "bytes": 25642,
+      "sha256": "0584065ffa7d45c588443fc28547cb41d270c6d0fbdf8cf27bfea95ef49dd182",
+      "url": null
+    },
+    "qcenn24-final-v1-evaluation.report.json": {
+      "bytes": 2322110,
+      "sha256": "62769be3738477d4af93389e53cacecc4d66ef2197db52ea9d103c9c68194be0",
+      "url": null
+    },
+    "qcenn24-final-v1-training-report.json": {
+      "bytes": 25642,
+      "sha256": "0584065ffa7d45c588443fc28547cb41d270c6d0fbdf8cf27bfea95ef49dd182",
+      "url": null
+    },
+    "qcenn24-final-v2-training-report-smoke.json": {
+      "bytes": 34193,
+      "sha256": "34c14dd03e258816b422fe833faceb2c04c1a09392684594a656fbe6d6c63fd6",
+      "url": null
+    },
+    "qcenn24-lm-head128.zip": {
+      "bytes": 16917,
+      "sha256": "0d89e3ac4184ebadbea671715b25686b31275ab46c030cac27dea1bfec8bcf9e",
+      "url": null
+    },
+    "qcenn24-mlp-l3.zip": {
+      "bytes": 983429,
+      "sha256": "f55d280491b93a07a5b90e9d2ed29ed42a06feb7422324e3081fc2bf6e074b37",
+      "url": null
+    },
+    "qcenn24-norm-l3.zip": {
+      "bytes": 4888,
+      "sha256": "3183112bafa6a86f0103e1e05de5df9c85a88891f3b171a03b081c924fc3b1d0",
+      "url": null
+    },
+    "qcenn24-qfull-v2.zip": {
+      "bytes": 468108,
+      "sha256": "d396c95e0e635cae4c689abcc955f4a70a02ef0fb9a13b67dbc5a8bcb8f3ca36",
+      "url": null
+    },
+    "qcenn24-qmemory-smoke_training_GATE_result.json": {
+      "bytes": 15594,
+      "sha256": "02f6e0d4c50abc5772445d20fbc0173b2913584384b40aa37ee0ee657fd34cd1",
+      "url": null
+    },
+    "qcenn24-qmemory-v3.zip": {
+      "bytes": 4670,
+      "sha256": "815e923637cb1fb315971d822cf10c7388be7301d85244610ca7d33f387e1e88",
+      "url": null
+    },
+    "qcenn32-v52-allheads.zip": {
+      "bytes": 842349,
+      "sha256": "22a64c559ee97902be863c6dd5a78ece589ef3aa4bba25dfbd7f44c2ca7bda7b",
+      "url": null
+    },
+    "qcenn32-v52-context32.zip": {
+      "bytes": 647791,
+      "sha256": "c0d19558db41f8819dfc6b49b77ee357b87fa2902798a42639998531eef9429c",
+      "url": null
+    },
+    "qcenn32-v52-context8.zip": {
+      "bytes": 157650,
+      "sha256": "dc2a0f8db649ecfc6e1df00632c39c459f01f69c26206d4ff5ad4ef0d9e48bdf",
+      "url": null
+    },
+    "qcenn32-v52-snapshot-lowshots.zip": {
+      "bytes": 67932,
+      "sha256": "ac5c8ed220cb8a5b4566a079628550c5655bb48609eec28e1feb2c7b27f69732",
+      "url": null
+    },
+    "qcenn32-v52-snapshot-measured.zip": {
+      "bytes": 68691,
+      "sha256": "774a8776c6b272d2772b6259d8b12c90d10496ee3527513bd2008b28736fe4bc",
+      "url": null
+    },
+    "qcenn32-v52-train-long.zip": {
+      "bytes": 2512446,
+      "sha256": "7566fee7232f7438d4d667f8ae2ec9f8635986fcc04d84cb4704364eb1f2186d",
+      "url": null
+    },
+    "qcenn32-v52-train.zip": {
+      "bytes": 2501749,
+      "sha256": "f5ed371e689efc95c42efb4a74f7489261cc1f30136dfbeeace83fa3811f0046",
+      "url": null
+    },
+    "qcenn32-v53-I-20261214-0.log": {
+      "bytes": 1022724,
+      "sha256": "dd769ef48f70ccaad34f70b9d1807ab1218e417650a40e6aa8268d0dc7fac34e",
+      "url": null
+    },
+    "qcenn32-v53-J-attention.log": {
+      "bytes": 61629,
+      "sha256": "ba801127b9f8632873d301c98b08b5605823db2f588aa8ae26a50b157fd0798b",
+      "url": null
+    },
+    "qcenn32-v53-K-full.log": {
+      "bytes": 370905,
+      "sha256": "5caa18f22a43eca745562064df56a1b6c3862f183efe00945fa411fcfccacaa2",
+      "url": null
+    },
+    "qcenn32-v53-K-plan.log": {
+      "bytes": 76061,
+      "sha256": "ca9bc3d086e4cae847e047a24718a6f1fb855a5e439bda0382f266237ace29a2",
+      "url": null
+    },
+    "qcenn32-v53-K-plan.zip": {
+      "bytes": 13208,
+      "sha256": "38c8f00dd14267c82121148b3b034d3dcfb296d739b677ade685a655b3d8bf5a",
+      "url": null
+    },
+    "qcenn32-v56-final-reports.zip": {
+      "bytes": 18537752,
+      "sha256": "860b9075284ad1e386c89e3dd140e2091f74b61d00d77980347c921690cf59a8",
+      "url": null
+    },
+    "qcenn32-v57-analysis.json": {
+      "bytes": 623429,
+      "sha256": "7ba3d64636a2650ea3f389d412bfa827a49760c8b0581ec19d2448b70e20faa9",
+      "url": null
+    },
+    "qcenn32-v57-development-input.zip": {
+      "bytes": 13926784,
+      "sha256": "9726a027f428a0dfdf59d4358ab06237f37bf3d3ddfe22ec2bd13e43f944bf5e",
+      "url": null
+    },
+    "qcenn32-v58-analysis.json": {
+      "bytes": 510880,
+      "sha256": "394cc1fd5885bcb1e75a732c13a482f8c18aa519acde7609b0a736df0caf1c6b",
+      "url": null
+    },
+    "qcenn32-v60-complete-analysis.json": {
+      "bytes": 2744665,
+      "sha256": "c7758fe6dbbd9db4ca0c5ce444757a64c0117c101eaa7809dfbd881be737c6b1",
+      "url": null
+    },
+    "qcenn32-v60-decision-report.json": {
+      "bytes": 509761,
+      "sha256": "fdfd563582c6fd4068c08a5d3dc20aefeeb04f0631b62078583cf6883ed24ec0",
+      "url": null
+    },
+    "qcenn32-v61-final-evaluation.json": {
+      "bytes": 766982,
+      "sha256": "770df1eb1a6fd887abd1ffe0cd4d2a623177649ae20895a44f92b2b09b540f69",
+      "url": null
+    },
+    "qcenn32-v621-final-report.zip": {
+      "bytes": 542136,
+      "sha256": "cdffcf2ca883ddf6e798eb427ac474614d29ec0bf6a2fdd464ec4cb649d073fa",
+      "url": null
+    },
+    "qcenn32-v631-verified.tar.gz": {
+      "bytes": 118113,
+      "sha256": "e5bad916e3aa032efe666147aa548728f37b813dfae26b913a6aa2520f1b4790",
+      "url": null
+    },
+    "qcenn32-v632-final-report.tar.gz": {
+      "bytes": 516384,
+      "sha256": "fe6f661f89ab069576e26da338f9763252f7b3c530667ba85869d027806601a2",
+      "url": null
+    },
+    "actions-16647620050": {
+      "bytes": 9321,
+      "sha256": "73dd280cb1effc81c2f3301239e81aa72a6ef06281012de3e684b17c495f3ec3",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/49043978042",
+      "name": "recurrent-digits-proxy-smoke",
+      "git_commit": "c212ccb3b8a7d2eda6b459f7eef7bafe1ef59b53"
+    },
+    "actions-16647560016": {
+      "bytes": 807882,
+      "sha256": "81e97acb1b80246be01a2c1fdd38128f11bd3d584dd1a4480b7a8438befeadee",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/49044468577",
+      "name": "qcenn-qml-all-simulator-results",
+      "git_commit": "03fba67f9f12ca9d7ed9566bcb20cb7ac4010958"
+    },
+    "actions-16463505733": {
+      "bytes": 51512,
+      "sha256": "8c60483796447dbb744ffa06bd2f6d1fb135912540627b6ab0a5fa4aa3ffacd7",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48661634828",
+      "name": "qcenn-laya-1.0.0",
+      "git_commit": "cfe9ef449e25768428067f6c11f2393793f3b206"
+    },
+    "actions-16441188798": {
+      "bytes": 80440,
+      "sha256": "f17a3572c06a467a10ee6aaf38dba263cd2b6bd9622abf16a866105c75f9bd14",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48619788400",
+      "name": "laya-fast50-results",
+      "git_commit": "be27b45cdc92458afc1b2014e5592296b30aa373"
+    },
+    "actions-16410877062": {
+      "bytes": 120163,
+      "sha256": "d62d22174e0e16f2df727d110a2c285daa3b6fd3a6d235550768137a9d96b807",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48554265976",
+      "name": "qcenn-laya-v060-pilot",
+      "git_commit": "3dd8df7eda8fb1606604bf51748fdcad9a122d64"
+    },
+    "actions-16408861946": {
+      "bytes": 116211,
+      "sha256": "772f46660d99d7eff047709116e2078a91655158c0b4560e89fa949315780472",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/48552473267",
+      "name": "qcenn-laya-v060-pilot",
+      "git_commit": "3ca6220566af170e0db13fc925e8f47b06738c45"
+    },
+    "actions-15959870353": {
+      "bytes": 2480,
+      "sha256": "73490c4d29559e64901cc39e4e1e7201ca194038717e0945118cb9ce860b2480",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47583228213",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "8419bc7b74e12db31080b18e5cec824308bd40f4"
+    },
+    "actions-15959576969": {
+      "bytes": 2478,
+      "sha256": "e05f2ee2c5e7546556791de81d976b0cd996c2bef7cc334d14154f28676547df",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47583433944",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "9fd7492119410bedcb0b40af5e581956dc4d5ad6"
+    },
+    "actions-15959406226": {
+      "bytes": 2485,
+      "sha256": "9c2c4f2e33066281f8cd56a86d40840c3d6b96cdbd443ed43dac287fa5cab0e4",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47583028369",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "6f32cb88131de156e10b5972ccbb74a3d6bcd649"
+    },
+    "actions-15959372230": {
+      "bytes": 2474,
+      "sha256": "38e3ef767289282c4071d5e2c8b121b6e9a55ed45f05892451b82606ad17bed3",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47583591357",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "e7235f393b0f56dc354c43a30cc4a820ab92f09a"
+    },
+    "actions-15958667071": {
+      "bytes": 2480,
+      "sha256": "f2d0b004fbf5e4a019c3a539d1e6e1c23312ea473907eae0ba3a7c870e18efa5",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47581349964",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "c065aa1214eb4481c550a7405c7b8b06b7440b1b"
+    },
+    "actions-15958586919": {
+      "bytes": 2475,
+      "sha256": "4d335d295c02f88cfdec0600a78643067f752a7c0048ab6ca09167573356edbf",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47581478900",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "bfa7155494405f381a5116aeb0dac94580b3e2d3"
+    },
+    "actions-15958232878": {
+      "bytes": 2485,
+      "sha256": "17e65ac594ef1ba5104c447f182e080c7b12205cf2b6072050ccfdb9d2a2590c",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/47581353738",
+      "name": "v4-coherent-basis-verification",
+      "git_commit": "c065aa1214eb4481c550a7405c7b8b06b7440b1b"
+    },
+    "actions-12593058635": {
+      "bytes": 35439,
+      "sha256": "910ca54260c24077a158a06a5e49404c9d78480ff9919ed29a32f1541a37836a",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/40178235764",
+      "name": "recurrent-digits-proxy-smoke",
+      "git_commit": "f12610b4dbab9ec2b21ff885359850ecb8f608d7"
+    },
+    "actions-12592654490": {
+      "bytes": 45882,
+      "sha256": "3e1a34aadd39fd26cacd6207490b3b7974c4dd0db4ad3cc84d79e02b01282029",
+      "url": "https://github.com/vtavakkoli/QCeNN-QML/actions/runs/40178235764",
+      "name": "qcenn-qml-all-simulator-results",
+      "git_commit": "f12610b4dbab9ec2b21ff885359850ecb8f608d7"
+    },
+    "zenodo-25073044": {
+      "bytes": 1919935,
+      "sha256": "601fa0eac4dbf583846e11f019e3c49a8a49a9aef38196af682c331bf060526c",
+      "url": "https://doi.org/10.5281/zenodo.25073044"
+    },
+    "evidence/quantum-core-v03/summary.json": {
+      "bytes": 17651,
+      "sha256": "3923ad80c4791828a7163e2cf49f13c9b4c1a5d66a3618529886a91eabfbbc73",
+      "url": null
+    },
+    "evidence/quantum-core-v03/raw-evidence.tar.gz": {
+      "bytes": 465252,
+      "sha256": "cad7b4107401265db64466fba329c681f1be1c20f8e9534b95aa2a0b7e6a684a",
+      "url": null
+    },
+    "evidence/recurrent-mnist-smoke/raw-evidence.tar.gz": {
+      "bytes": 252176,
+      "sha256": "5e8fa8e311b5e3216233c166b99b25f1f985736393f5e476096dca99ed12368d",
+      "url": null
+    },
+    "evidence/recurrent-mnist-smoke/summary.json": {
+      "bytes": 12023,
+      "sha256": "0b058bf6a269a59c48a59571618b120a69d37ac7672738032db19563b4066ee9",
+      "url": null
+    },
+    "results/benchmarks/2026-10-25/summary.json": {
+      "bytes": 1495,
+      "sha256": "4918d8b3c874cf62a61898ec4f643bdebaf3308a46c51d798952e367f9d3d966",
+      "url": null
+    },
+    "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json": {
+      "bytes": 259125,
+      "sha256": "d83a38b180932c8d3321dc747c7e13f554faa639f752963c7e002547df2b77e5",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json"
+    },
+    "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/offline-smoke.json": {
+      "bytes": 245,
+      "sha256": "f13e86ed7ee09cbd72031c492908f4596b34121045f345504a40ab679a040e82",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/offline-smoke.json"
+    },
+    "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/release-manifest.json": {
+      "bytes": 8130,
+      "sha256": "33b2557652400f9143ed6b3734f3a72a42e3cb3d849c95b675cf2eba6d497fe2",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/release-manifest.json"
+    },
+    "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json": {
+      "bytes": 288106,
+      "sha256": "8848deda77a8748e2076c1ab260d8f31e8b8b591174ecb182d98587414b31400",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json"
+    },
+    "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/offline-smoke.json": {
+      "bytes": 239,
+      "sha256": "83ac5d795e4165d8ed50f21e797e81a7c2da4e94bd0fc52882a6081a5f3c7a83",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/offline-smoke.json"
+    },
+    "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/release-manifest.json": {
+      "bytes": 8378,
+      "sha256": "1abc4f971cd4269b1fba2e2bbef295fd299cf32a4de78820eb93fa7051b90c4d",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/release-manifest.json"
+    },
+    "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json": {
+      "bytes": 226621,
+      "sha256": "ff123c69c49deb5f51ab27e9890bf32f19f4fcc82ede5a21c1a113d9373d1dbf",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json"
+    },
+    "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/offline-smoke.json": {
+      "bytes": 239,
+      "sha256": "83ac5d795e4165d8ed50f21e797e81a7c2da4e94bd0fc52882a6081a5f3c7a83",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/offline-smoke.json"
+    },
+    "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/release-manifest.json": {
+      "bytes": 9376,
+      "sha256": "11abde225c7ff73d78b631f7bf8e917819d3914dad81e3bfb25a293ee91647f3",
+      "url": "https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/release-manifest.json"
+    },
+    "vtava/QCeNN-LM-v6.3.2/evaluation.json": {
+      "bytes": 9147,
+      "sha256": "58ebe34b0398952ea2e2b7d5726ee56d384a3effe47800b74ed6d0ffa5e64cca",
+      "url": "https://huggingface.co/vtava/QCeNN-LM-v6.3.2/blob/702e46b0cf5405edff4a310dcab855660a826b4f/evaluation.json"
+    },
+    "vtava/QCeNN-LM-v6.3.2/fast-eval.json": {
+      "bytes": 9745,
+      "sha256": "b6a76445144a93081bc3af4a085b0f2914d316cf5760c0ff59a1405f9f4fc210",
+      "url": "https://huggingface.co/vtava/QCeNN-LM-v6.3.2/blob/702e46b0cf5405edff4a310dcab855660a826b4f/fast-eval.json"
+    },
+    "vtava/QCeNN-Laya-Quantum-Core-50/report.json": {
+      "bytes": 11024,
+      "sha256": "6e64e5b1a10c8bcc45e1b30548cf4b6fe20cb4fbfd805b56d206b99a53cebaab",
+      "url": "https://huggingface.co/vtava/QCeNN-Laya-Quantum-Core-50/blob/6a005c8a2bd29be225f1a466b0c74d671d15877f/report.json"
+    },
+    "vtava/QCeNN-V8.8/qcenn.json": {
+      "bytes": 1730,
+      "sha256": "d690f0c8016db1dce7f03f37d9f087dcee82a0c1de50a6259f4f35abe42286ac",
+      "url": "https://huggingface.co/vtava/QCeNN-V8.8/blob/e85607efc956fe06af8e7110fcddd6a8043e38a9/qcenn.json"
+    },
+    "vtava/QCeNN-V8.8/scores.json": {
+      "bytes": 2000,
+      "sha256": "91bb7d0218001a2e634748f38e313cbb0cfbc19ea591fd5925572bb5819b3e7a",
+      "url": "https://huggingface.co/vtava/QCeNN-V8.8/blob/e85607efc956fe06af8e7110fcddd6a8043e38a9/scores.json"
+    }
+  }
+}

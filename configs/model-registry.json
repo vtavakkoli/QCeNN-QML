@@ -1,0 +1,5727 @@
+{
+  "schema_version": 1,
+  "families": {
+    "A": "memory",
+    "B": "attention",
+    "C": "qcenn32",
+    "D": "laya",
+    "E": "language",
+    "F": "generative"
+  },
+  "models": [
+    {
+      "id": "mnist-exemplar",
+      "name": "Fidelity exemplar classifier",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [
+        "mnist-memory"
+      ],
+      "logical_qubits": "Encoding dependent",
+      "objective": "Classify from overlap with stored images",
+      "equation": "\\sin^2((2k+1)\\arcsin\\sqrt{p})",
+      "limitations": "Amplification can reverse rankings when the overlap is high.",
+      "implementation": [
+        "src/qcenn_qml/mnist.py",
+        "src/qcenn_qml/quantum.py"
+      ],
+      "protocol": "docs/ACCURACY_AND_REPLACEMENT.md",
+      "documentation": "docs/models/memory/mnist-exemplar.md",
+      "tests": [
+        "tests/test_qiskit.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qiskit.py"
+        ],
+        "evaluate": [
+          "python",
+          "-m",
+          "qcenn_qml.mnist"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Measured memory",
+      "classical_dependencies": "Normalize images, prepare states and aggregate measured counts.",
+      "training": "Store disjoint reference examples. Choose settings on validation only.",
+      "tokenizer": null,
+      "datasets": [
+        "MNIST",
+        "digits-proxy (smoke only)"
+      ],
+      "benchmarks": [
+        "classification",
+        "resources"
+      ],
+      "baseline": "Compare with exact exemplar overlap, the centroid and equal-shot k=0 retrieval.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Reference records, split IDs and measured counts",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "mnist-memory",
+      "name": "Resident index image memory",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [
+        "mnist-exemplar"
+      ],
+      "successors": [
+        "mnist-banks"
+      ],
+      "logical_qubits": "Index plus query and work registers",
+      "objective": "Suppress weak matches by retaining the address through successive overlap tests",
+      "equation": "w_i\\propto p_i^r",
+      "limitations": "Increasing rounds can reduce accepted shots.",
+      "implementation": [
+        "src/qcenn_qml/quantum_mnist.py",
+        "src/qcenn_qml/quantum_memory.py"
+      ],
+      "protocol": "docs/QUANTUM_CORE.md",
+      "documentation": "docs/models/memory/mnist-memory.md",
+      "tests": [
+        "tests/test_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_quantum_core.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-001"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Measured-simulator-validated",
+      "architecture": "Measured memory",
+      "classical_dependencies": "Normalize images, prepare states and aggregate measured counts.",
+      "training": "Store disjoint reference examples. Choose settings on validation only.",
+      "tokenizer": null,
+      "datasets": [
+        "MNIST",
+        "digits-proxy (smoke only)"
+      ],
+      "benchmarks": [
+        "classification",
+        "resources"
+      ],
+      "baseline": "Compare with exact exemplar overlap, the centroid and equal-shot k=0 retrieval.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Reference records, split IDs and measured counts",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "mnist-banks",
+      "name": "Balanced image banks",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [
+        "mnist-memory"
+      ],
+      "successors": [],
+      "logical_qubits": "Bank dependent",
+      "objective": "Scale beyond one bank with measured nearest-record readout",
+      "equation": "\\hat i=\\arg\\max_i n_i",
+      "limitations": "Different shot budgets change the prior. Require complete training retrieval and at least 95% stability.",
+      "implementation": [
+        "src/qcenn_qml/mnist_memory.py",
+        "src/qcenn_qml/mnist_study.py"
+      ],
+      "protocol": "docs/ACCURACY_AND_REPLACEMENT.md",
+      "documentation": "docs/models/memory/mnist-banks.md",
+      "tests": [
+        "tests/test_accuracy_replacement.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_accuracy_replacement.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Measured memory",
+      "classical_dependencies": "Normalize images, prepare states and aggregate measured counts.",
+      "training": "Store disjoint reference examples. Choose settings on validation only.",
+      "tokenizer": null,
+      "datasets": [
+        "MNIST",
+        "digits-proxy (smoke only)"
+      ],
+      "benchmarks": [
+        "classification",
+        "resources"
+      ],
+      "baseline": "Compare with exact exemplar overlap, the centroid and equal-shot k=0 retrieval.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Reference records, split IDs and measured counts",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "mnist-recurrent",
+      "name": "Local collision classifier",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [],
+      "logical_qubits": "4 retained plus environment",
+      "objective": "Test whether the retained state improves ten-class decisions",
+      "equation": "\\rho_{t+1}=\\mathrm{Tr}_E[U_t(\\rho_t\\otimes\\rho_E)U_t^\\dagger]",
+      "limitations": "Small test cohorts limit conclusions.",
+      "implementation": [
+        "src/qcenn_qml/recurrent.py",
+        "src/qcenn_qml/recurrent_mnist.py"
+      ],
+      "protocol": "docs/RECURRENT_MNIST.md",
+      "documentation": "docs/models/memory/mnist-recurrent.md",
+      "tests": [
+        "tests/test_recurrent.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_recurrent.py"
+        ],
+        "evaluate": [
+          "python",
+          "-m",
+          "qcenn_qml.recurrent_mnist"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-002"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid recurrent channel",
+      "classical_dependencies": "Normalize images, prepare states and aggregate measured counts.",
+      "training": "Explicit legacy SPSA-Adam on reduced density matrices.",
+      "tokenizer": null,
+      "datasets": [
+        "MNIST",
+        "digits-proxy (smoke only)"
+      ],
+      "benchmarks": [
+        "classification",
+        "resources"
+      ],
+      "baseline": "Reset memory between steps. Compare with k=0, k=1 and normalized centroid.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Fitted angles and split manifest",
+      "generation": "None",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "smol-memory",
+      "name": "Smol-inspired associative memory",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [
+        "sequence-memory"
+      ],
+      "logical_qubits": "6 in historical toy",
+      "objective": "Retrieve a successor from a small observed vocabulary",
+      "equation": "p(y\\mid h)=n(h,y)/n(h)",
+      "limitations": "The historical count-table option has no pretrained decoder. At most eight symbols in the toy.",
+      "implementation": [
+        "src/qcenn_qml/smol135.py"
+      ],
+      "protocol": "docs/QUANTUM_CORE.md",
+      "documentation": "docs/models/memory/smol-memory.md",
+      "tests": [
+        "tests/test_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_quantum_core.py"
+        ],
+        "generate": [
+          "python",
+          "-m",
+          "qcenn_qml.smol135"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-090"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Measured-simulator-validated",
+      "architecture": "Measured corpus memory",
+      "classical_dependencies": "Corpus tokenization, raw window loading and token feedback.",
+      "training": "Index observed training windows without fitting neural weights.",
+      "tokenizer": "Corpus-specific local IDs",
+      "datasets": [
+        "Toy corpus",
+        "WikiText windows"
+      ],
+      "benchmarks": [
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with empirical counts and context-free memory.",
+      "backbone": null,
+      "teacher": "Optional offline corpus generation",
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "Bounded token sampling",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "sequence-memory",
+      "name": "Coherent sequence memory",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [
+        "smol-memory"
+      ],
+      "successors": [
+        "diffusion-qrom"
+      ],
+      "logical_qubits": "Depends on records and vocabulary",
+      "objective": "Use ordered contexts to control a coherent successor lookup",
+      "equation": "p(y\\mid h)\\propto\\sum_{i:y_i=y}w_i(h)",
+      "limitations": "Absent contexts can abstain. Measure coverage separately.",
+      "implementation": [
+        "src/qcenn_qml/quantum_text.py",
+        "src/qcenn_qml/corpus_memory.py"
+      ],
+      "protocol": "docs/QUANTUM_CORE.md",
+      "documentation": "docs/models/memory/sequence-memory.md",
+      "tests": [
+        "tests/test_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_quantum_core.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Measured corpus memory",
+      "classical_dependencies": "Corpus tokenization, raw window loading and token feedback.",
+      "training": "Index observed training windows without fitting neural weights.",
+      "tokenizer": "Corpus-specific local IDs",
+      "datasets": [
+        "Toy corpus",
+        "WikiText windows"
+      ],
+      "benchmarks": [
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with empirical counts and context-free memory.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "Bounded token sampling",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "diffusion-channel",
+      "name": "Retired replacement channel",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [
+        "diffusion-qrom"
+      ],
+      "logical_qubits": "9 in historical fixture",
+      "objective": "Study controlled replacement of a masked token",
+      "equation": "p_{t+1}=(1-\\eta)p_t+\\eta p_*",
+      "limitations": "Engineered replacement and readout noise differ. Historical tables are classically fitted.",
+      "implementation": [
+        "src/qcenn_qml/diffusion/core.py",
+        "src/qcenn_qml/diffusion/benchmark.py"
+      ],
+      "protocol": "docs/QUANTUM_DIFFUSION.md",
+      "documentation": "docs/models/memory/diffusion-channel.md",
+      "tests": [
+        "tests/test_diffusion.py"
+      ],
+      "commands": {},
+      "evidence": [
+        "results/summaries/experiments.json#exp-003"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Deprecated",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Measured corpus memory",
+      "classical_dependencies": "Corpus tokenization, raw window loading and token feedback.",
+      "training": "Estimate a historical conditional table from triples.",
+      "tokenizer": "Corpus-specific local IDs",
+      "datasets": [
+        "Toy triples"
+      ],
+      "benchmarks": [
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with empirical counts and context-free memory.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "Retired masked recovery",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "diffusion-qrom",
+      "name": "Retired corpus diffusion",
+      "family": "A",
+      "architecture_version": null,
+      "predecessors": [
+        "diffusion-channel",
+        "sequence-memory"
+      ],
+      "successors": [],
+      "logical_qubits": "Corpus dependent",
+      "objective": "Replace count-table synthesis with raw-window memory",
+      "equation": "p_t=p_*+(1-\\eta)^t(p_0-p_*)",
+      "limitations": "This recurrence describes ideal fixed-target replacement. Preserve abstention mass.",
+      "implementation": [
+        "src/qcenn_qml/diffusion/study.py",
+        "src/qcenn_qml/diffusion/matched.py",
+        "src/qcenn_qml/corpus_memory.py"
+      ],
+      "protocol": "docs/STAGED_STUDIES.md",
+      "documentation": "docs/models/memory/diffusion-qrom.md",
+      "tests": [
+        "tests/test_diffusion_study.py"
+      ],
+      "commands": {},
+      "evidence": [
+        "results/summaries/experiments.json#exp-091"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Deprecated",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Measured corpus memory",
+      "classical_dependencies": "Corpus tokenization, raw window loading and token feedback.",
+      "training": "Index observed training windows without fitting neural weights.",
+      "tokenizer": "Corpus-specific local IDs",
+      "datasets": [
+        "Toy corpus",
+        "WikiText windows"
+      ],
+      "benchmarks": [
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with empirical counts and context-free memory.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "Retired masked recovery",
+      "circuit_execution": "Qiskit Aer"
+    },
+    {
+      "id": "quantum-attention",
+      "name": "Signed ternary attention",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [
+        "transformer-block",
+        "qwen-attention"
+      ],
+      "logical_qubits": "Score and index dependent",
+      "objective": "Evaluate signed scores and postselected key probabilities",
+      "equation": "p_j\\propto\\exp(q^\\top k_j/\\sqrt d)",
+      "limitations": "Postselection overhead and classical aggregation remain.",
+      "implementation": [
+        "src/qcenn_qml/quantum_attention.py"
+      ],
+      "protocol": "docs/QUANTUM_CORE.md",
+      "documentation": "docs/models/attention/quantum-attention.md",
+      "tests": [
+        "tests/test_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_quantum_core.py"
+        ],
+        "evaluate": [
+          "python",
+          "-m",
+          "qcenn_qml.quantum_attention"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-089"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Measured-simulator-validated",
+      "architecture": "Reversible operator",
+      "classical_dependencies": "Host encodes inputs, compiles gates and reads measured outputs.",
+      "training": "Fixed arithmetic, no optimizer.",
+      "tokenizer": null,
+      "datasets": [
+        "Synthetic fixtures"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare decoded values against the independent fixed-point calculation.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Reversible basis simulation"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Reversible basis simulation"
+    },
+    {
+      "id": "transformer-block",
+      "name": "Coherent two-token block",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "quantum-attention"
+      ],
+      "successors": [
+        "transformer-replacement",
+        "smol-feasibility"
+      ],
+      "logical_qubits": "Compiler dependent",
+      "objective": "Execute a width-two three-bit causal block coherently",
+      "equation": "x'=x+\\mathrm{Attn}(x)",
+      "limitations": "Fixed quarter turns cannot represent arbitrary learned weights.",
+      "implementation": [
+        "src/qcenn_qml/quantum_transformer.py"
+      ],
+      "protocol": "docs/STAGED_STUDIES.md",
+      "documentation": "docs/models/attention/transformer-block.md",
+      "tests": [
+        "tests/test_quantum_transformer.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_quantum_transformer.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible operator",
+      "classical_dependencies": "Host encodes inputs, compiles gates and reads measured outputs.",
+      "training": "Fixed arithmetic, no optimizer.",
+      "tokenizer": null,
+      "datasets": [
+        "Synthetic fixtures"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare decoded values against the independent fixed-point calculation.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Reversible basis simulation"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Reversible basis simulation"
+    },
+    {
+      "id": "transformer-replacement",
+      "name": "Complete small transformer",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "transformer-block"
+      ],
+      "successors": [],
+      "logical_qubits": "261 for tested two-block circuit",
+      "objective": "Include embeddings and terminal four-way selection",
+      "equation": "y=\\arg\\max_j z_j",
+      "limitations": "Two tokens and a four-symbol vocabulary limit coverage.",
+      "implementation": [
+        "src/qcenn_qml/transformer_replacement.py"
+      ],
+      "protocol": "docs/ACCURACY_AND_REPLACEMENT.md",
+      "documentation": "docs/models/attention/transformer-replacement.md",
+      "tests": [
+        "tests/test_accuracy_replacement.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_accuracy_replacement.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible operator",
+      "classical_dependencies": "Host encodes inputs, compiles gates and reads measured outputs.",
+      "training": "Fixed arithmetic, no optimizer.",
+      "tokenizer": null,
+      "datasets": [
+        "Synthetic fixtures"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare decoded values against the independent fixed-point calculation.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Reversible basis simulation"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Reversible basis simulation"
+    },
+    {
+      "id": "smol-feasibility",
+      "name": "Smol operator feasibility audit",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "transformer-block"
+      ],
+      "successors": [],
+      "logical_qubits": "Resource estimates only",
+      "objective": "Expose missing operations and logical storage requirements",
+      "equation": "W_\\mathrm{basis}=bN",
+      "limitations": "A register bound for N words of b bits does not execute Smol weights.",
+      "implementation": [
+        "src/qcenn_qml/smol_feasibility.py"
+      ],
+      "protocol": "docs/QUANTUM_CORE.md",
+      "documentation": "docs/models/attention/smol-feasibility.md",
+      "tests": [
+        "tests/test_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_quantum_core.py"
+        ],
+        "evaluate": [
+          "python",
+          "-m",
+          "qcenn_qml.smol_feasibility"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible operator",
+      "classical_dependencies": "Host encodes inputs, compiles gates and reads measured outputs.",
+      "training": "Fixed arithmetic, no optimizer.",
+      "tokenizer": null,
+      "datasets": [
+        "Synthetic fixtures"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare decoded values against the independent fixed-point calculation.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Resource accounting"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "None",
+      "circuit_execution": "Resource accounting"
+    },
+    {
+      "id": "integer-mac",
+      "name": "Reversible integer MAC",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [
+        "qcoherent-v4.2",
+        "qcenn32-v5.7-integer"
+      ],
+      "logical_qubits": "Operand and accumulator dependent",
+      "objective": "Compute signed multiply-accumulate with clean workspace",
+      "equation": "a'=(a+xy)\\bmod 2^b",
+      "limitations": "Bound overflow before interpreting signed outputs.",
+      "implementation": [
+        "src/qcenn_qml/reversible_integer.py"
+      ],
+      "protocol": "docs/QCOHERENT_V42.md",
+      "documentation": "docs/models/attention/integer-mac.md",
+      "tests": [
+        "tests/test_qcoherent_v42.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcoherent_v42.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible operator",
+      "classical_dependencies": "Host encodes inputs, compiles gates and reads measured outputs.",
+      "training": "Fixed arithmetic, no optimizer.",
+      "tokenizer": null,
+      "datasets": [
+        "Synthetic fixtures"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare decoded values against the independent fixed-point calculation.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Reversible basis simulation"
+      ],
+      "checkpoint": "No learned weights",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Reversible basis simulation"
+    },
+    {
+      "id": "qwen-attention",
+      "name": "Full attention intervention",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "quantum-attention"
+      ],
+      "successors": [
+        "qwen-softmax",
+        "qcenn-1",
+        "qcenn-4",
+        "qcenn-6"
+      ],
+      "logical_qubits": "15 maximum in four-token pilot",
+      "objective": "Substitute ternary scores in selected full-attention layers",
+      "equation": "s_{ij}=q_i^\\top k_j/\\sqrt d",
+      "limitations": "The short Aer trace has only three prediction targets.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_attention.py"
+      ],
+      "protocol": "docs/QWEN35_ATTENTION.md",
+      "documentation": "docs/models/attention/qwen-attention.md",
+      "tests": [
+        "tests/test_qwen35_attention.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_attention.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-092"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Use frozen reference weights and the documented calibration split.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qwen-softmax",
+      "name": "Fixed-point softmax",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qwen-attention"
+      ],
+      "successors": [
+        "qwen-values"
+      ],
+      "logical_qubits": "Logit precision dependent",
+      "objective": "Prepare a distribution over actual attention logits",
+      "equation": "p_i=e^{s_i}/\\sum_j e^{s_j}",
+      "limitations": "Postselection and rounding both affect the sample.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_quantum_softmax.py"
+      ],
+      "protocol": "docs/QWEN35_MEASURED.md",
+      "documentation": "docs/models/attention/qwen-softmax.md",
+      "tests": [
+        "tests/test_qwen35_quantum_softmax.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_quantum_softmax.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Use frozen reference weights and the documented calibration split.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qwen-values",
+      "name": "Fused value readout",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qwen-softmax"
+      ],
+      "successors": [
+        "qsv-x-v1"
+      ],
+      "logical_qubits": "Key and value encoding dependent",
+      "objective": "Accumulate signed values under softmax weights",
+      "equation": "o=\\sum_i p_i v_i",
+      "limitations": "Readout variance grows with output dimension.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_quantum_values.py"
+      ],
+      "protocol": "docs/QWEN35_MEASURED.md",
+      "documentation": "docs/models/attention/qwen-values.md",
+      "tests": [
+        "tests/test_qwen35_quantum_values.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_quantum_values.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Use frozen reference weights and the documented calibration split.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-1",
+      "name": "QCeNN-1 attention ablation",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qwen-attention"
+      ],
+      "successors": [],
+      "logical_qubits": "Layer count is not circuit width",
+      "objective": "Estimate fidelity after replacing 1 full-attention mixer(s)",
+      "equation": "\\Delta L=L_{1}-L_{native}",
+      "limitations": "Quality depends on the selected layers and calibration split.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_attention.py",
+        "src/qcenn_qml/qwen35_fast_eval.py"
+      ],
+      "protocol": "docs/QWEN35_FAST_EVAL.md",
+      "documentation": "docs/models/attention/qcenn-1.md",
+      "tests": [
+        "tests/test_qwen35_fast_eval.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_fast_eval.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Use frozen reference weights and the documented calibration split.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Classical probability emulation"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical probability emulation"
+    },
+    {
+      "id": "qcenn-4",
+      "name": "QCeNN-4 attention ablation",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qwen-attention"
+      ],
+      "successors": [],
+      "logical_qubits": "Layer count is not circuit width",
+      "objective": "Estimate fidelity after replacing 4 full-attention mixer(s)",
+      "equation": "\\Delta L=L_{4}-L_{native}",
+      "limitations": "Quality depends on the selected layers and calibration split.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_attention.py",
+        "src/qcenn_qml/qwen35_fast_eval.py"
+      ],
+      "protocol": "docs/QWEN35_FAST_EVAL.md",
+      "documentation": "docs/models/attention/qcenn-4.md",
+      "tests": [
+        "tests/test_qwen35_fast_eval.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_fast_eval.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Use frozen reference weights and the documented calibration split.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Classical probability emulation"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical probability emulation"
+    },
+    {
+      "id": "qcenn-6",
+      "name": "QCeNN-6 attention ablation",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qwen-attention"
+      ],
+      "successors": [
+        "qcenn-6-calibrated",
+        "qcenn-24"
+      ],
+      "logical_qubits": "Layer count is not circuit width",
+      "objective": "Estimate fidelity after replacing 6 full-attention mixer(s)",
+      "equation": "\\Delta L=L_{6}-L_{native}",
+      "limitations": "Quality depends on the selected layers and calibration split.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_attention.py",
+        "src/qcenn_qml/qwen35_fast_eval.py"
+      ],
+      "protocol": "docs/QWEN35_FAST_EVAL.md",
+      "documentation": "docs/models/attention/qcenn-6.md",
+      "tests": [
+        "tests/test_qwen35_fast_eval.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_fast_eval.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Use frozen reference weights and the documented calibration split.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Classical probability emulation",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical probability emulation / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-6-calibrated",
+      "name": "Calibrated six-layer intervention",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-6"
+      ],
+      "successors": [],
+      "logical_qubits": "Emulation",
+      "objective": "Fit temperatures to reduce held-out NLL",
+      "equation": "p=\\mathrm{softmax}(s/T)",
+      "limitations": "Calibration cannot remove all quantization error.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_fast_eval.py"
+      ],
+      "protocol": "docs/QWEN35_FAST_EVAL.md",
+      "documentation": "docs/models/attention/qcenn-6-calibrated.md",
+      "tests": [
+        "tests/test_qwen35_fast_eval.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_fast_eval.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Fit 48 temperatures by distillation.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical probability emulation"
+      ],
+      "checkpoint": "Frozen backbone and operator settings",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical probability emulation"
+    },
+    {
+      "id": "qcenn-24",
+      "name": "Attention and DeltaNet replacement",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-6"
+      ],
+      "successors": [
+        "qcenn-24-measured",
+        "qcenn-v6.5"
+      ],
+      "logical_qubits": "No circuit in training",
+      "objective": "Adapt six attention and eighteen recurrent mixers",
+      "equation": "L=\\lambda L_\\mathrm{CE}+(1-\\lambda)L_\\mathrm{KD}",
+      "limitations": "The 24 counts token mixers, not wires.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_hybrid.py"
+      ],
+      "protocol": "docs/QWEN35_HYBRID.md",
+      "documentation": "docs/models/attention/qcenn-24.md",
+      "tests": [
+        "tests/test_qwen35_hybrid.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_hybrid.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Classical quantization-aware adapter fitting against frozen teacher outputs.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical differentiable emulation"
+      ],
+      "checkpoint": "Adapter bank plus pinned Qwen weights",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical differentiable emulation"
+    },
+    {
+      "id": "qcenn-24-measured",
+      "name": "Measured overlap replay",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-24"
+      ],
+      "successors": [
+        "qcenn-24-extended"
+      ],
+      "logical_qubits": "Vector dependent",
+      "objective": "Estimate signed dot products from two-branch interference",
+      "equation": "a^\\top b=\\lVert a\\rVert\\lVert b\\rVert\\langle X\\rangle",
+      "limitations": "Near-zero overlaps require large samples.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_measured.py"
+      ],
+      "protocol": "docs/QWEN35_MEASURED.md",
+      "documentation": "docs/models/attention/qcenn-24-measured.md",
+      "tests": [
+        "tests/test_qwen35_measured.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_measured.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Reuse the frozen adapter checkpoint for isolated operator probes.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Adapter bank plus pinned Qwen weights",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-24-extended",
+      "name": "Extended operator isolation",
+      "family": "B",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-24-measured"
+      ],
+      "successors": [
+        "qsv-x-v1"
+      ],
+      "logical_qubits": "Operator dependent",
+      "objective": "Test projections, normalization and recurrent state terms separately",
+      "equation": "y_j=w_j^\\top x",
+      "limitations": "Isolation omits accumulated downstream error.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_extended.py"
+      ],
+      "protocol": "docs/QWEN35_EXTENDED.md",
+      "documentation": "docs/models/attention/qcenn-24-extended.md",
+      "tests": [
+        "tests/test_qwen35_extended.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_extended.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-100",
+        "results/summaries/experiments.json#exp-101",
+        "results/summaries/experiments.json#exp-102",
+        "results/summaries/experiments.json#exp-103"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Reuse the frozen adapter checkpoint for isolated operator probes.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Adapter bank plus pinned Qwen weights",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qsv-x-v1",
+      "name": "QCeNN-24 QSV-X V1",
+      "family": "B",
+      "architecture_version": "1",
+      "predecessors": [
+        "qcenn-24-extended",
+        "qwen-values"
+      ],
+      "successors": [
+        "qfull-v2"
+      ],
+      "logical_qubits": "Operator dependent",
+      "objective": "Fit an adapter bank and per-feature gains",
+      "equation": "y=g\\odot f_\\theta(x)",
+      "limitations": "Published evaluation uses expectation emulation with zero measured circuits.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_final.py"
+      ],
+      "protocol": "docs/QWEN35_FINAL.md",
+      "documentation": "docs/models/attention/qsv-x-v1.md",
+      "tests": [
+        "tests/test_qwen35_final.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_final.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-004"
+      ],
+      "hugging_face": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Classical quantization-aware adapter fitting against frozen teacher outputs.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Adapter bank plus pinned Qwen weights",
+      "generation": "Backbone dependent",
+      "hub_revision": "749a25d34564e2270eea1a37f53d03f5be88bb8d",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qfull-v2",
+      "name": "QFull V2",
+      "family": "B",
+      "architecture_version": "2",
+      "predecessors": [
+        "qsv-x-v1"
+      ],
+      "successors": [
+        "qmemory-v3"
+      ],
+      "logical_qubits": "Operator dependent",
+      "objective": "Extend the converted arithmetic to remaining decoder projections",
+      "equation": "z=W_\\mathrm{out}h",
+      "limitations": "Frozen embeddings and host arithmetic remain. Partial evaluation.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_qfull.py"
+      ],
+      "protocol": "docs/QWEN35_QFULL.md",
+      "documentation": "docs/models/attention/qfull-v2.md",
+      "tests": [
+        "tests/test_qwen35_qfull.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_qfull.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-005"
+      ],
+      "hugging_face": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Classical quantization-aware adapter fitting against frozen teacher outputs.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Adapter bank plus pinned Qwen weights",
+      "generation": "Backbone dependent",
+      "hub_revision": "d94b6035af9c84f08f96fe362f22090db872f31d",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qmemory-v3",
+      "name": "QMemory V3",
+      "family": "B",
+      "architecture_version": "3",
+      "predecessors": [
+        "qfull-v2"
+      ],
+      "successors": [
+        "qcoherent-v4"
+      ],
+      "logical_qubits": "Memory and flag dependent",
+      "objective": "Represent affine DeltaNet state with heralded amplitude memory",
+      "equation": "S_t=A_t S_{t-1}+B_t",
+      "limitations": "Survival and re-preparation costs accumulate. Partial evaluation.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_qmemory.py"
+      ],
+      "protocol": "docs/QWEN35_QMEMORY.md",
+      "documentation": "docs/models/attention/qmemory-v3.md",
+      "tests": [
+        "tests/test_qwen35_qmemory.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_qmemory.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-006",
+        "results/summaries/experiments.json#exp-136"
+      ],
+      "hugging_face": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid decoder operator",
+      "classical_dependencies": "Frozen embeddings, projections outside the intervention, sequencing and output decoding run on the host.",
+      "training": "Classical quantization-aware adapter fitting against frozen teacher outputs.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "WikiText-2",
+        "task subsets"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "agreement",
+        "resources"
+      ],
+      "baseline": "Use unmodified Qwen on identical offsets and compare NLL per target.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical numerical reference",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Adapter bank plus pinned Qwen weights",
+      "generation": "Backbone dependent",
+      "hub_revision": "54ea09043fb196c090edfa7ed066926ff6b6e46e",
+      "circuit_execution": "Classical numerical reference / Qiskit Aer"
+    },
+    {
+      "id": "qcoherent-v4",
+      "name": "QCoherent V4",
+      "family": "B",
+      "architecture_version": "4",
+      "predecessors": [
+        "qmemory-v3"
+      ],
+      "successors": [
+        "qcoherent-v4.1"
+      ],
+      "logical_qubits": "Graph dependent",
+      "objective": "Unroll narrow autoregression into a coherent graph",
+      "equation": "U_f:x,0\\mapsto x,f(x)",
+      "limitations": "A narrow V3 weight slice changes the model.",
+      "implementation": [
+        "src/qcenn_qml/qwen35_qcoherent.py",
+        "src/qcenn_qml/qwen35_qcoherent_reference.py",
+        "src/qcenn_qml/qwen35_qcoherent_weights.py"
+      ],
+      "protocol": "docs/QWEN35_QCOHERENT.md",
+      "documentation": "docs/models/attention/qcoherent-v4.md",
+      "tests": [
+        "tests/test_qwen35_qcoherent.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qwen35_qcoherent.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-093",
+        "results/summaries/experiments.json#exp-094",
+        "results/summaries/experiments.json#exp-095",
+        "results/summaries/experiments.json#exp-096",
+        "results/summaries/experiments.json#exp-097",
+        "results/summaries/experiments.json#exp-098",
+        "results/summaries/experiments.json#exp-099"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Reversible decoder compiler",
+      "classical_dependencies": "Host quantizes constants, builds a static graph and simulates or counts operations.",
+      "training": "Compile a frozen numerical target without fitting new weights.",
+      "tokenizer": "Restricted basis codes",
+      "datasets": [
+        "Fixed decoder slices"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare with an independently computed fixed-point trace.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Reversible basis simulation",
+        "Resource accounting"
+      ],
+      "checkpoint": "Graph, scales and fixed constants",
+      "generation": "Bounded compiler fixture",
+      "circuit_execution": "Reversible basis simulation / Resource accounting"
+    },
+    {
+      "id": "qcoherent-v4.1",
+      "name": "Scale-aware compiler",
+      "family": "B",
+      "architecture_version": "4.1",
+      "predecessors": [
+        "qcoherent-v4"
+      ],
+      "successors": [
+        "qcoherent-v4.2",
+        "qcenn32-v6.3-coherent"
+      ],
+      "logical_qubits": "Graph dependent",
+      "objective": "Assign explicit scales and uncompute intermediates",
+      "equation": "x\\simeq s_x q_x",
+      "limitations": "Static scale error can alter argmax outcomes.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_scaled.py",
+        "src/qcenn_qml/qcoherent_compile.py"
+      ],
+      "protocol": "docs/QCOHERENT_V41.md",
+      "documentation": "docs/models/attention/qcoherent-v4.1.md",
+      "tests": [
+        "tests/test_qcoherent_v41.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcoherent_v41.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible decoder compiler",
+      "classical_dependencies": "Host quantizes constants, builds a static graph and simulates or counts operations.",
+      "training": "Compile a frozen numerical target without fitting new weights.",
+      "tokenizer": "Restricted basis codes",
+      "datasets": [
+        "Fixed decoder slices"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare with an independently computed fixed-point trace.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Reversible basis simulation",
+        "Resource accounting"
+      ],
+      "checkpoint": "Graph, scales and fixed constants",
+      "generation": "Bounded compiler fixture",
+      "circuit_execution": "Reversible basis simulation / Resource accounting"
+    },
+    {
+      "id": "qcoherent-v4.2",
+      "name": "Full-width target",
+      "family": "B",
+      "architecture_version": "4.2",
+      "predecessors": [
+        "qcoherent-v4.1",
+        "integer-mac"
+      ],
+      "successors": [
+        "qcoherent-v4.3"
+      ],
+      "logical_qubits": "Full graph estimated",
+      "objective": "Stream full-width numerical targets and verify integer primitives",
+      "equation": "y_i=\\sum_j W_{ij}x_j",
+      "limitations": "The full streaming trace is classical.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_full.py",
+        "src/qcenn_qml/reversible_integer.py"
+      ],
+      "protocol": "docs/QCOHERENT_V42.md",
+      "documentation": "docs/models/attention/qcoherent-v4.2.md",
+      "tests": [
+        "tests/test_qcoherent_v42.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcoherent_v42.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible decoder compiler",
+      "classical_dependencies": "Host quantizes constants, builds a static graph and simulates or counts operations.",
+      "training": "Compile a frozen numerical target without fitting new weights.",
+      "tokenizer": "Restricted basis codes",
+      "datasets": [
+        "Fixed decoder slices"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare with an independently computed fixed-point trace.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Reversible basis simulation",
+        "Resource accounting"
+      ],
+      "checkpoint": "Graph, scales and fixed constants",
+      "generation": "Bounded compiler fixture",
+      "circuit_execution": "Reversible basis simulation / Resource accounting"
+    },
+    {
+      "id": "qcoherent-v4.3",
+      "name": "Precision sweep",
+      "family": "B",
+      "architecture_version": "4.3",
+      "predecessors": [
+        "qcoherent-v4.2"
+      ],
+      "successors": [
+        "qcenn32-v5.0"
+      ],
+      "logical_qubits": "Numerical study",
+      "objective": "Probe full-width scale and precision sensitivity",
+      "equation": "\\epsilon=\\widehat y-y",
+      "limitations": "No full gate compilation follows from numerical agreement.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_full.py",
+        "scripts/run_qcoherent_v42.py"
+      ],
+      "protocol": "docs/QCOHERENT_V43.md",
+      "documentation": "docs/models/attention/qcoherent-v4.3.md",
+      "tests": [
+        "tests/test_qcoherent_v42.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcoherent_v42.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible decoder compiler",
+      "classical_dependencies": "Host quantizes constants, builds a static graph and simulates or counts operations.",
+      "training": "Compile a frozen numerical target without fitting new weights.",
+      "tokenizer": "Restricted basis codes",
+      "datasets": [
+        "Fixed decoder slices"
+      ],
+      "benchmarks": [
+        "resources",
+        "operator parity"
+      ],
+      "baseline": "Compare with an independently computed fixed-point trace.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Graph, scales and fixed constants",
+      "generation": "Bounded compiler fixture",
+      "circuit_execution": "Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.0",
+      "name": "QCeNN-32 5.0 · Amplitude memory",
+      "family": "C",
+      "architecture_version": "5.0",
+      "predecessors": [
+        "qcoherent-v4.3"
+      ],
+      "successors": [
+        "qcenn32-v5.1"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Represent signed projections with bounded amplitude encodings",
+      "equation": "p_\\pm=(1\\pm\\langle a,b\\rangle)/2",
+      "limitations": "32 is a width cap. Simulator budget defaults to 20.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32.py"
+      ],
+      "protocol": "docs/QCENN32_V5.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.0.md",
+      "tests": [
+        "tests/test_qcenn32.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.1",
+      "name": "QCeNN-32 5.1 · Query-dual history",
+      "family": "C",
+      "architecture_version": "5.1",
+      "predecessors": [
+        "qcenn32-v5.0"
+      ],
+      "successors": [
+        "qcenn32-v5.2"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Query history directly and normalize the signal before measurement",
+      "equation": "\\widehat d=\\Vert a\\Vert \\Vert b\\Vert (2\\hat p-1)",
+      "limitations": "Rescaling can magnify shot error.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v51.py"
+      ],
+      "protocol": "docs/QCENN32_V51.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.1.md",
+      "tests": [
+        "tests/test_qcenn32_v51.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v51.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-104",
+        "results/summaries/experiments.json#exp-105",
+        "results/summaries/experiments.json#exp-106",
+        "results/summaries/experiments.json#exp-107",
+        "results/summaries/experiments.json#exp-108"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.2",
+      "name": "QCeNN-32 5.2 · Shot-aware fitting",
+      "family": "C",
+      "architecture_version": "5.2",
+      "predecessors": [
+        "qcenn32-v5.1"
+      ],
+      "successors": [
+        "qcenn32-v5.3"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Fit around query-dual finite-shot perturbations",
+      "equation": "\\mathrm{Var}(2\\hat p-1)=4p(1-p)/S",
+      "limitations": "Surrogate training does not measure a decoder.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v52.py"
+      ],
+      "protocol": "docs/QCENN32_V52.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.2.md",
+      "tests": [
+        "tests/test_qcenn32_v52.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v52.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-133",
+        "results/summaries/experiments.json#exp-134"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Differentiable conversion",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Classical gradient optimization on emulated outputs with validation selection.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical emulation",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Classical emulation / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v5.3",
+      "name": "QCeNN-32 5.3 · Batched measured decoder",
+      "family": "C",
+      "architecture_version": "5.3",
+      "predecessors": [
+        "qcenn32-v5.2"
+      ],
+      "successors": [
+        "qcenn32-v5.4"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Batch sampled recurrent and attention products",
+      "equation": "Y_{ij}=\\widehat{a_i^\\top b_j}",
+      "limitations": "A batched kernel pass cannot qualify a complete model.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v53.py"
+      ],
+      "protocol": "docs/QCENN32_V53.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.3.md",
+      "tests": [
+        "tests/test_qcenn32_v53.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v53.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-135"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.4",
+      "name": "QCeNN-32 5.4 · Parallel projections",
+      "family": "C",
+      "architecture_version": "5.4",
+      "predecessors": [
+        "qcenn32-v5.3"
+      ],
+      "successors": [
+        "qcenn32-v5.5"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Distribute measured decoder operations while retaining input lookup",
+      "equation": "y=\\sum_b\\widehat{W_b x_b}",
+      "limitations": "Small operator errors compound through residual layers.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v54.py"
+      ],
+      "protocol": "docs/QCENN32_V54.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.4.md",
+      "tests": [
+        "tests/test_qcenn32_v54.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v54.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-109"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.5",
+      "name": "QCeNN-32 5.5 · Precision isolation",
+      "family": "C",
+      "architecture_version": "5.5",
+      "predecessors": [
+        "qcenn32-v5.4"
+      ],
+      "successors": [
+        "qcenn32-v5.6"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Separate scaling, block and nonlinear errors",
+      "equation": "e=\\Vert \\hat h-h\\Vert _2/\\Vert h\\Vert _2",
+      "limitations": "Matching one teacher token can hide failed hidden-state fidelity.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v55.py"
+      ],
+      "protocol": "docs/QCENN32_V55.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.5.md",
+      "tests": [
+        "tests/test_qcenn32_v55.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v55.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-110",
+        "results/summaries/experiments.json#exp-111",
+        "results/summaries/experiments.json#exp-112",
+        "results/summaries/experiments.json#exp-113",
+        "results/summaries/experiments.json#exp-114",
+        "results/summaries/experiments.json#exp-115",
+        "results/summaries/experiments.json#exp-116",
+        "results/summaries/experiments.json#exp-117",
+        "results/summaries/experiments.json#exp-118"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.6",
+      "name": "QCeNN-32 5.6 · Targeted precision",
+      "family": "C",
+      "architecture_version": "5.6",
+      "predecessors": [
+        "qcenn32-v5.5"
+      ],
+      "successors": [
+        "qcenn32-v5.7"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Require simultaneous hidden and logit fidelity",
+      "equation": "G=G_h\\land G_z",
+      "limitations": "Single-prefix results cannot establish transfer.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v56.py"
+      ],
+      "protocol": "docs/QCENN32_V56.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.6.md",
+      "tests": [
+        "tests/test_qcenn32_v56.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v56.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-018",
+        "results/summaries/experiments.json#exp-019",
+        "results/summaries/experiments.json#exp-020",
+        "results/summaries/experiments.json#exp-021",
+        "results/summaries/experiments.json#exp-022",
+        "results/summaries/experiments.json#exp-023",
+        "results/summaries/experiments.json#exp-024",
+        "results/summaries/experiments.json#exp-119",
+        "results/summaries/experiments.json#exp-120",
+        "results/summaries/experiments.json#exp-121",
+        "results/summaries/experiments.json#exp-122",
+        "results/summaries/experiments.json#exp-123",
+        "results/summaries/experiments.json#exp-124",
+        "results/summaries/experiments.json#exp-125",
+        "results/summaries/experiments.json#exp-126",
+        "results/summaries/experiments.json#exp-127",
+        "results/summaries/experiments.json#exp-128",
+        "results/summaries/experiments.json#exp-129",
+        "results/summaries/experiments.json#exp-130",
+        "results/summaries/experiments.json#exp-131",
+        "results/summaries/experiments.json#exp-132"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Quality gate failed",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.7",
+      "name": "QCeNN-32 5.7 · Variance bounds",
+      "family": "C",
+      "architecture_version": "5.7",
+      "predecessors": [
+        "qcenn32-v5.6"
+      ],
+      "successors": [
+        "qcenn32-v5.8",
+        "qcenn32-v5.7-integer"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Partition overlaps by variance and fuse gate estimates",
+      "equation": "\\mathrm{Var}(\\sum_b X_b)=\\sum_b\\mathrm{Var}(X_b)",
+      "limitations": "The sum formula assumes independent estimates. Isolations omit interactions.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v57.py",
+        "src/qcenn_qml/qcenn32_v57_kernels.py"
+      ],
+      "protocol": "docs/QCENN32_V57.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.7.md",
+      "tests": [
+        "tests/test_qcenn32_v57.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v57.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-025",
+        "results/summaries/experiments.json#exp-026",
+        "results/summaries/experiments.json#exp-027",
+        "results/summaries/experiments.json#exp-028",
+        "results/summaries/experiments.json#exp-029",
+        "results/summaries/experiments.json#exp-030",
+        "results/summaries/experiments.json#exp-031",
+        "results/summaries/experiments.json#exp-032",
+        "results/summaries/experiments.json#exp-033"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.8",
+      "name": "QCeNN-32 5.8 · Shot allocation",
+      "family": "C",
+      "architecture_version": "5.8",
+      "predecessors": [
+        "qcenn32-v5.7"
+      ],
+      "successors": [
+        "qcenn32-v5.9"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Redistribute a fixed shot budget across overlap blocks",
+      "equation": "\\sum_b S_b=S",
+      "limitations": "One target may require billions of samples.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v58.py"
+      ],
+      "protocol": "docs/QCENN32_V58.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.8.md",
+      "tests": [
+        "tests/test_qcenn32_v58.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v58.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-034",
+        "results/summaries/experiments.json#exp-035",
+        "results/summaries/experiments.json#exp-036",
+        "results/summaries/experiments.json#exp-037",
+        "results/summaries/experiments.json#exp-038",
+        "results/summaries/experiments.json#exp-039",
+        "results/summaries/experiments.json#exp-040"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v5.9",
+      "name": "QCeNN-32 5.9 · Progressive decoder gates",
+      "family": "C",
+      "architecture_version": "5.9",
+      "predecessors": [
+        "qcenn32-v5.8"
+      ],
+      "successors": [],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Check cumulative decoder fidelity as measured scope grows",
+      "equation": "\\Delta L=L_\\mathrm{sampled}-L_\\mathrm{teacher}",
+      "limitations": "Passing an isolated prefix cannot validate all layers.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v59.py"
+      ],
+      "protocol": "docs/QCENN32_V59.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.9.md",
+      "tests": [
+        "tests/test_qcenn32_v59.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v59.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v6.0",
+      "name": "QCeNN-32 6.0 · Integer hybrid",
+      "family": "C",
+      "architecture_version": "6.0",
+      "predecessors": [
+        "qcenn32-v5.7-integer"
+      ],
+      "successors": [
+        "qcenn32-v6.1",
+        "qcenn32-v6.0-release"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Trade shot variance for fixed-point quantization error",
+      "equation": "\\hat d=s_xs_y\\sum_i q(x_i)q(y_i)",
+      "limitations": "A measured product table followed by host accumulation differs from direct quantum addition.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v60.py",
+        "src/qcenn_qml/qcenn32_v60_integer.py"
+      ],
+      "protocol": "docs/QCENN32_V60.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.0.md",
+      "tests": [
+        "tests/test_qcenn32_v60.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v60.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-041",
+        "results/summaries/experiments.json#exp-042",
+        "results/summaries/experiments.json#exp-043",
+        "results/summaries/experiments.json#exp-044",
+        "results/summaries/experiments.json#exp-045",
+        "results/summaries/experiments.json#exp-046",
+        "results/summaries/experiments.json#exp-047",
+        "results/summaries/experiments.json#exp-048",
+        "results/summaries/experiments.json#exp-049",
+        "results/summaries/experiments.json#exp-050",
+        "results/summaries/experiments.json#exp-051",
+        "results/summaries/experiments.json#exp-052",
+        "results/summaries/experiments.json#exp-053",
+        "results/summaries/experiments.json#exp-054",
+        "results/summaries/experiments.json#exp-055",
+        "results/summaries/experiments.json#exp-056"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v6.1",
+      "name": "QCeNN-32 6.1 · Layerwise conversion",
+      "family": "C",
+      "architecture_version": "6.1",
+      "predecessors": [
+        "qcenn32-v6.0"
+      ],
+      "successors": [
+        "qcenn32-v6.2",
+        "qcenn32-v6.2.1"
+      ],
+      "logical_qubits": "Operator dependent, ≤32 target",
+      "objective": "Distill isolated blocks before assembling a joint adapter",
+      "equation": "L=\\lambda_h L_h+\\lambda_k D_\\mathrm{KL}",
+      "limitations": "A good isolated layer can fail after composition.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v61.py"
+      ],
+      "protocol": "docs/QCENN32_V61.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.1.md",
+      "tests": [
+        "tests/test_qcenn32_v61.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v61.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-057"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Differentiable conversion",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Classical gradient optimization on emulated outputs with validation selection.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical emulation",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Classical emulation / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.2",
+      "name": "QCeNN-32 6.2 · Scheduled joint distillation",
+      "family": "C",
+      "architecture_version": "6.2",
+      "predecessors": [
+        "qcenn32-v6.1"
+      ],
+      "successors": [],
+      "logical_qubits": "No circuit in optimizer",
+      "objective": "Test a high initial learning rate on the assembled student",
+      "equation": "\\eta_t=\\eta_f+(\\eta_0-\\eta_f)(1+\\cos(\\pi t/T))/2",
+      "limitations": "The reported first update collapsed. Retain the initial candidate.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v61.py",
+        "scripts/run_qcenn32_v62.py"
+      ],
+      "protocol": "docs/QCENN32_V62.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.2.md",
+      "tests": [
+        "tests/test_qcenn32_v62.py"
+      ],
+      "commands": {
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v62.py",
+          "--mode",
+          "train"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn32_v62.py",
+          "--mode",
+          "benchmark"
+        ],
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v62.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Differentiable conversion",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Classical gradient optimization on emulated outputs with validation selection.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical emulation"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Classical emulation"
+    },
+    {
+      "id": "qcenn32-v6.2.1",
+      "name": "QCeNN-32 6.2.1 · Guarded learning-rate sweep",
+      "family": "C",
+      "architecture_version": "6.2.1",
+      "predecessors": [
+        "qcenn32-v6.1"
+      ],
+      "successors": [
+        "qcenn32-v6.2.2"
+      ],
+      "logical_qubits": "No circuit in optimizer",
+      "objective": "Recover from the V6.1 checkpoint and select by validation loss",
+      "equation": "\\eta_f=\\eta_0/100",
+      "limitations": "Do not warm-start from damaged V6.2 updates.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v61.py",
+        "scripts/run_qcenn32_v621.py"
+      ],
+      "protocol": "docs/QCENN32_V621.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.2.1.md",
+      "tests": [
+        "tests/test_qcenn32_v621.py"
+      ],
+      "commands": {
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v621.py",
+          "--mode",
+          "train"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn32_v621.py",
+          "--mode",
+          "benchmark"
+        ],
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v621.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-058"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Differentiable conversion",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Classical gradient optimization on emulated outputs with validation selection.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical emulation"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Classical emulation"
+    },
+    {
+      "id": "qcenn32-v6.2.2",
+      "name": "QCeNN-32 6.2.2 · Warm-start refinement",
+      "family": "C",
+      "architecture_version": "6.2.2",
+      "predecessors": [
+        "qcenn32-v6.2.1"
+      ],
+      "successors": [
+        "qcenn32-v6.3-nll",
+        "qcenn32-v6.3.2"
+      ],
+      "logical_qubits": "No circuit in optimizer",
+      "objective": "Refine the validated V6.2.1 state",
+      "equation": "\\theta_0=\\theta^*_{6.2.1}",
+      "limitations": "Parent and data digests must match.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v61.py",
+        "scripts/run_qcenn32_v622.py"
+      ],
+      "protocol": "docs/QCENN32_V622.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.2.2.md",
+      "tests": [
+        "tests/test_qcenn32_v622.py"
+      ],
+      "commands": {
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v622.py",
+          "--mode",
+          "train"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn32_v622.py",
+          "--mode",
+          "benchmark"
+        ],
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v622.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Differentiable conversion",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Classical gradient optimization on emulated outputs with validation selection.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical emulation"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Classical emulation"
+    },
+    {
+      "id": "qcenn32-v6.3-nll",
+      "name": "QCeNN-32 6.3 · Task NLL profiles",
+      "family": "C",
+      "architecture_version": "6.3",
+      "predecessors": [
+        "qcenn32-v6.2.2"
+      ],
+      "successors": [],
+      "logical_qubits": "No circuit in optimizer",
+      "objective": "Compare eight objective mixtures on one initialization",
+      "equation": "L=aL_\\mathrm{KL}+bL_h+cL_\\mathrm{NLL}",
+      "limitations": "The independent objective is one control, not a coherent decoder.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v61.py",
+        "scripts/run_qcenn32_v63.py"
+      ],
+      "protocol": "docs/QCENN32_V63_LEGACY_NLL.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3-nll.md",
+      "tests": [
+        "tests/test_qcenn32_v63.py"
+      ],
+      "commands": {
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v63.py",
+          "--mode",
+          "train"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn32_v63.py",
+          "--mode",
+          "benchmark"
+        ],
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v63.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Differentiable conversion",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Classical gradient optimization on emulated outputs with validation selection.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": "Qwen3.5-0.8B",
+      "backends": [
+        "Classical emulation"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Classical emulation"
+    },
+    {
+      "id": "qcenn32-v5.7-integer",
+      "name": "Reversible dot tile",
+      "family": "C",
+      "architecture_version": "5.7",
+      "predecessors": [
+        "qcenn32-v5.7",
+        "integer-mac"
+      ],
+      "successors": [
+        "qcenn32-v6.0",
+        "qcenn32-v6.0-accumulator"
+      ],
+      "logical_qubits": "Tile dependent",
+      "objective": "Test two-limb signed digit products on real operands",
+      "equation": "x=\\sum_k d_k 2^{bk}",
+      "limitations": "A tile omits the rest of the model.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v57_integer.py"
+      ],
+      "protocol": "docs/QCENN32_V57.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v5.7-integer.md",
+      "tests": [
+        "tests/test_qcenn32_v57.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v57.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Bounded arithmetic",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v6.0-accumulator",
+      "name": "Direct integer accumulation",
+      "family": "C",
+      "architecture_version": "6.0",
+      "predecessors": [
+        "qcenn32-v5.7-integer"
+      ],
+      "successors": [],
+      "logical_qubits": "32 in D60",
+      "objective": "Accumulate signed terms before measurement",
+      "equation": "A_{t+1}=A_t+x_ty_t",
+      "limitations": "The 11-bit four-bit path allows at most 20 symmetric products.",
+      "implementation": [
+        "src/qcenn_qml/qcenn32_v60_integer.py"
+      ],
+      "protocol": "docs/QCENN32_V60.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.0-accumulator.md",
+      "tests": [
+        "tests/test_qcenn32_v60.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v60.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Reversible arithmetic",
+      "classical_dependencies": "Digit decomposition, basis loading, scheduling and rescaling.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v6.0-release",
+      "name": "Final model qualification",
+      "family": "C",
+      "architecture_version": "6.0",
+      "predecessors": [
+        "qcenn32-v6.0"
+      ],
+      "successors": [],
+      "logical_qubits": "Operator dependent",
+      "objective": "Qualify a V6.0 checkpoint before export",
+      "equation": "G=\\bigwedge_i G_i",
+      "limitations": "An exporter is no proof of a release.",
+      "implementation": [
+        "experiments/run_qcenn32_v60_final.py",
+        "experiments/export_qcenn32_v60_hf.py"
+      ],
+      "protocol": "docs/QCENN32_V60_RELEASE.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.0-release.md",
+      "tests": [
+        "tests/test_qcenn32_v60_release.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v60_release.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Qualification protocol",
+      "classical_dependencies": "Host orchestrates tiles, loads coefficients, rescales samples and assembles decoder tensors.",
+      "training": "Operator diagnosis on frozen weights.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Synthetic operands",
+        "WikiText-2 slices"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare identical operands against teacher and noiseless expectation. Report total shots.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Qiskit Aer",
+        "Classical numerical reference"
+      ],
+      "checkpoint": "Parent Qwen weights, adapter and run configuration",
+      "generation": "None",
+      "circuit_execution": "Qiskit Aer / Classical numerical reference"
+    },
+    {
+      "id": "qcenn32-v6.3-coherent",
+      "name": "Terminal-only compilation",
+      "family": "C",
+      "architecture_version": "6.3",
+      "predecessors": [
+        "qcoherent-v4.1"
+      ],
+      "successors": [
+        "qcenn32-v6.3.1"
+      ],
+      "logical_qubits": "Graph dependent",
+      "objective": "Copy outputs and uncompute history without intermediate observations",
+      "equation": "U^\\dagger \\mathrm{COPY}\\,U",
+      "limitations": "The restricted graph does not implement full Qwen inference.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_compile.py",
+        "scripts/run_qcenn32_v63_coherent.py"
+      ],
+      "protocol": "docs/QCENN32_V63.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3-coherent.md",
+      "tests": [
+        "tests/test_qcenn32_v63_coherent.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v63_coherent.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Basis compiler",
+      "classical_dependencies": "Host synthesizes the integer graph, allocates reversible work registers and verifies outputs.",
+      "training": "Freeze source parameters and scales.",
+      "tokenizer": "Restricted basis words",
+      "datasets": [
+        "Frozen small graphs"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "resources"
+      ],
+      "baseline": "Compare the same trace with an independent classical interpreter.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Reversible basis simulation",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Graph, specification and scales",
+      "generation": "Bounded compiler fixture",
+      "circuit_execution": "Reversible basis simulation / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.1",
+      "name": "Pebbled reversible compilation",
+      "family": "C",
+      "architecture_version": "6.3.1",
+      "predecessors": [
+        "qcenn32-v6.3-coherent"
+      ],
+      "successors": [],
+      "logical_qubits": "Graph dependent",
+      "objective": "Reduce peak live workspace by recomputing dependencies",
+      "equation": "W=\\max_t W_{\\rm live}(t)",
+      "limitations": "Recomputation adds gates and can exhaust the gate budget.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_pebble.py"
+      ],
+      "protocol": "docs/QCENN32_V631.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.1.md",
+      "tests": [
+        "tests/test_qcenn32_v631.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v631.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-059",
+        "results/summaries/experiments.json#exp-060",
+        "results/summaries/experiments.json#exp-061"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Basis compiler",
+      "classical_dependencies": "Host synthesizes the integer graph, allocates reversible work registers and verifies outputs.",
+      "training": "Freeze source parameters and scales.",
+      "tokenizer": "Restricted basis words",
+      "datasets": [
+        "Frozen small graphs"
+      ],
+      "benchmarks": [
+        "operator parity",
+        "resources"
+      ],
+      "baseline": "Compare the same trace with an independent classical interpreter.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Reversible basis simulation",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Graph, specification and scales",
+      "generation": "Bounded compiler fixture",
+      "circuit_execution": "Reversible basis simulation / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.2",
+      "name": "Latent recurrent student",
+      "family": "C",
+      "architecture_version": "6.3.2",
+      "predecessors": [
+        "qcenn32-v6.2.2"
+      ],
+      "successors": [
+        "qcenn32-v6.3.2-release",
+        "qcenn32-v6.3.3"
+      ],
+      "logical_qubits": "30",
+      "objective": "Model two future coarse tokens from a two-token prefix",
+      "equation": "p(y_1,y_2)=\\sum_h p(h)p(y_1\\mid h)p(y_2\\mid h,y_1)",
+      "limitations": "OTHER pools distinct tokens. Report conditional known-token accuracy.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_student.py"
+      ],
+      "protocol": "docs/QCENN32_V632.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.2.md",
+      "tests": [
+        "tests/test_qcenn32_v632.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v632.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v632.py",
+          "train"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn32_v632.py",
+          "test"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-007",
+        "results/summaries/experiments.json#exp-008"
+      ],
+      "hugging_face": "vtava/QCeNN-LM-v6.3.2",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "64 codes including OTHER",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "fast50",
+        "resources"
+      ],
+      "baseline": "Unigram and known-code conditional NLL",
+      "backbone": null,
+      "teacher": "V6.2.2 offline",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Selected angles NPZ plus config",
+      "generation": "Two coarse codes",
+      "hub_revision": "702e46b0cf5405edff4a310dcab855660a826b4f",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.2-release",
+      "name": "Frozen student evaluation",
+      "family": "C",
+      "architecture_version": "6.3.2",
+      "predecessors": [
+        "qcenn32-v6.3.2"
+      ],
+      "successors": [],
+      "logical_qubits": "30",
+      "objective": "Measure prompt coverage and abstention for a frozen student",
+      "equation": "c=N_\\mathrm{eligible}/N",
+      "limitations": "No eligible standard letters makes eligible accuracy undefined.",
+      "implementation": [
+        "scripts/release_qcenn32_v632.py",
+        "scripts/infer_qcenn32_v632_release.py"
+      ],
+      "protocol": "docs/QCENN32_V632_RELEASE.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.2-release.md",
+      "tests": [
+        "tests/test_qcenn32_v632_release.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v632_release.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-007",
+        "results/summaries/experiments.json#exp-008"
+      ],
+      "hugging_face": "vtava/QCeNN-LM-v6.3.2",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Quality gate passed",
+      "architecture": "Release protocol",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "Frozen evaluation only.",
+      "tokenizer": "64 codes including OTHER",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "fast50",
+        "resources"
+      ],
+      "baseline": "Unigram and known-code conditional NLL",
+      "backbone": null,
+      "teacher": "V6.2.2 offline",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Selected angles NPZ plus config",
+      "generation": "Two coarse codes",
+      "hub_revision": "702e46b0cf5405edff4a310dcab855660a826b4f",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.3",
+      "name": "Coherent byte pair",
+      "family": "C",
+      "architecture_version": "6.3.3",
+      "predecessors": [
+        "qcenn32-v6.3.2"
+      ],
+      "successors": [
+        "qcenn32-v6.3.4"
+      ],
+      "logical_qubits": "22 or 24",
+      "objective": "Replace coarse token targets with lossless bytes",
+      "equation": "p(b_1,b_2)=p(b_1)p(b_2\\mid b_1)",
+      "limitations": "Byte perplexity has different units from token perplexity.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_byte.py"
+      ],
+      "protocol": "docs/QCENN32_V633.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.3.md",
+      "tests": [
+        "tests/test_qcenn32_v633.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v633.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v633.py",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Byte generation",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.4",
+      "name": "Adaptive byte model",
+      "family": "C",
+      "architecture_version": "6.3.4",
+      "predecessors": [
+        "qcenn32-v6.3.3"
+      ],
+      "successors": [
+        "qcenn32-v6.3.5",
+        "qcenn32-v6.3.9"
+      ],
+      "logical_qubits": "Memory plus 16 output wires",
+      "objective": "Bind later rotations to the partial byte prefix",
+      "equation": "p(b)=\\prod_j p(b_j\\mid b_{<j})",
+      "limitations": "Repeated windows are dependent observations.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_adaptive.py"
+      ],
+      "protocol": "docs/QCENN32_V634.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.4.md",
+      "tests": [
+        "tests/test_qcenn32_v634.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v634.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v634.py",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Byte generation",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.5",
+      "name": "Long-context stream",
+      "family": "C",
+      "architecture_version": "6.3.5",
+      "predecessors": [
+        "qcenn32-v6.3.4"
+      ],
+      "successors": [
+        "qcenn32-v6.3.6",
+        "qcenn32-v6.3.7"
+      ],
+      "logical_qubits": "Up to 32",
+      "objective": "Separate fixed-width strict calls from long simulated streams",
+      "equation": "W=m+8k",
+      "limitations": "Streaming projections do not yield one coherent 512-byte circuit.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_stream.py"
+      ],
+      "protocol": "docs/QCENN32_V635.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.5.md",
+      "tests": [
+        "tests/test_qcenn32_v635.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v635.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v635.py",
+          "train"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn32_v635.py",
+          "infer"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Byte generation",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.6",
+      "name": "Streaming recovery protocol",
+      "family": "C",
+      "architecture_version": "6.3.6",
+      "predecessors": [
+        "qcenn32-v6.3.5"
+      ],
+      "successors": [],
+      "logical_qubits": "Inherits V6.3.5",
+      "objective": "Recover outstanding CPU verification from a completed GPU stage",
+      "equation": "W=m+8k",
+      "limitations": "Requires original V6.3.5 assets. This version introduces no new model.",
+      "implementation": [
+        "recover_qcenn32_v636.py",
+        "src/qcenn_qml/qcoherent_stream.py"
+      ],
+      "protocol": "docs/QCeNN_V636_RECOVERY.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.6.md",
+      "tests": [
+        "tests/test_recovery_v636.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_recovery_v636.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recovery utility",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "No retraining.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Verification only",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.7",
+      "name": "Segmented stream",
+      "family": "C",
+      "architecture_version": "6.3.7",
+      "predecessors": [
+        "qcenn32-v6.3.5"
+      ],
+      "successors": [
+        "qcenn32-v6.3.8"
+      ],
+      "logical_qubits": "16 per segment",
+      "objective": "Verify conditional bytes with bounded workspace",
+      "equation": "W=8+8",
+      "limitations": "State injection between segments is simulator specific.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_stream_v637.py"
+      ],
+      "protocol": "docs/QCeNN_V637.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.7.md",
+      "tests": [
+        "tests/test_qcenn32_v637.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v637.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v637.py",
+          "train"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn32_v637.py",
+          "infer"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Byte generation",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.8",
+      "name": "Prior-bound streaming",
+      "family": "C",
+      "architecture_version": "6.3.8",
+      "predecessors": [
+        "qcenn32-v6.3.7"
+      ],
+      "successors": [
+        "qcenn32-v6.3.9"
+      ],
+      "logical_qubits": "16 per segment",
+      "objective": "Fit residuals over a fixed training four-gram prior",
+      "equation": "\\theta=\\theta_\\mathrm{prior}+\\Delta\\theta",
+      "limitations": "Include a prior-only control. Training targets informed the prior.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_stream_v638.py"
+      ],
+      "protocol": "docs/QCeNN_V638.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.8.md",
+      "tests": [
+        "tests/test_qcenn32_v638.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v638.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v638.py",
+          "train"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn32_v638.py",
+          "infer"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history. A host four-gram prior sets base rotations.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Byte generation",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn32-v6.3.9",
+      "name": "Disjoint adaptive prior",
+      "family": "C",
+      "architecture_version": "6.3.9",
+      "predecessors": [
+        "qcenn32-v6.3.8",
+        "qcenn32-v6.3.4"
+      ],
+      "successors": [],
+      "logical_qubits": "16 per segment",
+      "objective": "Exclude residual training targets from prior estimation",
+      "equation": "I_\\mathrm{prior}\\cap I_\\mathrm{residual}=\\varnothing",
+      "limitations": "Overlapping windows still limit bootstrap interpretation.",
+      "implementation": [
+        "src/qcenn_qml/qcoherent_stream_v639.py"
+      ],
+      "protocol": "docs/QCeNN_V639.md",
+      "documentation": "docs/models/qcenn32/qcenn32-v6.3.9.md",
+      "tests": [
+        "tests/test_qcenn32_v639.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn32_v639.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn32_v639.py",
+          "train"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn32_v639.py",
+          "infer"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Recurrent quantum student",
+      "classical_dependencies": "Host encodes context and optimizes angles. Conditional streaming can rebind observed history. A host four-gram prior sets base rotations.",
+      "training": "Fit exact trajectory probabilities with a classical optimizer.",
+      "tokenizer": "256 byte values",
+      "datasets": [
+        "WikiText-2"
+      ],
+      "benchmarks": [
+        "language modeling",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare with matched recurrent and count baselines at identical context lengths.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific angle arrays with configuration",
+      "generation": "Byte generation",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-laya-v0.4.0",
+      "name": "Laya typed decisions",
+      "family": "D",
+      "architecture_version": "0.4.0",
+      "predecessors": [],
+      "successors": [
+        "qcenn-laya-v0.5.0"
+      ],
+      "logical_qubits": "12 or 16 default",
+      "objective": "Restrict terminal outcomes to valid typed labels",
+      "equation": "p(y)=\\sum_m p(m)p(y\\mid m)",
+      "limitations": "Legal decisions need not agree with the teacher.",
+      "implementation": [
+        "src/qcenn_qml/laya_v040.py",
+        "src/qcenn_qml/laya_cases.py"
+      ],
+      "protocol": "docs/QCENN_LAYA_V040.md",
+      "documentation": "docs/models/laya/qcenn-laya-v0.4.0.md",
+      "tests": [
+        "tests/test_laya_v040.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_v040.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn_laya_v040.py",
+          "train"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_laya_v040.py",
+          "infer"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Typed decisions",
+      "classical_dependencies": "Feature hashing, legal-label compilation, classical fitting and decoding of terminal counts.",
+      "training": "Fit exact Born probabilities to typed labels and teacher targets.",
+      "tokenizer": "Task-local labels",
+      "datasets": [
+        "Laya typed decisions"
+      ],
+      "benchmarks": [
+        "classification",
+        "teacher agreement",
+        "resources"
+      ],
+      "baseline": "Compare with the task prior, matched classical model and teacher. Bootstrap by case.",
+      "backbone": null,
+      "teacher": "Laya teacher where supplied",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decision angles plus schema",
+      "generation": "None",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-laya-v0.5.0",
+      "name": "Laya typed revision",
+      "family": "D",
+      "architecture_version": "0.5.0",
+      "predecessors": [
+        "qcenn-laya-v0.4.0"
+      ],
+      "successors": [
+        "qcenn-laya-v0.6.0"
+      ],
+      "logical_qubits": "Memory plus output, ≤24",
+      "objective": "Test the typed decision tree with revised study controls",
+      "equation": "L=-\\sum_y t_y\\log p_y",
+      "limitations": "An additive revision retains the typed task boundary.",
+      "implementation": [
+        "src/qcenn_qml/laya_v050.py"
+      ],
+      "protocol": "docs/QCeNN_LAYA_V050.md",
+      "documentation": "docs/models/laya/qcenn-laya-v0.5.0.md",
+      "tests": [
+        "tests/test_laya_v050.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_v050.py"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn_laya_v050.py",
+          "train"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_laya_v050.py",
+          "infer"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Typed decisions",
+      "classical_dependencies": "Feature hashing, legal-label compilation, classical fitting and decoding of terminal counts.",
+      "training": "Fit exact Born probabilities to typed labels and teacher targets.",
+      "tokenizer": "Task-local labels",
+      "datasets": [
+        "Laya typed decisions"
+      ],
+      "benchmarks": [
+        "classification",
+        "teacher agreement",
+        "resources"
+      ],
+      "baseline": "Compare with the task prior, matched classical model and teacher. Bootstrap by case.",
+      "backbone": null,
+      "teacher": "Laya teacher where supplied",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decision angles plus schema",
+      "generation": "None",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-laya-v0.6.0",
+      "name": "Laya specialist",
+      "family": "D",
+      "architecture_version": "0.6.0",
+      "predecessors": [
+        "qcenn-laya-v0.5.0"
+      ],
+      "successors": [
+        "laya-fast50",
+        "laya-quantum-core"
+      ],
+      "logical_qubits": "24 in pilots",
+      "objective": "Estimate teacher agreement under small-register specialization",
+      "equation": "TV=\\frac12\\sum_y\\lvert p_y-t_y\\rvert",
+      "limitations": "Agreement alone cannot establish task correctness.",
+      "implementation": [
+        "src/qcenn_qml/laya_v060.py",
+        "src/qcenn_qml/laya_encoding.py",
+        "src/qcenn_qml/laya_pilot_data.py"
+      ],
+      "protocol": "docs/QCeNN_LAYA_V060.md",
+      "documentation": "docs/models/laya/qcenn-laya-v0.6.0.md",
+      "tests": [
+        "tests/test_laya_v060.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_v060.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-016",
+        "results/summaries/experiments.json#exp-017"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Quality gate failed",
+      "architecture": "Typed decisions",
+      "classical_dependencies": "Feature hashing, legal-label compilation, classical fitting and decoding of terminal counts.",
+      "training": "Fit exact Born probabilities to typed labels and teacher targets.",
+      "tokenizer": "Task-local labels",
+      "datasets": [
+        "Laya typed decisions"
+      ],
+      "benchmarks": [
+        "classification",
+        "teacher agreement",
+        "resources"
+      ],
+      "baseline": "Compare with the task prior, matched classical model and teacher. Bootstrap by case.",
+      "backbone": null,
+      "teacher": "Laya teacher where supplied",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decision angles plus schema",
+      "generation": "None",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "laya-fast50",
+      "name": "Laya FastEval",
+      "family": "D",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-laya-v0.6.0"
+      ],
+      "successors": [
+        "qcenn-laya-v1.0.0"
+      ],
+      "logical_qubits": "24 selected",
+      "objective": "Bind decision rotations to multiple-choice features",
+      "equation": "\\theta=W\\phi(x)",
+      "limitations": "ARC training and six evaluation tasks differ from the seven-task V8 protocol.",
+      "implementation": [
+        "src/qcenn_qml/laya_fast50.py"
+      ],
+      "protocol": "docs/LAYA_FAST50_LRZ.md",
+      "documentation": "docs/models/laya/laya-fast50.md",
+      "tests": [
+        "tests/test_laya_fast50.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_fast50.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-015"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Typed decisions",
+      "classical_dependencies": "A learned angle map consumes lexical features at inference. Host counts decide labels.",
+      "training": "Fit exact Born probabilities to typed labels and teacher targets.",
+      "tokenizer": "Task-local labels",
+      "datasets": [
+        "ARC training",
+        "Six FastEval tasks"
+      ],
+      "benchmarks": [
+        "fast50",
+        "resources"
+      ],
+      "baseline": "Compare with the task prior, matched classical model and teacher. Bootstrap by case.",
+      "backbone": null,
+      "teacher": "Laya teacher where supplied",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decision angles plus schema",
+      "generation": "None",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "laya-quantum-core",
+      "name": "Fixed-gate quantum decision core",
+      "family": "D",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-laya-v0.6.0"
+      ],
+      "successors": [
+        "qcenn-laya-v1.0.0"
+      ],
+      "logical_qubits": "24, 28 or 32",
+      "objective": "Fit gate offsets while holding the input map fixed",
+      "equation": "p_R=(1-v\\cos\\theta)/2",
+      "limitations": "Only admissible branches use this law. Classical evaluation remains tractable.",
+      "implementation": [
+        "src/qcenn_qml/laya_quantum_core.py"
+      ],
+      "protocol": "docs/LAYA_QUANTUM_CORE.md",
+      "documentation": "docs/models/laya/laya-quantum-core.md",
+      "tests": [
+        "tests/test_laya_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_quantum_core.py"
+        ],
+        "export": [
+          "python",
+          "scripts/export_laya_quantum_core.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-009",
+        "results/summaries/experiments.json#exp-010",
+        "results/summaries/experiments.json#exp-011",
+        "results/summaries/experiments.json#exp-012"
+      ],
+      "hugging_face": "vtava/QCeNN-Laya-Quantum-Core-50",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Typed decisions",
+      "classical_dependencies": "Fixed lexical encoding, simulator control and majority decoding.",
+      "training": "Fit exact Born probabilities to typed labels and teacher targets.",
+      "tokenizer": "Task-local labels",
+      "datasets": [
+        "Typed decisions",
+        "AG News",
+        "Emotion",
+        "Banking77"
+      ],
+      "benchmarks": [
+        "classification",
+        "teacher agreement",
+        "resources"
+      ],
+      "baseline": "Compare with the task prior, matched classical model and teacher. Bootstrap by case.",
+      "backbone": null,
+      "teacher": "Laya teacher where supplied",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "model.pt and per-task report.json",
+      "generation": "None",
+      "hub_revision": "6a005c8a2bd29be225f1a466b0c74d671d15877f",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-laya-v1.0.0",
+      "name": "Laya source distribution",
+      "family": "D",
+      "architecture_version": "1.0.0",
+      "predecessors": [
+        "laya-quantum-core",
+        "laya-fast50"
+      ],
+      "successors": [],
+      "logical_qubits": "24–32",
+      "objective": "Replay frozen decision bundles through the packaged CLI",
+      "equation": "\\hat y=\\arg\\max_y n_y",
+      "limitations": "Ties abstain. Installing the wheel supplies no model weights.",
+      "implementation": [
+        "packages/qcenn-laya/src/qcenn_laya/cli.py"
+      ],
+      "protocol": "packages/qcenn-laya/README.md",
+      "documentation": "docs/models/laya/qcenn-laya-v1.0.0.md",
+      "tests": [
+        "tests/test_laya_quantum_core.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_quantum_core.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": "10.5281/zenodo.25073044",
+      "implementation_status": "Archived",
+      "validation_status": "Smoke-tested",
+      "architecture": "Software release",
+      "classical_dependencies": "Fixed lexical encoding, simulator control and majority decoding.",
+      "training": "Load verified frozen exports.",
+      "tokenizer": "Task-local labels",
+      "datasets": [
+        "Typed decisions",
+        "AG News",
+        "Emotion",
+        "Banking77"
+      ],
+      "benchmarks": [
+        "classification",
+        "teacher agreement",
+        "resources"
+      ],
+      "baseline": "Compare with the task prior, matched classical model and teacher. Bootstrap by case.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "model.pt and per-task report.json",
+      "generation": "None",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v6.4",
+      "name": "Instruct residual",
+      "family": "E",
+      "architecture_version": "6.4",
+      "predecessors": [],
+      "successors": [],
+      "logical_qubits": "4 or 6",
+      "objective": "Modify final hidden states using a small expectation map",
+      "equation": "h_{out}=h+A_\\theta(h)",
+      "limitations": "KV cache and all attention layers remain classical.",
+      "implementation": [
+        "src/qcenn_qml/instruct_v640.py"
+      ],
+      "protocol": "docs/QCeNN_INSTRUCT_V640.md",
+      "documentation": "docs/models/language/qcenn-v6.4.md",
+      "tests": [
+        "tests/test_instruct_v640.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "scripts/run_qcenn_instruct_v640.py",
+          "verify"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_instruct_v640.py",
+          "generate"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn_instruct_v640.py",
+          "eval"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn_instruct_v640.py",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid residual",
+      "classical_dependencies": "A pretrained decoder provides hidden states, normalization, attention and the vocabulary head.",
+      "training": "Classical gradient fitting of a residual adapter.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Instruction splits"
+      ],
+      "benchmarks": [
+        "fast50",
+        "generation",
+        "operator parity",
+        "eval"
+      ],
+      "baseline": "Compare native generation with a matched classical residual on the same prompts.",
+      "backbone": "SmolLM2-135M-Instruct",
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Adapter state and pinned base",
+      "generation": "Backbone dependent",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v6.5",
+      "name": "Progressive decoder conversion",
+      "family": "E",
+      "architecture_version": "6.5",
+      "predecessors": [
+        "qcenn-24"
+      ],
+      "successors": [
+        "qcenn-v6.6"
+      ],
+      "logical_qubits": "6 or 8 memory + token bits + boundary flag",
+      "objective": "Match teacher boundaries before terminal vocabulary prediction",
+      "equation": "W=m+\\lceil\\log_2 V\\rceil+I_\\mathrm{boundary}",
+      "limitations": "A fixed projection loses hidden information.",
+      "implementation": [
+        "src/qcenn_qml/quantum_decoder_v650.py"
+      ],
+      "protocol": "docs/QCeNN_V650.md",
+      "documentation": "docs/models/language/qcenn-v6.5.md",
+      "tests": [
+        "tests/test_qcenn_v650.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "scripts/run_qcenn_v650.py",
+          "verify"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_v650.py",
+          "generate"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn_v650.py",
+          "eval"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn_v650.py",
+          "train"
+        ],
+        "export": [
+          "python",
+          "scripts/run_qcenn_v650.py",
+          "export"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Progressive circuit decoder",
+      "classical_dependencies": "Host tokenizes, binds prefix rotations and chooses tokens from terminal outcomes.",
+      "training": "Classical optimization of circuit angles over teacher or response targets.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Qwen calibration",
+        "chat responses"
+      ],
+      "benchmarks": [
+        "generation",
+        "fast50",
+        "operator parity",
+        "eval"
+      ],
+      "baseline": "Match the frozen teacher on the same task and record invalid outputs and abstention.",
+      "backbone": null,
+      "teacher": "Trained QCeNN-24 reference",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decoder state and run report",
+      "generation": "Host-loop tokens without a pretrained forward",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v6.6",
+      "name": "Measured chat policy",
+      "family": "E",
+      "architecture_version": "6.6",
+      "predecessors": [
+        "qcenn-v6.5"
+      ],
+      "successors": [
+        "qcenn-v6.8"
+      ],
+      "logical_qubits": "Inherited V6.5 width",
+      "objective": "Control early EOS during measured rolling generation",
+      "equation": "\\hat p_i=n_i/S",
+      "limitations": "Opening punctuation and EOS collapse can persist. Decode policy changes comparability.",
+      "implementation": [
+        "src/qcenn_qml/quantum_decoder_v650.py",
+        "scripts/run_qcenn_v660.py",
+        "scripts/refine_qcenn_v660.py"
+      ],
+      "protocol": "docs/QCeNN_V660.md",
+      "documentation": "docs/models/language/qcenn-v6.6.md",
+      "tests": [
+        "tests/test_qcenn_v660.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn_v660.py"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_v660.py",
+          "generate"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn_v660.py",
+          "eval"
+        ],
+        "train": [
+          "python",
+          "scripts/refine_qcenn_v660.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Progressive circuit decoder",
+      "classical_dependencies": "Host tokenizes, binds prefix rotations and chooses tokens from terminal outcomes.",
+      "training": "Classical optimization of circuit angles over teacher or response targets.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Qwen calibration",
+        "chat responses"
+      ],
+      "benchmarks": [
+        "generation",
+        "fast50",
+        "operator parity",
+        "eval"
+      ],
+      "baseline": "Match the frozen teacher on the same task and record invalid outputs and abstention.",
+      "backbone": null,
+      "teacher": "Trained QCeNN-24 reference",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decoder state and run report",
+      "generation": "Host-loop tokens without a pretrained forward",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v6.8",
+      "name": "Full-prefix response tree",
+      "family": "E",
+      "architecture_version": "6.8",
+      "predecessors": [
+        "qcenn-v6.6"
+      ],
+      "successors": [],
+      "logical_qubits": "25 with 6 memory",
+      "objective": "Use a base prefix tree and five history-dependent rotation banks",
+      "equation": "\\theta=\\theta_\\mathrm{tree}+\\sum_b\\Delta\\theta_b",
+      "limitations": "Full tree synthesis is exponential in output bits. Familiar replies can dominate.",
+      "implementation": [
+        "src/qcenn_qml/quantum_decoder_v680.py",
+        "scripts/refine_qcenn_v660.py"
+      ],
+      "protocol": "docs/QCeNN_V680.md",
+      "documentation": "docs/models/language/qcenn-v6.8.md",
+      "tests": [
+        "tests/test_qcenn_v680.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn_v680.py"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_v660.py",
+          "generate"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/run_qcenn_v660.py",
+          "eval"
+        ],
+        "train": [
+          "python",
+          "scripts/refine_qcenn_v660.py",
+          "--v68"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-062"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Progressive circuit decoder",
+      "classical_dependencies": "Host tokenizes, binds prefix rotations and chooses tokens from terminal outcomes.",
+      "training": "Fit complete reply targets with a training-count initialization.",
+      "tokenizer": "Qwen3.5 tokenizer",
+      "datasets": [
+        "Qwen calibration",
+        "chat responses"
+      ],
+      "benchmarks": [
+        "generation",
+        "fast50",
+        "operator parity",
+        "eval"
+      ],
+      "baseline": "Match the frozen teacher on the same task and record invalid outputs and abstention.",
+      "backbone": null,
+      "teacher": "Optional V6.6 initialization",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Decoder state and run report",
+      "generation": "Host-loop tokens without a pretrained forward",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v7.0",
+      "name": "Sequence core",
+      "family": "E",
+      "architecture_version": "7.0",
+      "predecessors": [],
+      "successors": [
+        "qcenn-v7.1",
+        "qcenn-v7.2"
+      ],
+      "logical_qubits": "24",
+      "objective": "Accumulate ordered token rotations in four coupled cells",
+      "equation": "U=U_T\\cdots U_1",
+      "limitations": "Shot noise in features can change the next token and all later tokens.",
+      "implementation": [
+        "src/qcenn_qml/quantum_core_v700.py"
+      ],
+      "protocol": "docs/QCeNN_V700.md",
+      "documentation": "docs/models/language/qcenn-v7.0.md",
+      "tests": [
+        "tests/test_qcenn_v700.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn_v700.py"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v700.sh",
+          "exact"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v700.sh",
+          "probe"
+        ],
+        "train": [
+          "bash",
+          "scripts/v700.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-063"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid sequence core",
+      "classical_dependencies": "Frozen SmolLM2 embeddings and output head surround a classical adapter and four six-wire cells.",
+      "training": "Optimize adapter and circuit parameters with exact expectations.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Definitions",
+        "chat instructions"
+      ],
+      "benchmarks": [
+        "generation",
+        "language modeling",
+        "resources"
+      ],
+      "baseline": "Compare exact and finite-shot readouts at the same seed. Separate paraphrases from new topics.",
+      "backbone": "SmolLM2-135M-Instruct embedding and head only",
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "candidate.pt and training.json",
+      "generation": "Classical vocabulary head",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v7.1",
+      "name": "Multiscale sequence core",
+      "family": "E",
+      "architecture_version": "7.1",
+      "predecessors": [
+        "qcenn-v7.0"
+      ],
+      "successors": [],
+      "logical_qubits": "24",
+      "objective": "Combine different history scales before predicting the next token",
+      "equation": "p=\\mathrm{softmax}(W_\\mathrm{head}h)",
+      "limitations": "Definition recall cannot establish topic transfer.",
+      "implementation": [
+        "src/qcenn_qml/quantum_core_v700.py",
+        "scripts/run_qcenn_v700.py"
+      ],
+      "protocol": "docs/QCeNN_V710.md",
+      "documentation": "docs/models/language/qcenn-v7.1.md",
+      "tests": [
+        "tests/test_qcenn_v700.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn_v700.py"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v710.sh",
+          "exact"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v710.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v710.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-064"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid sequence core",
+      "classical_dependencies": "Frozen SmolLM2 embeddings and output head surround a classical adapter and four six-wire cells.",
+      "training": "Optimize adapter and circuit parameters with exact expectations.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Definitions",
+        "chat instructions"
+      ],
+      "benchmarks": [
+        "generation",
+        "language modeling",
+        "resources",
+        "fast50"
+      ],
+      "baseline": "Compare exact and finite-shot readouts at the same seed. Separate paraphrases from new topics.",
+      "backbone": "SmolLM2-135M-Instruct embedding and head only",
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "candidate.pt and training.json",
+      "generation": "Classical vocabulary head",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v7.2",
+      "name": "Single MLP substitution",
+      "family": "E",
+      "architecture_version": "7.2",
+      "predecessors": [
+        "qcenn-v7.0"
+      ],
+      "successors": [],
+      "logical_qubits": "24",
+      "objective": "Replace one feed-forward branch using measured parity features",
+      "equation": "\\hat y=B\\phi_\\theta(Ax)",
+      "limitations": "Layer selection on small validation sets can overfit.",
+      "implementation": [
+        "src/qcenn_qml/quantum_mlp_v720.py"
+      ],
+      "protocol": "docs/QCeNN_V720.md",
+      "documentation": "docs/models/language/qcenn-v7.2.md",
+      "tests": [
+        "tests/test_qcenn_v720.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn_v720.py"
+        ],
+        "generate": [
+          "python",
+          "scripts/run_qcenn_v720.py",
+          "generate"
+        ],
+        "train": [
+          "python",
+          "scripts/run_qcenn_v720.py",
+          "fit"
+        ],
+        "evaluate": [
+          "python",
+          "scripts/fast_eval_qcenn_v720.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-065"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid transformer",
+      "classical_dependencies": "Original attention, other MLPs, normalization, embeddings and token head execute.",
+      "training": "Reduced-rank ridge projections around seeded angles.",
+      "tokenizer": "Base-specific BPE",
+      "datasets": [
+        "Dolly",
+        "Seven FastEval tasks"
+      ],
+      "benchmarks": [
+        "fast50",
+        "generation",
+        "language modeling"
+      ],
+      "baseline": "Compare native, matched sine features and removed MLP on the same tasks.",
+      "backbone": "SmolLM2-135M-Instruct or Qwen3-4B-Instruct-2507",
+      "teacher": "Original MLP for fitting",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Fitted MLP projections and base revision",
+      "generation": "Classical vocabulary head",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.0",
+      "name": "Quantum next-token readout",
+      "family": "F",
+      "architecture_version": "8.0",
+      "predecessors": [],
+      "successors": [
+        "qcenn-v8.1"
+      ],
+      "logical_qubits": "16",
+      "objective": "Eliminate the dense output head using an excluded binary prefix",
+      "equation": "3\\cdot 2^{14}=49152",
+      "limitations": "Greedy definition recall and sampling a full answer have different probabilities.",
+      "implementation": [
+        "src/qcenn_qml/quantum_token_v800.py"
+      ],
+      "protocol": "docs/QCeNN_V800.md",
+      "documentation": "docs/models/generative/qcenn-v8.0.md",
+      "tests": [
+        "tests/test_qcenn_v800.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_qcenn_v800.py"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v800.sh",
+          "exact"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v800.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v800.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-066"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Autoregressive token register",
+      "classical_dependencies": "Embedding lookup, angle compilation and autoregressive feedback.",
+      "training": "Next-token NLL with exact probabilities.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Definitions",
+        "Dolly",
+        "PIQA"
+      ],
+      "benchmarks": [
+        "generation",
+        "fast50",
+        "resources"
+      ],
+      "baseline": "Compare single shots with mode decoding on identical prompts.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Host-loop token measurement",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.1",
+      "name": "Masked block denoiser",
+      "family": "F",
+      "architecture_version": "8.1",
+      "predecessors": [
+        "qcenn-v8.0"
+      ],
+      "successors": [
+        "qcenn-v8.2",
+        "qcenn-v8.3"
+      ],
+      "logical_qubits": "20, 22 or 24",
+      "objective": "Predict a masked slot conditional on its neighbors and reveal time",
+      "equation": "L=-\\sum_{j\\in M}\\log p(x_j\\mid x_{\\bar M},j,\\#M)",
+      "limitations": "Separate slot queries do not measure a joint response.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v810.py",
+        "src/qcenn_qml/diffusion_data_v810.py"
+      ],
+      "protocol": "docs/QCeNN_V810.md",
+      "documentation": "docs/models/generative/qcenn-v8.1.md",
+      "tests": [
+        "tests/test_qcenn_v810.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v810.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v810.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v810.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v810.sh",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embedding lookup and angle encoding precede the circuit. The host schedules masks and decodes token IDs.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Match causal and masked objectives on split, memory, tokenizer and seed. Separate exact decoding from shot sampling.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.2",
+      "name": "Quantum pointer-generator",
+      "family": "F",
+      "architecture_version": "8.2",
+      "predecessors": [
+        "qcenn-v8.1"
+      ],
+      "successors": [],
+      "logical_qubits": "25 default",
+      "objective": "Let a selector copy a token or invoke the generative route",
+      "equation": "p(y)=p_g p_g(y)+\\sum_{j:x_j=y}p_j",
+      "limitations": "Pointer coverage is bounded by the history table.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v820.py"
+      ],
+      "protocol": "docs/QCeNN_V820.md",
+      "documentation": "docs/models/generative/qcenn-v8.2.md",
+      "tests": [
+        "tests/test_qcenn_v820.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v820.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v820.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v820.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v820.sh",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embedding lookup and angle encoding precede the circuit. The host schedules masks and decodes token IDs.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Match causal and masked objectives on split, memory, tokenizer and seed. Separate exact decoding from shot sampling.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.3",
+      "name": "Position-conditioned diffusion",
+      "family": "F",
+      "architecture_version": "8.3",
+      "predecessors": [
+        "qcenn-v8.1"
+      ],
+      "successors": [
+        "qcenn-v8.4",
+        "qcenn-v8.5"
+      ],
+      "logical_qubits": "20 or 24 in grid",
+      "objective": "Distinguish source order by weighting rotations by position",
+      "equation": "\\theta_j=\\sum_i w_{ji}f(x_i)+b_j",
+      "limitations": "A leading space changes BPE targets and thus exact match.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v830.py",
+        "scripts/run_qcenn_v810.py"
+      ],
+      "protocol": "docs/QCeNN_V830.md",
+      "documentation": "docs/models/generative/qcenn-v8.3.md",
+      "tests": [
+        "tests/test_qcenn_v830.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v830.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v830.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v830.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v830.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-067",
+        "results/summaries/experiments.json#exp-068"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embedding lookup and angle encoding precede the circuit. The host schedules masks and decodes token IDs.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Match causal and masked objectives on split, memory, tokenizer and seed. Separate exact decoding from shot sampling.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.4",
+      "name": "Hierarchical vocabulary",
+      "family": "F",
+      "architecture_version": "8.4",
+      "predecessors": [
+        "qcenn-v8.3"
+      ],
+      "successors": [],
+      "logical_qubits": "20, 22 or 24",
+      "objective": "Test whether a semantic codebook improves conditional generation",
+      "equation": "p(y)=\\sum_r p(r)p(c(y)\\mid r)",
+      "limitations": "A bijection preserves vocabulary size but does not guarantee coherent answers.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v840.py"
+      ],
+      "protocol": "docs/QCeNN_V840.md",
+      "documentation": "docs/models/generative/qcenn-v8.4.md",
+      "tests": [
+        "tests/test_qcenn_v840.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v840.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v840.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v840.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v840.sh",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embedding lookup and angle encoding precede the circuit. The host schedules masks and decodes token IDs.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Use the matched control and shuffled or question-blind prompts. Compare before and after distillation.",
+      "backbone": null,
+      "teacher": "SmolLM2-135M-Instruct optional offline distillation",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.5",
+      "name": "Coherent source address",
+      "family": "F",
+      "architecture_version": "8.5",
+      "predecessors": [
+        "qcenn-v8.3"
+      ],
+      "successors": [
+        "qcenn-v8.6"
+      ],
+      "logical_qubits": "20 or 24",
+      "objective": "Separate free generation and coherent address-based copying",
+      "equation": "p(y)=p_0p_\\mathrm{free}(y)+\\sum_{d:x_d=y}p_d",
+      "limitations": "Prompt order can be memorized despite perfect composition scores.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v850.py"
+      ],
+      "protocol": "docs/QCeNN_V850.md",
+      "documentation": "docs/models/generative/qcenn-v8.5.md",
+      "tests": [
+        "tests/test_qcenn_v850.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v850.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v850.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v850.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v850.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-069",
+        "results/summaries/experiments.json#exp-070",
+        "results/summaries/experiments.json#exp-071",
+        "results/summaries/experiments.json#exp-072",
+        "results/summaries/experiments.json#exp-073",
+        "results/summaries/experiments.json#exp-074"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embedding lookup and angle encoding precede the circuit. The host schedules masks and decodes token IDs.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Match causal and masked objectives on split, memory, tokenizer and seed. Separate exact decoding from shot sampling.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.6",
+      "name": "Recurrent denoiser",
+      "family": "F",
+      "architecture_version": "8.6",
+      "predecessors": [
+        "qcenn-v8.5"
+      ],
+      "successors": [
+        "qcenn-v8.7"
+      ],
+      "logical_qubits": "20, 24 or 28",
+      "objective": "Preserve chunk order in four-wire cells without a reset",
+      "equation": "\\psi_{c+1}=U_c(x_c)\\psi_c",
+      "limitations": "The default verifier exports rather than simulates the widest circuits.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v860.py"
+      ],
+      "protocol": "docs/QCeNN_V860.md",
+      "documentation": "docs/models/generative/qcenn-v8.6.md",
+      "tests": [
+        "tests/test_qcenn_v860.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v860.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v860.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v860.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v860.sh",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embedding lookup and angle encoding precede the circuit. The host schedules masks and decodes token IDs.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Use the matched control and shuffled or question-blind prompts. Compare before and after distillation.",
+      "backbone": null,
+      "teacher": "SmolLM2-135M-Instruct optional offline distillation",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.6-sentences",
+      "name": "Bounded sentence specialist",
+      "family": "F",
+      "architecture_version": "8.6",
+      "predecessors": [],
+      "successors": [
+        "qcenn-v8.7"
+      ],
+      "logical_qubits": "8",
+      "objective": "Learn masked addresses for short English answers",
+      "equation": "p(a)=\\sum_{r=0}^3 p(r)p(a\\mid r)",
+      "limitations": "Slot alphabets contain at most 50 training tokens. Unseen prompt pieces may be ignored.",
+      "implementation": [
+        "src/qcenn_qml/sentence_v860.py",
+        "examples/v860_sentence_data.py"
+      ],
+      "protocol": "docs/QCeNN_V860_Sentences.md",
+      "documentation": "docs/models/generative/qcenn-v8.6-sentences.md",
+      "tests": [
+        "tests/test_sentence_v860.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v860_sentence.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v860_sentence.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v860_sentence.sh",
+          "evaluate"
+        ],
+        "train": [
+          "bash",
+          "scripts/v860_sentence.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-075",
+        "results/summaries/experiments.json#exp-076"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Measured-simulator-validated",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Learned token-angle tables, mask schedule and address decoding.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE mapped to per-slot addresses",
+      "datasets": [
+        "Synthetic English sentences"
+      ],
+      "benchmarks": [
+        "generation",
+        "operator parity"
+      ],
+      "baseline": "Separate novel combinations, paraphrases and transfer. Compare mode with 1 and 256 shots.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Bounded addresses",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.7",
+      "name": "Four-cell denoiser",
+      "family": "F",
+      "architecture_version": "8.7",
+      "predecessors": [
+        "qcenn-v8.6-sentences",
+        "qcenn-v8.6"
+      ],
+      "successors": [
+        "qcenn-v8.8",
+        "qcenn-v8.9-quantum-first"
+      ],
+      "logical_qubits": "32",
+      "objective": "Recover unrestricted native token IDs from contextual memory",
+      "equation": "W=8+4+4+16",
+      "limitations": "The selected quantum model ties its dephased control on the combined panel and fails open QA.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v870.py"
+      ],
+      "protocol": "docs/QCeNN_V870.md",
+      "documentation": "docs/models/generative/qcenn-v8.7.md",
+      "tests": [
+        "tests/test_qcenn_v870.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v870.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v870.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v870.sh",
+          "evaluate"
+        ],
+        "train": [
+          "bash",
+          "scripts/v870.sh",
+          "train"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-077",
+        "results/summaries/experiments.json#exp-078",
+        "results/summaries/experiments.json#exp-079",
+        "results/summaries/experiments.json#exp-080",
+        "results/summaries/experiments.json#exp-081",
+        "results/summaries/experiments.json#exp-082",
+        "results/summaries/experiments.json#exp-083",
+        "results/summaries/experiments.json#exp-084",
+        "results/summaries/experiments.json#exp-085",
+        "results/summaries/experiments.json#exp-086"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Measured-simulator-validated",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Token-ID features, learned angle tables, masking and decoding. No pretrained LM forward.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Synthetic English sentences",
+        "Dolly open QA"
+      ],
+      "benchmarks": [
+        "generation",
+        "operator parity"
+      ],
+      "baseline": "Dephased and direct controls across three seeds. Keep transfer and open QA separate.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.8",
+      "name": "Qwen-guided reranking",
+      "family": "F",
+      "architecture_version": "8.8",
+      "predecessors": [
+        "qcenn-v8.7"
+      ],
+      "successors": [],
+      "logical_qubits": "32 per scorer",
+      "objective": "Correct mean Qwen scores with bounded masked-token evidence",
+      "equation": "s=q+0.1\\tanh(2(e_\\mathrm{prompt}-e_\\mathrm{blind}))",
+      "limitations": "The scorer cannot introduce answers that Qwen never proposed.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v880.py",
+        "scripts/v880_qwen.py"
+      ],
+      "protocol": "docs/QCeNN_V880.md",
+      "documentation": "docs/models/generative/qcenn-v8.8.md",
+      "tests": [
+        "tests/test_qcenn_v880.py",
+        "tests/test_publish_v880.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v880.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v880.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v880.sh",
+          "fast50"
+        ],
+        "export": [
+          "bash",
+          "scripts/v880.sh",
+          "check"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-013",
+        "results/summaries/experiments.json#exp-014",
+        "results/summaries/experiments.json#exp-087",
+        "results/summaries/experiments.json#exp-088"
+      ],
+      "hugging_face": "vtava/QCeNN-V8.8",
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Hybrid candidate reranker",
+      "classical_dependencies": "Qwen generates and scores candidates. The host combines mean scores and selects the winner.",
+      "training": "Freeze Qwen and a V8.7 quantum checkpoint. No additional fitting.",
+      "tokenizer": "Qwen for proposals and SmolLM2 for scoring",
+      "datasets": [
+        "Seven FastEval tasks",
+        "Open prompts"
+      ],
+      "benchmarks": [
+        "fast50",
+        "generation",
+        "operator parity"
+      ],
+      "baseline": "Compare Qwen, hybrid, blind and shuffled scores within each scoring mode.",
+      "backbone": "Qwen3.5-0.8B",
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Two local snapshots, config.json or exported safetensors",
+      "generation": "Requires Qwen proposals",
+      "hub_revision": "e85607efc956fe06af8e7110fcddd6a8043e38a9",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.9-hybrid",
+      "name": "Quality-first MLP mixing",
+      "family": "F",
+      "architecture_version": "8.9",
+      "predecessors": [],
+      "successors": [],
+      "logical_qubits": "4 or 6 per branch",
+      "objective": "Preserve language quality during partial internal MLP substitution",
+      "equation": "y=(1-\\alpha)f(x)+\\alpha g_\\theta(x)",
+      "limitations": "A mixing weight is not a FLOP reduction or a fraction of converted weights.",
+      "implementation": [
+        "src/qcenn_qml/hybrid_v890.py"
+      ],
+      "protocol": "docs/QCeNN_V890.md",
+      "documentation": "docs/models/generative/qcenn-v8.9-hybrid.md",
+      "tests": [
+        "tests/test_qcenn_v890.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v890.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v890.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v890.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v890.sh",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Hybrid transformer",
+      "classical_dependencies": "Full pretrained attention, native MLP path, trainable projections and vocabulary head remain.",
+      "training": "Distill the frozen decoder into trainable residual branches with teacher KL.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Dolly",
+        "Seven FastEval tasks"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Use untouched, matched classical and removed-branch controls with identical prompts.",
+      "backbone": "SmolLM2-135M-Instruct",
+      "teacher": "SmolLM2-135M-Instruct",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Requires pretrained decoder",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "qcenn-v8.9-quantum-first",
+      "name": "Quantum-first token readout",
+      "family": "F",
+      "architecture_version": "8.9",
+      "predecessors": [
+        "qcenn-v8.7"
+      ],
+      "successors": [],
+      "logical_qubits": "32",
+      "objective": "Condition native token rotations on all hidden wires and preceding output digits",
+      "equation": "p(y)=\\sum_h p(h)p(y_1\\mid h)\\prod_{k=2}^4p(y_k\\mid h,y_{k-1})",
+      "limitations": "A 16-wire vocabulary can represent an ID without learning its meaning. No validated open-QA improvement yet.",
+      "implementation": [
+        "src/qcenn_qml/quantum_diffusion_v890.py"
+      ],
+      "protocol": "docs/QCeNN_V890_QUANTUM_FIRST.md",
+      "documentation": "docs/models/generative/qcenn-v8.9-quantum-first.md",
+      "tests": [
+        "tests/test_qcenn_v890_quantum.py"
+      ],
+      "commands": {
+        "verify": [
+          "bash",
+          "scripts/v890_quantum.sh",
+          "verify"
+        ],
+        "generate": [
+          "bash",
+          "scripts/v890_quantum.sh",
+          "generate"
+        ],
+        "evaluate": [
+          "bash",
+          "scripts/v890_quantum.sh",
+          "fast50"
+        ],
+        "train": [
+          "bash",
+          "scripts/v890_quantum.sh",
+          "train"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Incomplete",
+      "architecture": "Masked token circuit",
+      "classical_dependencies": "Frozen input embeddings, token-local affine preparation, prior, optimization, mask scheduling and simulator execution. No classical LM or dense token head at inference.",
+      "training": "Classical differentiation through exact probabilities on masked slots.",
+      "tokenizer": "SmolLM2 BPE, 49,152 IDs",
+      "datasets": [
+        "Grouped pairs",
+        "Dolly instructions"
+      ],
+      "benchmarks": [
+        "heldout",
+        "fast50",
+        "generation",
+        "resources"
+      ],
+      "baseline": "Compare linked and independent readouts, prior-only and conditioning controls on identical prompts.",
+      "backbone": null,
+      "teacher": "SmolLM2-135M-Instruct optional offline distillation",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Run-specific tensor state, tokenizer and training.json",
+      "generation": "Token register with host scheduling",
+      "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    }
+  ]
+}
