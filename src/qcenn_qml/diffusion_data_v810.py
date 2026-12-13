@@ -28,12 +28,12 @@ def prompt_ids(tok,prompt):
     text=tok.apply_chat_template([{"role":"user","content":prompt}],tokenize=False,add_generation_prompt=True)
     return tok.encode(text,add_special_tokens=False)
 
-def make_blocks(rows,tok,context,block,max_answer):
+def make_blocks(rows,tok,context,block,max_answer,*,answer_space=False):
     """Fixed-length windows, one EOS only for complete responses; no forced EOS."""
     x=[]; gold=[]; source=[]; truncated=0
     for i,(prompt,answer) in enumerate(rows):
         p=prompt_ids(tok,prompt)
-        tokens=tok.encode(answer,add_special_tokens=False)
+        tokens=tok.encode((" " if answer_space else "")+answer,add_special_tokens=False)
         if tok.eos_token_id in tokens: raise ValueError("Embedded EOS in answer")
         complete=len(tokens)+1<=max_answer
         if complete: tokens=tokens+[tok.eos_token_id]

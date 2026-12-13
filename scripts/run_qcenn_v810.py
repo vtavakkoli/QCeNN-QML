@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train, sample, and evaluate V8.1 without a classical language model."""
+"""Train, sample, and evaluate V8.1, V8.3 or V8.5 without a classical language model."""
 import argparse, hashlib, json, math, os, random, shutil, time
 from pathlib import Path
 import torch
@@ -35,8 +35,12 @@ def prepare(a):
     embedding,weight_path=input_weights(a)
     tok=AutoTokenizer.from_pretrained(a.model,revision=a.revision,trust_remote_code=False)
     if len(tok)!=len(embedding) or tok.eos_token_id is None: raise RuntimeError("Tokenizer/embedding mismatch")
-    rows=split_rows(source,a.examples,a.validation,a.test_examples,a.seed)
-    data={name:make_blocks(part,tok,a.context,a.block,a.max_answer) for name,part in rows.items()}
+    if getattr(a, "grouped_composition", False):
+        from run_qcenn_v820 import grouped_composition_split
+        rows = grouped_composition_split(source, a.examples, a.validation, a.test_examples)
+    else:
+        rows = split_rows(source,a.examples,a.validation,a.test_examples,a.seed)
+    data={name:make_blocks(part,tok,a.context,a.block,a.max_answer,answer_space=getattr(a,"answer_space",False)) for name,part in rows.items()}
     for name,d in data.items():
         valid=d["answer"]>=0
         if not bool(valid.any()) or bool((d["answer"][valid]>=len(embedding)).any()) or bool((d["prompt"]>=len(embedding)).any()): raise RuntimeError("Invalid prepared tokens")
@@ -53,11 +57,16 @@ def prepare(a):
       "split":split,"statistics":{k:{"blocks":len(d["answer"]),"targets":int((d["answer"]>=0).sum()),
          "eos_targets":int((d["answer"]==tok.eos_token_id).sum()),"truncated_answers":d["truncated_answers"]} for k,d in data.items()},
       "files":files_hash(out)}
+    if getattr(a, "grouped_composition", False):
+        report["grouped_composition"] = True
+    if getattr(a, "answer_space", False):
+        report["answer_space"] = True
+        report["version"] = "qcenn-v8.3.0"
     write(out/"cache.json",report)
 
 def cache_load(root,include_test=False):
     meta=read(root/"cache.json")
-    if meta["version"]!=VERSION: raise RuntimeError("Wrong cache version")
+    if meta["version"] not in (VERSION,"qcenn-v8.2.0","qcenn-v8.3.0","qcenn-v8.4.0"): raise RuntimeError("Wrong cache version")
     check_files(root,meta["files"])
     data=torch.load(root/"data.pt",map_location="cpu",weights_only=True)
     embedding=torch.load(root/"embedding.pt",map_location="cpu",weights_only=True)
@@ -87,22 +96,49 @@ def validation(model,d,ix,batch,seed):
     values["targets"]=len(ix)
     return values
 
+def architecture(version):
+    if version == VERSION:
+        return QuantumDenoiser
+    from qcenn_qml.quantum_diffusion_v830 import PositionDenoiser, VERSION as V830
+    if version == V830:
+        return PositionDenoiser
+    from qcenn_qml.quantum_diffusion_v850 import AddressDenoiser, VERSION as V850
+    if version == V850:
+        return AddressDenoiser
+    raise ValueError("Unknown denoiser version")
+
+
 def train(a,rank=0,world=1):
     if rank==0: a.run.mkdir(parents=True,exist_ok=False)
     if world>1: dist.barrier()
     start=time.monotonic(); meta,data,embedding=cache_load(a.cache)
     config=dict(context=meta["context"],block=meta["block"],memory=a.memory,layers=a.layers,controls=a.controls,passes=a.passes,entangle=not a.no_ring,recent=a.recent)
-    model=QuantumDenoiser(embedding,**config).to(a.device)
+    version = getattr(a, "architecture", VERSION)
+    if version == "qcenn-v8.5.0":
+        config = dict(context=meta["context"], block=meta["block"], memory=a.memory,
+                      controls=a.controls, eos=meta["eos"], copy=not a.no_copy)
+    elif version != VERSION:
+        config.pop("recent")
+        config.pop("passes")
+        config["direct"] = not a.no_direct
+        config["routed"] = a.routed
+    if (meta.get("answer_space") or meta["version"]!=VERSION) and version == VERSION:
+        raise ValueError("The alternate answer format requires V8.3")
+    label = {"qcenn-v8.5.0":"V85", "qcenn-v8.3.0":"V83", VERSION:"V81"}[version]
+    model=architecture(version)(embedding,**config).to(a.device)
     wrapped=DistributedDataParallel(model,device_ids=[torch.cuda.current_device()] if a.device.startswith("cuda") else None,broadcast_buffers=False) if world>1 else model
     train_data=move(data["train"],a.device); index=target_index(train_data)
     if rank==0:
         vd=move(data["validation"],a.device); vi=subset_index(vd,a.validation_targets,meta["seed"]+9000)
         shutil.copytree(a.cache/"tokenizer",a.run/"tokenizer")
-        report=dict(version=VERSION,status="RUNNING",config=config,mode=a.mode,args=vars(a),
+        report=dict(version=version,status="RUNNING",config=config,mode=a.mode,args=vars(a),
           cache_sha256=sha(a.cache/"cache.json"),dataset_sha256=meta["dataset_sha256"],world_size=world,
           logical_qubits=model.qubits,global_batch=a.batch*world,parameters=sum(p.numel() for p in model.parameters()),
           parameter_groups={k:v.numel() for k,v in model.named_parameters()},train_targets=len(index),
           tokenizer_sha256=files_hash(a.run/"tokenizer"),history=[],validation_seed=meta["seed"]+9000,training_engine="classical exact differentiable quantum contraction")
+        if version != VERSION:
+            report["answer_space"] = meta.get("answer_space", False)
+            report["split_statistics"] = meta["statistics"]
         best=math.inf
         def check(step):
             nonlocal best
@@ -112,7 +148,7 @@ def train(a,rank=0,world=1):
                 best=v["selection_nll"]; report["best_step"]=step; report["best_validation"]=v
                 save(a.run/"candidate.pt",model.state_dict()); report["checkpoint_sha256"]=sha(a.run/"candidate.pt")
             report["history"].append(v); write(a.run/"training.json",report); model.train()
-            print("V81_VALIDATION",a.mode,a.memory,step,v,flush=True)
+            print(label+"_VALIDATION",a.mode,a.memory,step,v,flush=True)
         check(0)
     if world>1: dist.barrier()
     opt=torch.optim.AdamW(model.parameters(),lr=a.lr)
@@ -128,7 +164,7 @@ def train(a,rank=0,world=1):
         loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)
         opt.step(); sched.step()
         if rank==0 and (step==1 or step%a.log_every==0):
-            print("V81_STEP",a.mode,a.memory,step,float(loss.detach()),"seconds",time.monotonic()-start,flush=True)
+            print(label+"_STEP",a.mode,a.memory,step,float(loss.detach()),"seconds",time.monotonic()-start,flush=True)
         if step%a.eval_interval==0 or step==a.steps:
             if rank==0: check(step)
             if world>1: dist.barrier()
@@ -136,16 +172,17 @@ def train(a,rank=0,world=1):
         report.update(status="COMPLETE_CANDIDATE",validation_improved=best<report["history"][0]["selection_nll"],
             training_seconds=time.monotonic()-start,steps_completed=a.steps)
         write(a.run/"training.json",report)
-        print("V81_FINISH",a.mode,a.memory,best,flush=True)
+        print(label+"_FINISH",a.mode,a.memory,best,flush=True)
 
 def restore(run,device):
     from transformers import AutoTokenizer
     r=read(run/"training.json")
-    if r["version"]!=VERSION or r["status"]!="COMPLETE_CANDIDATE" or sha(run/"candidate.pt")!=r["checkpoint_sha256"]: raise RuntimeError("Incomplete/wrong checkpoint")
+    if r["status"]!="COMPLETE_CANDIDATE" or sha(run/"candidate.pt")!=r["checkpoint_sha256"]: raise RuntimeError("Incomplete/wrong checkpoint")
     check_files(run/"tokenizer",r["tokenizer_sha256"])
     ck=torch.load(run/"candidate.pt",map_location="cpu",weights_only=True)
-    m=QuantumDenoiser(ck["embedding"],**r["config"])
+    m=architecture(r["version"])(ck["embedding"],**r["config"])
     m.load_state_dict(ck,strict=True); m=m.to(device).bind()
+    m.answer_space = r.get("answer_space", False)
     tok=AutoTokenizer.from_pretrained(run/"tokenizer",local_files_only=True,trust_remote_code=False)
     if len(tok)!=m.vocab: raise RuntimeError("Tokenizer mismatch")
     return m,tok,r
@@ -230,7 +267,7 @@ def generate(m,tok,prompt,a,mode):
 
 @torch.no_grad()
 def score(m,tok,prefix,answer,batch,bidirectional=False):
-    tokens=tok.encode(answer,add_special_tokens=False)
+    tokens=tok.encode((" " if getattr(m,"answer_space",False) else "")+answer,add_special_tokens=False)
     if not tokens: raise ValueError("Empty option")
     rows=[]; pos=[]; gold=[]
     for offset in range(0,len(tokens),m.block):
@@ -266,7 +303,7 @@ def fast50(a):
         if (i+1)%10==0: print("FAST_EVAL",a.task,i+1,len(items),flush=True)
     n=len(rows)
     def acc(k): return sum(x[k]==x["gold"] for x in rows)/n
-    write(a.output or a.run/("fast50-"+a.task+".json"),dict(version=VERSION,status="COMPLETE_DIAGNOSTIC",task=a.task,manifest=manifest,
+    write(a.output or a.run/("fast50-"+a.task+".json"),dict(version=r["version"],status="COMPLETE_DIAGNOSTIC",task=a.task,manifest=manifest,
         checkpoint_sha256=r["checkpoint_sha256"],n=n,accuracy=acc("prediction"),denoise_accuracy=acc("denoise_prediction"),
         blind_accuracy=acc("blind_prediction"),random_choice_baseline=sum(1/len(x["scores"]) for x in rows)/n,
         truncated=sum(x["prefix_truncated"] for x in rows),score="mean causal answer token log probability (primary); bidirectional pseudo-log likelihood (secondary)",rows=rows))
@@ -285,7 +322,7 @@ def probe(a):
         v.update(topic=k,reference=ref,known=k in DEFINITIONS,exact=v["text"].strip()==ref and v["finish"]=="eos",
            repeats_known=k in unseen and v["text"].strip() in DEFINITIONS.values())
         rows.append(v); print(k,repr(v["text"]),flush=True)
-    write(a.output or a.run/"probe.json",dict(version=VERSION,checkpoint_sha256=r["checkpoint_sha256"],rows=rows,
+    write(a.output or a.run/"probe.json",dict(version=r["version"],checkpoint_sha256=r["checkpoint_sha256"],rows=rows,
        known_exact=sum(x["exact"] for x in rows if x["known"]),unseen_exact=sum(x["exact"] for x in rows if not x["known"]),
        unseen_repeating_known=sum(x["repeats_known"] for x in rows),note="Unseen facts are not inferable from definitions training; exact text is not semantic grading."))
     print("PROBE_DONE",sum(x["exact"] for x in rows if x["known"]),sum(x["repeats_known"] for x in rows),flush=True)
@@ -300,8 +337,21 @@ def heldout(a):
     for prompt,ref in read(a.cache/"test-prompts.json")[:a.test_generations]:
         x=generate(m,tok,prompt,a,a.decode_mode or r["mode"])
         x.update(reference=ref,exact=x["text"].strip()==ref.strip() and x["finish"]=="eos")
+        if r["version"] != VERSION:
+            expected = tok.encode((" " if r.get("answer_space") else "") + ref, add_special_tokens=False)
+            x["token_exact"] = x["output_ids"] == expected and x["finish"] == "eos"
         rows.append(x); print("HELDOUT",repr(x["text"]),flush=True)
-    write(a.output or a.run/"heldout.json",dict(version=VERSION,checkpoint_sha256=r["checkpoint_sha256"],metrics=v,
+    extra = {}
+    if r["version"] != VERSION:
+        extra = dict(engine=a.engine, seed=a.seed, rounds=a.rounds, refine=a.refine,
+                     answer_space=r.get("answer_space", False),
+                     token_exact_matches=sum(x["token_exact"] for x in rows))
+        if meta.get("grouped_composition"):
+            extra["by_instruction"] = {}
+            for name in ("order", "reverse"):
+                part = [x for x in rows if ("in reverse order:" in x["prompt"]) == (name == "reverse")]
+                extra["by_instruction"][name] = dict(n=len(part), correct=sum(x["token_exact"] for x in part))
+    write(a.output or a.run/"heldout.json",dict(version=r["version"],checkpoint_sha256=r["checkpoint_sha256"],metrics=v,**extra,
       exact_matches=sum(x["exact"] for x in rows),generation_count=len(rows),rows=rows))
 
 def verify(a):
@@ -328,14 +378,20 @@ def verify(a):
     qc=m.circuit(x,p); qpath=path.with_suffix(".qpy")
     qpath.parent.mkdir(parents=True,exist_ok=True)
     with qpath.open("wb") as f: qpy.dump(qc,f)
-    write(path,dict(version=VERSION,checkpoint_sha256=r["checkpoint_sha256"],status="COMPLETE",
+    write(path,dict(version=r["version"],checkpoint_sha256=r["checkpoint_sha256"],status="COMPLETE",prompt=a.prompt,
        full_circuit_executed=True,agreement=prefix<=tv_threshold and suffix<=tv_threshold and bit_error<=threshold,
        prefix_tv=prefix,suffix_tv=suffix,max_bit_error=bit_error,bit_threshold=threshold,tv_threshold=tv_threshold,
        reference_shots=len(ys),qpy_sha256=sha(qpath),invalid_shots=0,physical_qpu=False,token=token,**record))
-    print("V81_VERIFY",m.qubits,prefix,suffix,bit_error,flush=True)
+    print({"qcenn-v8.5.0":"V85_VERIFY","qcenn-v8.3.0":"V83_VERIFY",VERSION:"V81_VERIFY"}[r["version"]],m.qubits,prefix,suffix,bit_error,flush=True)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("action",choices=("prepare","train","generate","probe","heldout","fast50","verify"))
+    p.add_argument("--no-copy", action="store_true", help="V8.5 generator-only control")
+    p.add_argument("--routed", action="store_true", help="Control two token rotation banks with a memory bit")
+    p.add_argument("--grouped-composition", action="store_true")
+    p.add_argument("--answer-space", action="store_true", help="Prepare a separate cache with a space before each answer")
+    p.add_argument("--architecture", choices=(VERSION,"qcenn-v8.3.0","qcenn-v8.5.0"), default=VERSION)
+    p.add_argument("--no-direct", action="store_true", help="V8.3 memory-only ablation")
     p.add_argument("--cache",type=Path); p.add_argument("--run",type=Path); p.add_argument("--chat-file",type=Path)
     p.add_argument("--model",default=MODEL); p.add_argument("--revision",default=REV); p.add_argument("--device",default="cpu")
     p.add_argument("--threads",type=int,default=4); p.add_argument("--seed",type=int,default=810); p.add_argument("--mode",choices=("ar","diffusion"),default="diffusion")
@@ -349,7 +405,20 @@ def main():
     p.add_argument("--aer-device",choices=("CPU","GPU"),default="CPU"); p.add_argument("--aer-memory-mb",type=int,default=4096)
     p.add_argument("--task",choices=TASKS,default="piqa"); p.add_argument("--prompt",default="Explain quantum computing in simple words.")
     a=p.parse_args()
-    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine","no_ring") and isinstance(v,(int,float))): p.error("Invalid sizes")
+    if a.grouped_composition and (a.action!="prepare" or not a.chat_file):
+        p.error("Grouped composition requires prepare with a grouped JSONL file")
+    if a.no_copy and (a.action!="train" or a.architecture!="qcenn-v8.5.0"):
+        p.error("--no-copy requires V8.5 training")
+    if a.architecture=="qcenn-v8.5.0" and (a.routed or a.no_direct or a.no_ring or a.layers!=1):
+        p.error("V8.5 uses one address tree. Set --layers 1 and omit V8.3 routing options.")
+    if a.routed and (a.action!="train" or a.architecture==VERSION or a.no_direct):
+        p.error("--routed requires V8.3 training with direct gates")
+    if a.answer_space and a.action!="prepare": p.error("--answer-space is a cache preparation option")
+    if a.no_direct and (a.action!="train" or a.architecture==VERSION):
+        p.error("--no-direct requires V8.3 training")
+    if a.architecture!=VERSION and (a.recent!=8 or a.passes!=1):
+        p.error("--recent and --passes belong to V8.1")
+    if a.seed<0 or a.refine<0 or any(not 0<v<math.inf for k,v in vars(a).items() if k not in ("seed","refine") and type(v) in (int,float)): p.error("Invalid sizes")
     if a.action in ("prepare","train","heldout") and not a.cache: p.error("--cache required")
     if a.action!="prepare" and not a.run: p.error("--run required")
     if a.aer_memory_mb<256: p.error("Aer memory budget too small")

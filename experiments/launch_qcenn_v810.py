@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LRZ V8.1: matched AR/diffusion experiments on leased GPUs, then frozen evaluation."""
+"""LRZ V8.1 / V8.3 / V8.5: matched AR/diffusion experiments on leased GPUs, then frozen evaluation."""
 import argparse, json, math, os, signal, subprocess, sys, time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -12,6 +12,10 @@ def write(p,x):
     p=Path(p); t=p.with_suffix(".tmp"); t.write_text(json.dumps(x,indent=2,allow_nan=False)+"\n"); t.replace(p)
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--no-copy",action="store_true")
+    p.add_argument("--routed",action="store_true")
+    p.add_argument("--cpu-workers", type=int, default=0, help="CPU trials instead of GPU allocation")
+    p.add_argument("--architecture", choices=("qcenn-v8.1.0","qcenn-v8.3.0","qcenn-v8.5.0"), default="qcenn-v8.1.0")
     p.add_argument("--root",type=Path,required=True); p.add_argument("--cache",type=Path,required=True)
     p.add_argument("--gpus",type=int,default=8); p.add_argument("--cpus",type=int,default=320)
     p.add_argument("--memory",type=int,nargs="+",default=[4,8]); p.add_argument("--seeds",type=int,nargs="+",default=[810,811])
@@ -28,6 +32,9 @@ def main():
     p.add_argument("--new-tokens",type=int,default=32); p.add_argument("--rounds",type=int,default=4)
     p.add_argument("--min-heldout-exact",type=float,help="Optional post-selection composition gate; not for open-ended chat")
     a=p.parse_args()
+    if not 0 <= a.cpu_workers <= 8 or (a.cpu_workers and a.scale):
+        p.error("CPU comparison takes 1-8 workers and does not run DDP")
+    workers = a.cpu_workers or a.gpus
     if not 1<=a.gpus<=8 or not a.memory or any(not 3<=q<=8 for q in a.memory) or len(set(a.memory))!=len(a.memory) or len(set(a.seeds))!=len(a.seeds) or min(a.seeds)<0:
         p.error("Invalid resource or trial grid")
     if min(a.cpus,a.steps,a.batch,a.layers,a.controls,a.passes,a.recent,a.eval_interval,a.validation_targets,a.test_generations,a.timeout,a.total_timeout,a.verify_timeout,a.verify_threads,a.limit,a.new_tokens,a.rounds)<1 or not 0<a.lr<1:
@@ -35,9 +42,18 @@ def main():
     if a.min_heldout_exact is not None and not 0<=a.min_heldout_exact<=1: p.error("Invalid quality threshold")
     if a.scale and (len(a.memory)!=1 or len(a.seeds)!=1): p.error("--scale requires one --memory and one --seeds value")
     root=a.root.resolve(); cache=a.cache.resolve(); meta=read(cache/"cache.json")
-    if meta["version"]!="qcenn-v8.1.0": raise RuntimeError("Wrong prepared cache")
+    if a.architecture=="qcenn-v8.1.0" and (a.routed or meta.get("answer_space") or meta["version"]!="qcenn-v8.1.0"):
+        p.error("V8.1 requires its original settings and cache")
+    if meta["version"] not in ("qcenn-v8.1.0","qcenn-v8.2.0","qcenn-v8.3.0","qcenn-v8.4.0"):
+        raise RuntimeError("Wrong prepared cache")
+    if a.no_copy and a.architecture!="qcenn-v8.5.0":
+        p.error("--no-copy requires V8.5")
+    if a.architecture=="qcenn-v8.5.0" and (a.layers!=1 or a.routed or a.controls>3):
+        p.error("V8.5 needs --layers 1, at most three prefix controls and no --routed")
+    if a.architecture!="qcenn-v8.1.0" and a.min_heldout_exact is not None and a.test_generations<len(meta["split"]["test"]):
+        p.error("For an exact-match gate set --test-generations to at least the full test size")
     cpus=sorted(os.sched_getaffinity(0))[:a.cpus]
-    if len(cpus)<a.gpus: raise RuntimeError("Insufficient allocated CPU slots")
+    if len(cpus)<workers: raise RuntimeError("Insufficient allocated CPU slots")
     leases=[]; running=[]; report=None; start=time.monotonic(); deadline=start+a.total_timeout
     def interrupt(sig,frame): raise KeyboardInterrupt("Signal "+str(sig))
     for sig in (signal.SIGTERM,signal.SIGINT): signal.signal(sig,interrupt)
@@ -50,18 +66,24 @@ def main():
             except subprocess.TimeoutExpired: pass
         if proc.poll() is None: raise RuntimeError("Unreaped process")
     try:
-        uuids=allocate_gpus(a.gpus,leases)
+        uuids=[] if a.cpu_workers else allocate_gpus(a.gpus,leases)
         root.mkdir(parents=True,exist_ok=False)
-        report={"version":"qcenn-v8.1.0","status":"RUNNING","args":{k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()},
+        report={"version":a.architecture,"answer_space":meta.get("answer_space",False),"status":"RUNNING","args":{k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()},
           "allocation":{"gpus":uuids,"cpu_slots":len(cpus)},"stages":{},"failures":{}}
         write(root/"pipeline-report.json",report)
         def spawn(name,args,slot,kind):
-            env=dict(os.environ,PYTHONPATH=str(ROOT/"src")+":"+str(ROOT/"scripts")+":"+str(ROOT/"examples"),
+            env=dict(os.environ,PYTHONPATH=str(ROOT/"src")+":"+str(ROOT/"scripts")+":"+str(ROOT/"examples")+(":"+os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""),
                 TOKENIZERS_PARALLELISM="false",MKL_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1")
             if kind=="ddp":
                 mask=cpus; env["CUDA_VISIBLE_DEVICES"]=",".join(uuids); threads=min(4,len(mask)//a.gpus)
                 prefix=[sys.executable,"-u","-m","torch.distributed.run","--standalone","--nproc-per-node",str(a.gpus)]
                 device="cuda"
+            elif a.cpu_workers and kind!="verify":
+                mask=cpus[slot*len(cpus)//workers:(slot+1)*len(cpus)//workers]
+                env["CUDA_VISIBLE_DEVICES"]=""
+                threads=1
+                prefix=[sys.executable,"-u"]
+                device="cpu"
             elif kind=="verify":
                 # Verification jobs run serially; all allocated CPU slots
                 # available, no GPU context and no conflict with training.
@@ -74,11 +96,11 @@ def main():
             env["OMP_NUM_THREADS"]=str(max(1,threads))
             cmd=["taskset","-c",",".join(map(str,mask)),*prefix,str(SCRIPT),*map(str,args),"--device",device,"--threads",str(max(1,threads))]
             with (root/(name+".log")).open("w") as f: proc=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
-            running.append(proc); print("START",name,proc.pid,kind,slot,flush=True)
+            running.append(proc); print("START",name,proc.pid,"cpu" if kind=="gpu" and a.cpu_workers else kind,slot,flush=True)
             return name,proc,min(deadline,time.monotonic()+(a.verify_timeout if kind=="verify" else a.timeout))
         def stage(name,jobs,kind="gpu",required=False):
             tick=time.monotonic(); slots={}; queue=list(jobs); failures={}; heartbeat=0.
-            width=1 if kind in ("ddp","verify") else a.gpus
+            width=1 if kind in ("ddp","verify") else workers
             while slots or queue:
                 now=time.monotonic()
                 if now>=deadline: raise TimeoutError("Pipeline deadline")
@@ -97,8 +119,10 @@ def main():
                 if slots or queue: time.sleep(.5)
             report["stages"][name]=time.monotonic()-tick; report["failures"].update(failures); write(root/"pipeline-report.json",report)
             if required and failures: raise RuntimeError("Training failed; inspect individual logs; completed candidates preserved")
-        common=["--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,"--passes",a.passes,"--recent",a.recent,
+        common=["--architecture",a.architecture,"--cache",cache,"--steps",a.steps,"--batch",a.batch,"--layers",a.layers,"--controls",a.controls,"--passes",a.passes,"--recent",a.recent,
           "--lr",a.lr,"--eval-interval",a.eval_interval,"--validation-targets",a.validation_targets]
+        if a.routed: common.append("--routed")
+        if a.no_copy: common.append("--no-copy")
         grid=[("diffusion",a.memory[0],a.seeds[0])] if a.scale else [(mode,q,seed) for q in a.memory for seed in a.seeds for mode in ("ar","diffusion")]
         trials=[]; jobs=[]
         for mode,q,seed in grid:
@@ -106,7 +130,7 @@ def main():
             jobs.append((n,["train","--run",root/n,"--mode",mode,"--memory",q,"--seed",seed,*common]))
         stage("training",jobs,"ddp" if a.scale else "gpu",required=True)
         rows=[dict(read(root/n/"training.json"),name=n) for n in trials]
-        if any(r["status"]!="COMPLETE_CANDIDATE" for r in rows): raise RuntimeError("Incomplete trial")
+        if any(r["version"]!=a.architecture or r["status"]!="COMPLETE_CANDIDATE" for r in rows): raise RuntimeError("Incomplete trial")
         # Freeze choices before opening held-out test results. Select best
         # validation seed for each width and objective; never select on PIQA.
         selected=[]
@@ -136,6 +160,8 @@ def main():
                 if path.exists():
                     d=read(path)
                     if d["checkpoint_sha256"]!=r["checkpoint_sha256"]: raise RuntimeError("Result identity")
+                    if a.architecture!="qcenn-v8.1.0" and label=="circuit" and not d.get("agreement"):
+                        report["failures"]["agreement-"+n]="MARGINAL_DISAGREEMENT"
                     r[label]={k:v for k,v in d.items() if k not in ("rows","counts")}
             for task in a.tasks:
                 path=root/n/("fast50-"+task+".json")
@@ -182,10 +208,13 @@ def main():
         if a.min_heldout_exact is not None:
             for n in selected:
                 h=result[n].get("heldout",{})
-                rate=h.get("exact_matches",0)/h["generation_count"] if h.get("generation_count",0)>0 else None
-                quality[n]={"exact_rate":rate,"threshold":a.min_heldout_exact,"passed":rate is not None and rate>=a.min_heldout_exact}
+                metric="token_exact_matches" if a.architecture!="qcenn-v8.1.0" else "exact_matches"
+                total=h.get("generation_count",0)
+                rate=h[metric]/total if total>0 and metric in h else None
+                quality[n]={"exact_rate":rate,"metric":metric,"threshold":a.min_heldout_exact,
+                            "passed":rate is not None and rate>=a.min_heldout_exact}
         status="PARTIAL" if report["failures"] else "QUALITY_FAILED" if quality and not any(v["passed"] for n,v in quality.items() if result[n]["mode"]=="diffusion") else "COMPLETE_DIAGNOSTIC"
-        write(root/"report.json",{"version":"qcenn-v8.1.0","status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,"heldout_exact_gate":quality,
+        write(root/"report.json",{"version":a.architecture,"answer_space":meta.get("answer_space",False),"status":status,"selected":selected,"trials":result,"paired_objective_comparisons":comparisons,"paired_benchmarks":paired_benchmarks,"heldout_exact_gate":quality,
           "release_status":"RESEARCH_ONLY","full_answer_joint_quantum_circuit":False,"physical_qpu":False,
           "note":"No capability or quantum advantage claim; held-out generation, question-blind baseline and sampled circuit agreement must be assessed separately."})
         report["status"]=status
