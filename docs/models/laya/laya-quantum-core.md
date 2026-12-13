@@ -4,7 +4,7 @@
 
 ## 1. Executive Summary
 
-Fit gate offsets while holding the input map fixed. **Implemented** · Experimentally evaluated.
+Fit gate offsets while holding the input map fixed. **Implemented** · Measured-simulator-validated.
 
 ## 2. Scientific Motivation
 

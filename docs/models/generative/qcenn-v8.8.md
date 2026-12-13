@@ -86,8 +86,8 @@ Use the [Original protocol](../../../docs/QCeNN_V880.md) for required paths and 
 | --- | --- | --- | --- | --- |
 | [exp-013](../../results/ledger.md#exp-013) | Hub continuation | qwen 100/350 · hybrid 100/350 | archived-checksummed | — |
 | [exp-014](../../results/ledger.md#exp-014) | Hub letter | qwen 130/350 · hybrid 130/350 | archived-checksummed | — |
-| [exp-087](../../results/ledger.md#exp-087) | Archive continuation | qwen 100/350 · hybrid 100/350 | archived-checksummed | — |
-| [exp-088](../../results/ledger.md#exp-088) | Archive letter | qwen 128/350 · hybrid 129/350 | archived-checksummed | — |
+| [exp-087](../../results/ledger.md#exp-087) | Archive continuation | qwen 100/350 · hybrid 100/350 | archived-checksummed | COMPLETE |
+| [exp-088](../../results/ledger.md#exp-088) | Archive letter | qwen 128/350 · hybrid 129/350 | archived-checksummed | COMPLETE |
 
 ## 17. Classical Baseline Comparison
 

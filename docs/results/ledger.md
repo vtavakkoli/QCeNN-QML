@@ -700,7 +700,7 @@ Source — `QCeNN-V870-32Q.zip` · `v870-32q/model/verify.json`
 
 [qcenn-v8.8](../../docs/models/generative/qcenn-v8.8.md) · Archive continuation · Qwen + exact reranking · archived-checksummed
 
-qwen 100/350 · hybrid 100/350 · status unavailable
+qwen 100/350 · hybrid 100/350 · COMPLETE
 
 Source — `QCeNN-V880-FastEval50.zip` · `v880-evidence/continuation/report.json`
 
@@ -708,7 +708,7 @@ Source — `QCeNN-V880-FastEval50.zip` · `v880-evidence/continuation/report.jso
 
 [qcenn-v8.8](../../docs/models/generative/qcenn-v8.8.md) · Archive letter · Qwen + exact reranking · archived-checksummed
 
-qwen 128/350 · hybrid 129/350 · status unavailable
+qwen 128/350 · hybrid 129/350 · COMPLETE
 
 Source — `QCeNN-V880-FastEval50.zip` · `v880-evidence/letter/report.json`
 
@@ -1082,7 +1082,7 @@ Source — `qcenn32-v52-train-long.zip` · `report.json`
 
 ## exp-135
 
-[qcenn32-v5.3](../../docs/models/qcenn32/qcenn32-v5.3.md) · K plan only · Resource estimate · pending
+[qcenn32-v5.3](../../docs/models/qcenn32/qcenn32-v5.3.md) · K plan only · Resource estimate · theoretical
 
 circuits 6.3051e+06, shots 2.5826e+10, circuits_per_window 6.3051e+06 · PLANNED
 
@@ -1252,6 +1252,494 @@ Source — [https://github.com/vtavakkoli/QCeNN-QML/blob/354926dde814e8552347da0
 
 [qcenn-v8.4](../../docs/models/generative/qcenn-v8.4.md) · Dolly pilot · Beam and Aer · historical
 
-See record · status unavailable
+Incoherent generations and accuracy close to question-blind control. · status unavailable
 
 Source — [https://github.com/vtavakkoli/QCeNN-QML/blob/354926dde814e8552347da0353b10c4b94077038/docs/QCeNN_V860.md](https://github.com/vtavakkoli/QCeNN-QML/blob/354926dde814e8552347da0353b10c4b94077038/docs/QCeNN_V860.md)
+
+## exp-157
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmlu-pro · Classical expectation · archived-checksummed
+
+native 14/100 · final 13/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmlu-pro`
+
+## exp-158
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · piqa · Classical expectation · archived-checksummed
+
+native 67/100 · final 60/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/piqa`
+
+## exp-159
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmmlu-de · Classical expectation · archived-checksummed
+
+native 30/100 · final 24/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmmlu-de`
+
+## exp-160
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmlu-redux-ok · Classical expectation · archived-checksummed
+
+native 39/100 · final 39/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmlu-redux-ok`
+
+## exp-161
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · ceval · Classical expectation · archived-checksummed
+
+native 27/100 · final 32/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/ceval`
+
+## exp-162
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · supergpqa · Classical expectation · archived-checksummed
+
+native 17/100 · final 12/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/supergpqa`
+
+## exp-163
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmlu-prox-de · Classical expectation · archived-checksummed
+
+native 19/100 · final 21/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmlu-prox-de`
+
+## exp-164
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmlu-prox-fr · Classical expectation · archived-checksummed
+
+native 19/100 · final 13/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmlu-prox-fr`
+
+## exp-165
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmlu-prox-zh · Classical expectation · archived-checksummed
+
+native 24/100 · final 18/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmlu-prox-zh`
+
+## exp-166
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · include-de · Classical expectation · archived-checksummed
+
+native 24/89 · final 22/89 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/include-de`
+
+## exp-167
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · include-fa · Classical expectation · archived-checksummed
+
+native 30/100 · final 30/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/include-fa`
+
+## exp-168
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · include-fr · Classical expectation · archived-checksummed
+
+native 34/100 · final 27/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/include-fr`
+
+## exp-169
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · global-piqa-de · Classical expectation · archived-checksummed
+
+native 28/100 · final 21/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/global-piqa-de`
+
+## exp-170
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · global-piqa-zh · Classical expectation · archived-checksummed
+
+native 32/100 · final 26/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/global-piqa-zh`
+
+## exp-171
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmmlu-fr · Classical expectation · archived-checksummed
+
+native 29/100 · final 28/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmmlu-fr`
+
+## exp-172
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · mmmlu-es · Classical expectation · archived-checksummed
+
+native 36/100 · final 29/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/mmmlu-es`
+
+## exp-173
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · gpqa · Classical expectation · archived-checksummed
+
+UNAVAILABLE · UNAVAILABLE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/gpqa`
+
+## exp-174
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · hmmt-feb25 · Classical expectation · archived-checksummed
+
+native 0/30 · final 0/30 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/hmmt-feb25`
+
+## exp-175
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · hmmt-nov25 · Classical expectation · archived-checksummed
+
+native 0/30 · final 0/30 · COMPLETE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/hmmt-nov25`
+
+## exp-176
+
+[qsv-x-v1](../../docs/models/attention/qsv-x-v1.md) · Hub task · ifeval · Classical expectation · archived-checksummed
+
+UNAVAILABLE · UNAVAILABLE
+
+Source — [vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/blob/749a25d34564e2270eea1a37f53d03f5be88bb8d/evaluation-summary.json) · `tasks/ifeval`
+
+## exp-177
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmlu-pro · Classical expectation · archived-checksummed
+
+native 14/100 · final 11/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmlu-pro`
+
+## exp-178
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · piqa · Classical expectation · archived-checksummed
+
+native 67/100 · final 62/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/piqa`
+
+## exp-179
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmmlu-de · Classical expectation · archived-checksummed
+
+native 30/100 · final 32/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmmlu-de`
+
+## exp-180
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmlu-redux-ok · Classical expectation · archived-checksummed
+
+native 39/100 · final 32/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmlu-redux-ok`
+
+## exp-181
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · ceval · Classical expectation · archived-checksummed
+
+native 27/100 · final 29/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/ceval`
+
+## exp-182
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · supergpqa · Classical expectation · archived-checksummed
+
+native 17/100 · final 7/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/supergpqa`
+
+## exp-183
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmlu-prox-de · Classical expectation · archived-checksummed
+
+native 19/100 · final 21/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmlu-prox-de`
+
+## exp-184
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmlu-prox-fr · Classical expectation · archived-checksummed
+
+native 19/100 · final 17/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmlu-prox-fr`
+
+## exp-185
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmlu-prox-zh · Classical expectation · archived-checksummed
+
+native 24/100 · final 19/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmlu-prox-zh`
+
+## exp-186
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · include-de · Classical expectation · archived-checksummed
+
+native 24/89 · final 20/89 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/include-de`
+
+## exp-187
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · include-fa · Classical expectation · archived-checksummed
+
+native 30/100 · final 37/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/include-fa`
+
+## exp-188
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · include-fr · Classical expectation · archived-checksummed
+
+native 34/100 · final 24/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/include-fr`
+
+## exp-189
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · global-piqa-de · Classical expectation · archived-checksummed
+
+native 28/100 · final 24/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/global-piqa-de`
+
+## exp-190
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · global-piqa-zh · Classical expectation · archived-checksummed
+
+native 32/100 · final 28/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/global-piqa-zh`
+
+## exp-191
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmmlu-fr · Classical expectation · archived-checksummed
+
+native 29/100 · final 30/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmmlu-fr`
+
+## exp-192
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · mmmlu-es · Classical expectation · archived-checksummed
+
+native 36/100 · final 34/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/mmmlu-es`
+
+## exp-193
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · gpqa · Classical expectation · archived-checksummed
+
+UNAVAILABLE · UNAVAILABLE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/gpqa`
+
+## exp-194
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · hmmt-feb25 · Classical expectation · archived-checksummed
+
+native 0/30 · final 0/30 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/hmmt-feb25`
+
+## exp-195
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · hmmt-nov25 · Classical expectation · archived-checksummed
+
+native 0/30 · final 0/30 · COMPLETE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/hmmt-nov25`
+
+## exp-196
+
+[qfull-v2](../../docs/models/attention/qfull-v2.md) · Hub task · ifeval · Classical expectation · archived-checksummed
+
+UNAVAILABLE · UNAVAILABLE
+
+Source — [vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/blob/d94b6035af9c84f08f96fe362f22090db872f31d/evaluation-summary.json) · `tasks/ifeval`
+
+## exp-197
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmlu-pro · Classical expectation · archived-checksummed
+
+native 14/100 · final 12/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmlu-pro`
+
+## exp-198
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · piqa · Classical expectation · archived-checksummed
+
+native 67/100 · final 61/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/piqa`
+
+## exp-199
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmmlu-de · Classical expectation · archived-checksummed
+
+native 30/100 · final 30/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmmlu-de`
+
+## exp-200
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmlu-redux-ok · Classical expectation · archived-checksummed
+
+native 39/100 · final 38/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmlu-redux-ok`
+
+## exp-201
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · ceval · Classical expectation · archived-checksummed
+
+native 27/100 · final 30/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/ceval`
+
+## exp-202
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · supergpqa · Classical expectation · archived-checksummed
+
+native 17/100 · final 11/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/supergpqa`
+
+## exp-203
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmlu-prox-de · Classical expectation · archived-checksummed
+
+native 19/100 · final 21/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmlu-prox-de`
+
+## exp-204
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmlu-prox-fr · Classical expectation · archived-checksummed
+
+native 19/100 · final 13/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmlu-prox-fr`
+
+## exp-205
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmlu-prox-zh · Classical expectation · archived-checksummed
+
+native 24/100 · final 19/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmlu-prox-zh`
+
+## exp-206
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · include-de · Classical expectation · archived-checksummed
+
+native 24/89 · final 21/89 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/include-de`
+
+## exp-207
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · include-fa · Classical expectation · archived-checksummed
+
+native 30/100 · final 38/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/include-fa`
+
+## exp-208
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · include-fr · Classical expectation · archived-checksummed
+
+native 34/100 · final 28/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/include-fr`
+
+## exp-209
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · global-piqa-de · Classical expectation · archived-checksummed
+
+native 28/100 · final 21/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/global-piqa-de`
+
+## exp-210
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · global-piqa-zh · Classical expectation · archived-checksummed
+
+native 32/100 · final 31/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/global-piqa-zh`
+
+## exp-211
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmmlu-fr · Classical expectation · archived-checksummed
+
+native 29/100 · final 33/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmmlu-fr`
+
+## exp-212
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · mmmlu-es · Classical expectation · archived-checksummed
+
+native 36/100 · final 31/100 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/mmmlu-es`
+
+## exp-213
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · gpqa · Classical expectation · archived-checksummed
+
+UNAVAILABLE · UNAVAILABLE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/gpqa`
+
+## exp-214
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · hmmt-feb25 · Classical expectation · archived-checksummed
+
+native 0/30 · final 0/30 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/hmmt-feb25`
+
+## exp-215
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · hmmt-nov25 · Classical expectation · archived-checksummed
+
+native 0/30 · final 0/30 · COMPLETE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/hmmt-nov25`
+
+## exp-216
+
+[qmemory-v3](../../docs/models/attention/qmemory-v3.md) · Hub task · ifeval · Classical expectation · archived-checksummed
+
+UNAVAILABLE · UNAVAILABLE
+
+Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](https://huggingface.co/vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/blob/54ea09043fb196c090edfa7ed066926ff6b6e46e/evaluation-summary.json) · `tasks/ifeval`
+
+## exp-217
+
+[qcenn32-v6.3.2-release](../../docs/models/qcenn32/qcenn32-v6.3.2-release.md) · Teacher-forced sample · Measured restricted buckets · archived-checksummed
+
+examples 64, shots_per_example 2048, total_shots 1.3107e+05 · QUALITY_PASS
+
+Source — [vtava/QCeNN-LM-v6.3.2/evaluation.json](https://huggingface.co/vtava/QCeNN-LM-v6.3.2/blob/702e46b0cf5405edff4a310dcab855660a826b4f/evaluation.json) · `measured`

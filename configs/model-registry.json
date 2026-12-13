@@ -1447,7 +1447,27 @@
         ]
       },
       "evidence": [
-        "results/summaries/experiments.json#exp-004"
+        "results/summaries/experiments.json#exp-004",
+        "results/summaries/experiments.json#exp-157",
+        "results/summaries/experiments.json#exp-158",
+        "results/summaries/experiments.json#exp-159",
+        "results/summaries/experiments.json#exp-160",
+        "results/summaries/experiments.json#exp-161",
+        "results/summaries/experiments.json#exp-162",
+        "results/summaries/experiments.json#exp-163",
+        "results/summaries/experiments.json#exp-164",
+        "results/summaries/experiments.json#exp-165",
+        "results/summaries/experiments.json#exp-166",
+        "results/summaries/experiments.json#exp-167",
+        "results/summaries/experiments.json#exp-168",
+        "results/summaries/experiments.json#exp-169",
+        "results/summaries/experiments.json#exp-170",
+        "results/summaries/experiments.json#exp-171",
+        "results/summaries/experiments.json#exp-172",
+        "results/summaries/experiments.json#exp-173",
+        "results/summaries/experiments.json#exp-174",
+        "results/summaries/experiments.json#exp-175",
+        "results/summaries/experiments.json#exp-176"
       ],
       "hugging_face": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1",
       "zenodo_doi": null,
@@ -1511,7 +1531,27 @@
         ]
       },
       "evidence": [
-        "results/summaries/experiments.json#exp-005"
+        "results/summaries/experiments.json#exp-005",
+        "results/summaries/experiments.json#exp-177",
+        "results/summaries/experiments.json#exp-178",
+        "results/summaries/experiments.json#exp-179",
+        "results/summaries/experiments.json#exp-180",
+        "results/summaries/experiments.json#exp-181",
+        "results/summaries/experiments.json#exp-182",
+        "results/summaries/experiments.json#exp-183",
+        "results/summaries/experiments.json#exp-184",
+        "results/summaries/experiments.json#exp-185",
+        "results/summaries/experiments.json#exp-186",
+        "results/summaries/experiments.json#exp-187",
+        "results/summaries/experiments.json#exp-188",
+        "results/summaries/experiments.json#exp-189",
+        "results/summaries/experiments.json#exp-190",
+        "results/summaries/experiments.json#exp-191",
+        "results/summaries/experiments.json#exp-192",
+        "results/summaries/experiments.json#exp-193",
+        "results/summaries/experiments.json#exp-194",
+        "results/summaries/experiments.json#exp-195",
+        "results/summaries/experiments.json#exp-196"
       ],
       "hugging_face": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2",
       "zenodo_doi": null,
@@ -1576,7 +1616,27 @@
       },
       "evidence": [
         "results/summaries/experiments.json#exp-006",
-        "results/summaries/experiments.json#exp-136"
+        "results/summaries/experiments.json#exp-136",
+        "results/summaries/experiments.json#exp-197",
+        "results/summaries/experiments.json#exp-198",
+        "results/summaries/experiments.json#exp-199",
+        "results/summaries/experiments.json#exp-200",
+        "results/summaries/experiments.json#exp-201",
+        "results/summaries/experiments.json#exp-202",
+        "results/summaries/experiments.json#exp-203",
+        "results/summaries/experiments.json#exp-204",
+        "results/summaries/experiments.json#exp-205",
+        "results/summaries/experiments.json#exp-206",
+        "results/summaries/experiments.json#exp-207",
+        "results/summaries/experiments.json#exp-208",
+        "results/summaries/experiments.json#exp-209",
+        "results/summaries/experiments.json#exp-210",
+        "results/summaries/experiments.json#exp-211",
+        "results/summaries/experiments.json#exp-212",
+        "results/summaries/experiments.json#exp-213",
+        "results/summaries/experiments.json#exp-214",
+        "results/summaries/experiments.json#exp-215",
+        "results/summaries/experiments.json#exp-216"
       ],
       "hugging_face": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3",
       "zenodo_doi": null,
@@ -3313,7 +3373,8 @@
       },
       "evidence": [
         "results/summaries/experiments.json#exp-007",
-        "results/summaries/experiments.json#exp-008"
+        "results/summaries/experiments.json#exp-008",
+        "results/summaries/experiments.json#exp-217"
       ],
       "hugging_face": "vtava/QCeNN-LM-v6.3.2",
       "zenodo_doi": null,
@@ -3376,7 +3437,8 @@
       },
       "evidence": [
         "results/summaries/experiments.json#exp-007",
-        "results/summaries/experiments.json#exp-008"
+        "results/summaries/experiments.json#exp-008",
+        "results/summaries/experiments.json#exp-217"
       ],
       "hugging_face": "vtava/QCeNN-LM-v6.3.2",
       "zenodo_doi": null,
@@ -4188,7 +4250,7 @@
       "hugging_face": "vtava/QCeNN-Laya-Quantum-Core-50",
       "zenodo_doi": null,
       "implementation_status": "Implemented",
-      "validation_status": "Experimentally evaluated",
+      "validation_status": "Measured-simulator-validated",
       "architecture": "Typed decisions",
       "classical_dependencies": "Fixed lexical encoding, simulator control and majority decoding.",
       "training": "Fit exact Born probabilities to typed labels and teacher targets.",

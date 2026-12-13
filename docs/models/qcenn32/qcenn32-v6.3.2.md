@@ -85,6 +85,7 @@ Use the [Original protocol](../../../docs/QCENN32_V632.md) for required paths an
 | --- | --- | --- | --- | --- |
 | [exp-007](../../results/ledger.md#exp-007) | Restricted test buckets including OTHER | Bucket NLL 2.4064 | archived-checksummed | QUALITY_PASS |
 | [exp-008](../../results/ledger.md#exp-008) | Fast evaluation · denominator includes abstentions | Letters eligible 0/250 | archived-checksummed | COMPLETE_DIAGNOSTIC |
+| [exp-217](../../results/ledger.md#exp-217) | Teacher-forced sample | examples 64, shots_per_example 2048, total_shots 1.3107e+05 | archived-checksummed | QUALITY_PASS |
 
 ## 17. Classical Baseline Comparison
 

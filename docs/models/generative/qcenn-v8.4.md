@@ -84,7 +84,7 @@ Use the [Original protocol](../../../docs/QCeNN_V840.md) for required paths and 
 
 | Record | Panel | Observed summary | Evidence | Gate or status |
 | --- | --- | --- | --- | --- |
-| [exp-156](../../results/ledger.md#exp-156) | Dolly pilot | See record | historical | — |
+| [exp-156](../../results/ledger.md#exp-156) | Dolly pilot | Incoherent generations and accuracy close to question-blind control. | historical | — |
 
 ## 17. Classical Baseline Comparison
 

@@ -83,6 +83,26 @@ Use the [Original protocol](../../../docs/QWEN35_QMEMORY.md) for required paths 
 | --- | --- | --- | --- | --- |
 | [exp-006](../../results/ledger.md#exp-006) | WikiText test windows · partial | NLL 3.3384 over 8128 tokens | archived-checksummed | PARTIAL |
 | [exp-136](../../results/ledger.md#exp-136) | Memory conversion | readouts 12, rmse 0.00018059, mae 0.00015608 | archived-checksummed | COMPLETE |
+| [exp-197](../../results/ledger.md#exp-197) | Hub task · mmlu-pro | native 14/100 · final 12/100 | archived-checksummed | COMPLETE |
+| [exp-198](../../results/ledger.md#exp-198) | Hub task · piqa | native 67/100 · final 61/100 | archived-checksummed | COMPLETE |
+| [exp-199](../../results/ledger.md#exp-199) | Hub task · mmmlu-de | native 30/100 · final 30/100 | archived-checksummed | COMPLETE |
+| [exp-200](../../results/ledger.md#exp-200) | Hub task · mmlu-redux-ok | native 39/100 · final 38/100 | archived-checksummed | COMPLETE |
+| [exp-201](../../results/ledger.md#exp-201) | Hub task · ceval | native 27/100 · final 30/100 | archived-checksummed | COMPLETE |
+| [exp-202](../../results/ledger.md#exp-202) | Hub task · supergpqa | native 17/100 · final 11/100 | archived-checksummed | COMPLETE |
+| [exp-203](../../results/ledger.md#exp-203) | Hub task · mmlu-prox-de | native 19/100 · final 21/100 | archived-checksummed | COMPLETE |
+| [exp-204](../../results/ledger.md#exp-204) | Hub task · mmlu-prox-fr | native 19/100 · final 13/100 | archived-checksummed | COMPLETE |
+| [exp-205](../../results/ledger.md#exp-205) | Hub task · mmlu-prox-zh | native 24/100 · final 19/100 | archived-checksummed | COMPLETE |
+| [exp-206](../../results/ledger.md#exp-206) | Hub task · include-de | native 24/89 · final 21/89 | archived-checksummed | COMPLETE |
+| [exp-207](../../results/ledger.md#exp-207) | Hub task · include-fa | native 30/100 · final 38/100 | archived-checksummed | COMPLETE |
+| [exp-208](../../results/ledger.md#exp-208) | Hub task · include-fr | native 34/100 · final 28/100 | archived-checksummed | COMPLETE |
+| [exp-209](../../results/ledger.md#exp-209) | Hub task · global-piqa-de | native 28/100 · final 21/100 | archived-checksummed | COMPLETE |
+| [exp-210](../../results/ledger.md#exp-210) | Hub task · global-piqa-zh | native 32/100 · final 31/100 | archived-checksummed | COMPLETE |
+| [exp-211](../../results/ledger.md#exp-211) | Hub task · mmmlu-fr | native 29/100 · final 33/100 | archived-checksummed | COMPLETE |
+| [exp-212](../../results/ledger.md#exp-212) | Hub task · mmmlu-es | native 36/100 · final 31/100 | archived-checksummed | COMPLETE |
+| [exp-213](../../results/ledger.md#exp-213) | Hub task · gpqa | UNAVAILABLE | archived-checksummed | UNAVAILABLE |
+| [exp-214](../../results/ledger.md#exp-214) | Hub task · hmmt-feb25 | native 0/30 · final 0/30 | archived-checksummed | COMPLETE |
+| [exp-215](../../results/ledger.md#exp-215) | Hub task · hmmt-nov25 | native 0/30 · final 0/30 | archived-checksummed | COMPLETE |
+| [exp-216](../../results/ledger.md#exp-216) | Hub task · ifeval | UNAVAILABLE | archived-checksummed | UNAVAILABLE |
 
 ## 17. Classical Baseline Comparison
 

@@ -91,7 +91,7 @@ Generated from the [registry](../configs/model-registry.json). Each model links 
 | [qcenn-laya-v0.5.0](models/laya/qcenn-laya-v0.5.0.md) | Laya typed revision | Implemented | Incomplete |
 | [qcenn-laya-v0.6.0](models/laya/qcenn-laya-v0.6.0.md) | Laya specialist | Implemented | Quality gate failed |
 | [laya-fast50](models/laya/laya-fast50.md) | Laya FastEval | Implemented | Measured-simulator-validated |
-| [laya-quantum-core](models/laya/laya-quantum-core.md) | Fixed-gate quantum decision core | Implemented | Experimentally evaluated |
+| [laya-quantum-core](models/laya/laya-quantum-core.md) | Fixed-gate quantum decision core | Implemented | Measured-simulator-validated |
 | [qcenn-laya-v1.0.0](models/laya/qcenn-laya-v1.0.0.md) | Laya source distribution | Archived | Smoke-tested |
 
 ## E · Language models

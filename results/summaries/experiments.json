@@ -550,10 +550,10 @@
       "dataset": "LocalLLaMA/typed-decisions",
       "dataset_revision": "1d1b030867a4c6c921bd257965c66d0c96c6abce",
       "splits": null,
-      "checkpoint_sha256": null,
+      "checkpoint_sha256": "c186c57eace2034613b716ab089f3d6f3ea53226649a6ad8274d93a066a53ea8",
       "seeds": null,
       "hardware": null,
-      "backend": null,
+      "backend": "Aer",
       "execution_mode": "fixed input embedding, terminal Aer counts, classical decoding",
       "logical_qubits": null,
       "circuit_count": null,
@@ -574,14 +574,17 @@
         "classical_accuracy": 0.432,
         "teacher_accuracy": 0.76,
         "test_label_coverage": null,
-        "brier": 0.6431502075195312
+        "brier": 0.6431502075195312,
+        "seconds": 108.00791647285223
       },
       "classification": "archived-checksummed",
       "id": "exp-009",
       "protocol": "typed-decisions",
       "source": "vtava/QCeNN-Laya-Quantum-Core-50/report.json",
       "member": null,
-      "status": "COMPLETE_DIAGNOSTIC"
+      "status": "COMPLETE_DIAGNOSTIC",
+      "predictions_sha256": "8c682289c0c9b8559a5aaae687974240f4743e3011da5634fff22dd8ec54c109",
+      "teacher_revision": "4d97aac55f30519d9a992818523e81cd33eedc94"
     },
     {
       "model_id": "laya-quantum-core",
@@ -590,10 +593,10 @@
       "dataset": "fancyzhx/ag_news",
       "dataset_revision": "eb185aade064a813bc0b7f42de02595523103ca4",
       "splits": null,
-      "checkpoint_sha256": null,
+      "checkpoint_sha256": "faced33c7d27ee9576c4f9ee75ece8b42dab216bfabfdb0962fb81ad90c27d78",
       "seeds": null,
       "hardware": null,
-      "backend": null,
+      "backend": "Aer",
       "execution_mode": "fixed input embedding, terminal Aer counts, classical decoding",
       "logical_qubits": null,
       "circuit_count": null,
@@ -614,14 +617,17 @@
         "classical_accuracy": 0.24,
         "teacher_accuracy": 0.92,
         "test_label_coverage": 4,
-        "brier": 0.737851219177246
+        "brier": 0.737851219177246,
+        "seconds": 28.32418043911457
       },
       "classification": "archived-checksummed",
       "id": "exp-010",
       "protocol": "ag-news",
       "source": "vtava/QCeNN-Laya-Quantum-Core-50/report.json",
       "member": null,
-      "status": "COMPLETE_DIAGNOSTIC"
+      "status": "COMPLETE_DIAGNOSTIC",
+      "predictions_sha256": "d12ce21f6901cedf1baa1ac799a24b40f991839bd465d3519ad18bf963543753",
+      "teacher_revision": "4d97aac55f30519d9a992818523e81cd33eedc94"
     },
     {
       "model_id": "laya-quantum-core",
@@ -630,10 +636,10 @@
       "dataset": "dair-ai/emotion",
       "dataset_revision": "cab853a1dbdf4c42c2b3ef2173804746df8825fe",
       "splits": null,
-      "checkpoint_sha256": null,
+      "checkpoint_sha256": "533827aaded0b425fab4445dcf14de3d88d1aae8f59327e6033c94a2dc041b12",
       "seeds": null,
       "hardware": null,
-      "backend": null,
+      "backend": "Aer",
       "execution_mode": "fixed input embedding, terminal Aer counts, classical decoding",
       "logical_qubits": null,
       "circuit_count": null,
@@ -654,14 +660,17 @@
         "classical_accuracy": 0.18,
         "teacher_accuracy": 0.38,
         "test_label_coverage": 6,
-        "brier": 0.874530029296875
+        "brier": 0.874530029296875,
+        "seconds": 35.75229870155454
       },
       "classification": "archived-checksummed",
       "id": "exp-011",
       "protocol": "emotion",
       "source": "vtava/QCeNN-Laya-Quantum-Core-50/report.json",
       "member": null,
-      "status": "COMPLETE_DIAGNOSTIC"
+      "status": "COMPLETE_DIAGNOSTIC",
+      "predictions_sha256": "5b761c495817e08a9e224b60e1ec91d82e0e43a208de90b5d457a2b1dcc87c0d",
+      "teacher_revision": "4d97aac55f30519d9a992818523e81cd33eedc94"
     },
     {
       "model_id": "laya-quantum-core",
@@ -670,10 +679,10 @@
       "dataset": "PolyAI/banking77",
       "dataset_revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
       "splits": null,
-      "checkpoint_sha256": null,
+      "checkpoint_sha256": "81e881c394180353835b9d6266a5f6960a9c37b7bf8446b5f27653dbcd7ae0c9",
       "seeds": null,
       "hardware": null,
-      "backend": null,
+      "backend": "Aer",
       "execution_mode": "fixed input embedding, terminal Aer counts, classical decoding",
       "logical_qubits": null,
       "circuit_count": null,
@@ -694,14 +703,17 @@
         "classical_accuracy": 0.02,
         "teacher_accuracy": 0.26,
         "test_label_coverage": 50,
-        "brier": 0.9867299270629882
+        "brier": 0.9867299270629882,
+        "seconds": 155.55365390703082
       },
       "classification": "archived-checksummed",
       "id": "exp-012",
       "protocol": "banking77",
       "source": "vtava/QCeNN-Laya-Quantum-Core-50/report.json",
       "member": null,
-      "status": "COMPLETE_DIAGNOSTIC"
+      "status": "COMPLETE_DIAGNOSTIC",
+      "predictions_sha256": "9b053347a77146887e68b739de824e80e4b45769d2ae66c252bcf0189cebdcb6",
+      "teacher_revision": "4d97aac55f30519d9a992818523e81cd33eedc94"
     },
     {
       "model_id": "qcenn-v8.8",
@@ -4301,7 +4313,7 @@
         12345
       ],
       "hardware": "cpu",
-      "backend": null,
+      "backend": "CPU tensor contraction",
       "execution_mode": "Qwen + exact reranking",
       "logical_qubits": 32,
       "circuit_count": null,
@@ -4327,14 +4339,162 @@
           "shuffled_quantum": 90,
           "hybrid_shuffled_quantum": 100,
           "centered_shuffled_quantum": 96
-        }
+        },
+        "tasks": {
+          "piqa": {
+            "correct": {
+              "qwen": 31,
+              "hybrid": 31,
+              "quantum_only": 31,
+              "blind": 29,
+              "centered": 31,
+              "v870_joint": 32,
+              "shuffled_quantum": 29,
+              "hybrid_shuffled_quantum": 31,
+              "centered_shuffled_quantum": 32
+            },
+            "n": 50,
+            "random_choice": 0.5,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmmlu-de": {
+            "correct": {
+              "qwen": 14,
+              "hybrid": 14,
+              "quantum_only": 19,
+              "blind": 9,
+              "centered": 16,
+              "v870_joint": 15,
+              "shuffled_quantum": 15,
+              "hybrid_shuffled_quantum": 14,
+              "centered_shuffled_quantum": 16
+            },
+            "n": 50,
+            "random_choice": 0.25,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmlu-redux-ok": {
+            "correct": {
+              "qwen": 13,
+              "hybrid": 13,
+              "quantum_only": 16,
+              "blind": 13,
+              "centered": 13,
+              "v870_joint": 12,
+              "shuffled_quantum": 15,
+              "hybrid_shuffled_quantum": 13,
+              "centered_shuffled_quantum": 13
+            },
+            "n": 50,
+            "random_choice": 0.25,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "ceval": {
+            "correct": {
+              "qwen": 13,
+              "hybrid": 13,
+              "quantum_only": 20,
+              "blind": 14,
+              "centered": 13,
+              "v870_joint": 18,
+              "shuffled_quantum": 21,
+              "hybrid_shuffled_quantum": 13,
+              "centered_shuffled_quantum": 13
+            },
+            "n": 50,
+            "random_choice": 0.25,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmlu-pro": {
+            "correct": {
+              "qwen": 9,
+              "hybrid": 9,
+              "quantum_only": 5,
+              "blind": 8,
+              "centered": 6,
+              "v870_joint": 4,
+              "shuffled_quantum": 4,
+              "hybrid_shuffled_quantum": 9,
+              "centered_shuffled_quantum": 6
+            },
+            "n": 50,
+            "random_choice": 0.11724603174603175,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmlu-prox-de": {
+            "correct": {
+              "qwen": 11,
+              "hybrid": 11,
+              "quantum_only": 4,
+              "blind": 5,
+              "centered": 10,
+              "v870_joint": 2,
+              "shuffled_quantum": 3,
+              "hybrid_shuffled_quantum": 11,
+              "centered_shuffled_quantum": 10
+            },
+            "n": 50,
+            "random_choice": 0.10833333333333334,
+            "changed": 1,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "supergpqa": {
+            "correct": {
+              "qwen": 9,
+              "hybrid": 9,
+              "quantum_only": 4,
+              "blind": 4,
+              "centered": 6,
+              "v870_joint": 2,
+              "shuffled_quantum": 3,
+              "hybrid_shuffled_quantum": 9,
+              "centered_shuffled_quantum": 6
+            },
+            "n": 50,
+            "random_choice": 0.10416666666666669,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          }
+        },
+        "random_choice": 0.2256780045351474,
+        "changed": 1,
+        "gains": 0,
+        "losses": 0,
+        "delta": 0.0,
+        "mcnemar_exact_p": 1.0
       },
       "classification": "archived-checksummed",
       "id": "exp-087",
       "protocol": "Archive continuation",
       "source": "QCeNN-V880-FastEval50.zip",
       "member": "v880-evidence/continuation/report.json",
-      "status": null
+      "status": "COMPLETE"
     },
     {
       "model_id": "qcenn-v8.8",
@@ -4348,7 +4508,7 @@
         12345
       ],
       "hardware": "cpu",
-      "backend": null,
+      "backend": "CPU tensor contraction",
       "execution_mode": "Qwen + exact reranking",
       "logical_qubits": 32,
       "circuit_count": null,
@@ -4374,14 +4534,162 @@
           "shuffled_quantum": 90,
           "hybrid_shuffled_quantum": 129,
           "centered_shuffled_quantum": 130
-        }
+        },
+        "tasks": {
+          "piqa": {
+            "correct": {
+              "qwen": 24,
+              "hybrid": 24,
+              "quantum_only": 31,
+              "blind": 29,
+              "centered": 24,
+              "v870_joint": 32,
+              "shuffled_quantum": 29,
+              "hybrid_shuffled_quantum": 24,
+              "centered_shuffled_quantum": 24
+            },
+            "n": 50,
+            "random_choice": 0.5,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmmlu-de": {
+            "correct": {
+              "qwen": 23,
+              "hybrid": 25,
+              "quantum_only": 19,
+              "blind": 9,
+              "centered": 25,
+              "v870_joint": 15,
+              "shuffled_quantum": 15,
+              "hybrid_shuffled_quantum": 25,
+              "centered_shuffled_quantum": 25
+            },
+            "n": 50,
+            "random_choice": 0.25,
+            "changed": 2,
+            "gains": 2,
+            "losses": 0,
+            "delta": 0.04,
+            "mcnemar_exact_p": 0.5
+          },
+          "mmlu-redux-ok": {
+            "correct": {
+              "qwen": 22,
+              "hybrid": 22,
+              "quantum_only": 16,
+              "blind": 13,
+              "centered": 22,
+              "v870_joint": 12,
+              "shuffled_quantum": 15,
+              "hybrid_shuffled_quantum": 22,
+              "centered_shuffled_quantum": 22
+            },
+            "n": 50,
+            "random_choice": 0.25,
+            "changed": 2,
+            "gains": 1,
+            "losses": 1,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          },
+          "ceval": {
+            "correct": {
+              "qwen": 29,
+              "hybrid": 30,
+              "quantum_only": 20,
+              "blind": 14,
+              "centered": 31,
+              "v870_joint": 18,
+              "shuffled_quantum": 21,
+              "hybrid_shuffled_quantum": 30,
+              "centered_shuffled_quantum": 31
+            },
+            "n": 50,
+            "random_choice": 0.25,
+            "changed": 2,
+            "gains": 1,
+            "losses": 0,
+            "delta": 0.02,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmlu-pro": {
+            "correct": {
+              "qwen": 16,
+              "hybrid": 15,
+              "quantum_only": 5,
+              "blind": 8,
+              "centered": 15,
+              "v870_joint": 4,
+              "shuffled_quantum": 4,
+              "hybrid_shuffled_quantum": 15,
+              "centered_shuffled_quantum": 15
+            },
+            "n": 50,
+            "random_choice": 0.11724603174603175,
+            "changed": 2,
+            "gains": 0,
+            "losses": 1,
+            "delta": -0.02,
+            "mcnemar_exact_p": 1.0
+          },
+          "mmlu-prox-de": {
+            "correct": {
+              "qwen": 7,
+              "hybrid": 6,
+              "quantum_only": 4,
+              "blind": 5,
+              "centered": 6,
+              "v870_joint": 2,
+              "shuffled_quantum": 3,
+              "hybrid_shuffled_quantum": 6,
+              "centered_shuffled_quantum": 6
+            },
+            "n": 50,
+            "random_choice": 0.10833333333333334,
+            "changed": 2,
+            "gains": 0,
+            "losses": 1,
+            "delta": -0.02,
+            "mcnemar_exact_p": 1.0
+          },
+          "supergpqa": {
+            "correct": {
+              "qwen": 7,
+              "hybrid": 7,
+              "quantum_only": 4,
+              "blind": 4,
+              "centered": 7,
+              "v870_joint": 2,
+              "shuffled_quantum": 3,
+              "hybrid_shuffled_quantum": 7,
+              "centered_shuffled_quantum": 7
+            },
+            "n": 50,
+            "random_choice": 0.10416666666666669,
+            "changed": 0,
+            "gains": 0,
+            "losses": 0,
+            "delta": 0.0,
+            "mcnemar_exact_p": 1.0
+          }
+        },
+        "random_choice": 0.2256780045351474,
+        "changed": 10,
+        "gains": 4,
+        "losses": 3,
+        "delta": 0.002857142857142857,
+        "mcnemar_exact_p": 1.0
       },
       "classification": "archived-checksummed",
       "id": "exp-088",
       "protocol": "Archive letter",
       "source": "QCeNN-V880-FastEval50.zip",
       "member": "v880-evidence/letter/report.json",
-      "status": null
+      "status": "COMPLETE"
     },
     {
       "model_id": "quantum-attention",
@@ -6169,7 +6477,7 @@
         "shots": 25825763328,
         "circuits_per_window": 6305118
       },
-      "classification": "pending",
+      "classification": "theoretical",
       "id": "exp-135",
       "protocol": "K plan only",
       "source": "qcenn32-v53-K-plan.zip",
@@ -6738,7 +7046,10 @@
       "git_commit": null,
       "dataset": null,
       "dataset_revision": null,
-      "splits": null,
+      "splits": {
+        "train": 116,
+        "validation": 12
+      },
       "checkpoint_sha256": null,
       "seeds": null,
       "hardware": null,
@@ -6774,7 +7085,10 @@
       "git_commit": null,
       "dataset": null,
       "dataset_revision": null,
-      "splits": null,
+      "splits": {
+        "train": 116,
+        "validation": 12
+      },
       "checkpoint_sha256": null,
       "seeds": null,
       "hardware": null,
@@ -7045,6 +7359,3389 @@
       "source": "https://github.com/vtavakkoli/QCeNN-QML/blob/354926dde814e8552347da0353b10c4b94077038/docs/QCeNN_V860.md",
       "status": null,
       "member": null
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "TIGER-Lab/MMLU-Pro",
+      "dataset_revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 14,
+          "n": 100,
+          "accuracy": 0.14,
+          "seconds": 90.19350956194103
+        },
+        "reference": {
+          "correct": 12,
+          "n": 100,
+          "accuracy": 0.12,
+          "seconds": 191.60048680379987
+        },
+        "final": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 214.72568394057453
+        },
+        "paired_vs_native": {
+          "wins": 9,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-157",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-pro",
+      "member": "tasks/mmlu-pro",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "lighteval/piqa",
+      "dataset_revision": "41782e6bf0ef7de82a2ca8a9feb1dca042837fae",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 67,
+          "n": 100,
+          "accuracy": 0.67,
+          "seconds": 15.958472047001123
+        },
+        "reference": {
+          "correct": 60,
+          "n": 100,
+          "accuracy": 0.6,
+          "seconds": 22.779321560636163
+        },
+        "final": {
+          "correct": 60,
+          "n": 100,
+          "accuracy": 0.6,
+          "seconds": 27.718646991997957
+        },
+        "paired_vs_native": {
+          "wins": 6,
+          "losses": 13,
+          "exact_mcnemar_p_unadjusted": 0.16706848144531303
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-158",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · piqa",
+      "member": "tasks/piqa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 27.939528223127127
+        },
+        "reference": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 52.570646204054356
+        },
+        "final": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 60.0905541498214
+        },
+        "paired_vs_native": {
+          "wins": 6,
+          "losses": 12,
+          "exact_mcnemar_p_unadjusted": 0.23788452148437497
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-159",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-de",
+      "member": "tasks/mmmlu-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "edinburgh-dawg/mmlu-redux-2.0",
+      "dataset_revision": "372ea425445d51e1ba1188c56e5e893f8138621f",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 39,
+          "n": 100,
+          "accuracy": 0.39,
+          "seconds": 39.42716064862907
+        },
+        "reference": {
+          "correct": 37,
+          "n": 100,
+          "accuracy": 0.37,
+          "seconds": 68.56997536867857
+        },
+        "final": {
+          "correct": 39,
+          "n": 100,
+          "accuracy": 0.39,
+          "seconds": 80.8040913566947
+        },
+        "paired_vs_native": {
+          "wins": 13,
+          "losses": 13,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-160",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-redux-ok",
+      "member": "tasks/mmlu-redux-ok",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "ceval/ceval-exam",
+      "dataset_revision": "617524a00b307ff6f9933702f724131fe12ca7ce",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 27,
+          "n": 100,
+          "accuracy": 0.27,
+          "seconds": 39.1646495051682
+        },
+        "reference": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 65.02761358395219
+        },
+        "final": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 77.62253729626536
+        },
+        "paired_vs_native": {
+          "wins": 12,
+          "losses": 7,
+          "exact_mcnemar_p_unadjusted": 0.3592834472656259
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-161",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · ceval",
+      "member": "tasks/ceval",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "m-a-p/SuperGPQA",
+      "dataset_revision": "4430d4458112c7d4497fdcf94d7cc223313d6acf",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 17,
+          "n": 100,
+          "accuracy": 0.17,
+          "seconds": 65.62031790614128
+        },
+        "reference": {
+          "correct": 7,
+          "n": 100,
+          "accuracy": 0.07,
+          "seconds": 140.35232780873775
+        },
+        "final": {
+          "correct": 12,
+          "n": 100,
+          "accuracy": 0.12,
+          "seconds": 157.79085789434612
+        },
+        "paired_vs_native": {
+          "wins": 7,
+          "losses": 12,
+          "exact_mcnemar_p_unadjusted": 0.3592834472656259
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-162",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · supergpqa",
+      "member": "tasks/supergpqa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 83.02314277552068
+        },
+        "reference": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 180.4808968566358
+        },
+        "final": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 200.8720853663981
+        },
+        "paired_vs_native": {
+          "wins": 10,
+          "losses": 8,
+          "exact_mcnemar_p_unadjusted": 0.8145294189453125
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-163",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-de",
+      "member": "tasks/mmlu-prox-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 110.30455843918025
+        },
+        "reference": {
+          "correct": 11,
+          "n": 100,
+          "accuracy": 0.11,
+          "seconds": 247.13581868447363
+        },
+        "final": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 276.6402330789715
+        },
+        "paired_vs_native": {
+          "wins": 3,
+          "losses": 9,
+          "exact_mcnemar_p_unadjusted": 0.14599609375000028
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-164",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-fr",
+      "member": "tasks/mmlu-prox-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 93.55840690620244
+        },
+        "reference": {
+          "correct": 18,
+          "n": 100,
+          "accuracy": 0.18,
+          "seconds": 188.09356229566038
+        },
+        "final": {
+          "correct": 18,
+          "n": 100,
+          "accuracy": 0.18,
+          "seconds": 215.31368876248598
+        },
+        "paired_vs_native": {
+          "wins": 4,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.17956542968750067
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-165",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-zh",
+      "member": "tasks/mmlu-prox-zh",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 24,
+          "n": 89,
+          "accuracy": 0.2696629213483146,
+          "seconds": 34.031450575217605
+        },
+        "reference": {
+          "correct": 21,
+          "n": 89,
+          "accuracy": 0.23595505617977527,
+          "seconds": 55.07718406803906
+        },
+        "final": {
+          "correct": 22,
+          "n": 89,
+          "accuracy": 0.24719101123595505,
+          "seconds": 65.75922669656575
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 7,
+          "exact_mcnemar_p_unadjusted": 0.7744140624999998
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-166",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · include-de",
+      "member": "tasks/include-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 41.853281704708934
+        },
+        "reference": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 78.44152877666056
+        },
+        "final": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 90.80399607680738
+        },
+        "paired_vs_native": {
+          "wins": 7,
+          "losses": 7,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-167",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · include-fa",
+      "member": "tasks/include-fa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 34,
+          "n": 100,
+          "accuracy": 0.34,
+          "seconds": 35.795171150937676
+        },
+        "reference": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 55.278898756951094
+        },
+        "final": {
+          "correct": 27,
+          "n": 100,
+          "accuracy": 0.27,
+          "seconds": 66.76946225389838
+        },
+        "paired_vs_native": {
+          "wins": 6,
+          "losses": 13,
+          "exact_mcnemar_p_unadjusted": 0.16706848144531303
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-168",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · include-fr",
+      "member": "tasks/include-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "mrlbenchmarks/global-piqa-parallel",
+      "dataset_revision": "30377478a7bff8ae4a93ddcc3e27ab19dd2a5da9",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 38.970384957268834
+        },
+        "reference": {
+          "correct": 25,
+          "n": 100,
+          "accuracy": 0.25,
+          "seconds": 63.7454136852175
+        },
+        "final": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 76.37612232379615
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 12,
+          "exact_mcnemar_p_unadjusted": 0.1434631347656256
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-169",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · global-piqa-de",
+      "member": "tasks/global-piqa-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "mrlbenchmarks/global-piqa-parallel",
+      "dataset_revision": "30377478a7bff8ae4a93ddcc3e27ab19dd2a5da9",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 38.302325896918774
+        },
+        "reference": {
+          "correct": 25,
+          "n": 100,
+          "accuracy": 0.25,
+          "seconds": 59.327039709314704
+        },
+        "final": {
+          "correct": 26,
+          "n": 100,
+          "accuracy": 0.26,
+          "seconds": 71.74530513398349
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 14,
+          "exact_mcnemar_p_unadjusted": 0.2862787246704091
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-170",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · global-piqa-zh",
+      "member": "tasks/global-piqa-zh",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 41.98994989879429
+        },
+        "reference": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 79.43107995390892
+        },
+        "final": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 91.58416819386184
+        },
+        "paired_vs_native": {
+          "wins": 9,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-171",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-fr",
+      "member": "tasks/mmmlu-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 36,
+          "n": 100,
+          "accuracy": 0.36,
+          "seconds": 41.17593774944544
+        },
+        "reference": {
+          "correct": 34,
+          "n": 100,
+          "accuracy": 0.34,
+          "seconds": 74.34819563105702
+        },
+        "final": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 86.72246462665498
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 15,
+          "exact_mcnemar_p_unadjusted": 0.2100396156311045
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-172",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-es",
+      "member": "tasks/mmmlu-es",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": null,
+      "dataset_revision": null,
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {},
+      "classification": "archived-checksummed",
+      "id": "exp-173",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · gpqa",
+      "member": "tasks/gpqa",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "MathArena/hmmt_feb_2025",
+      "dataset_revision": "6fdc4277120810ff75aa22d2d5489b91f7a262a1",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 355.1729555632919
+        },
+        "reference": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 731.0731670893729
+        },
+        "final": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 795.7513388190418
+        },
+        "paired_vs_native": {
+          "wins": 0,
+          "losses": 0,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-174",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · hmmt-feb25",
+      "member": "tasks/hmmt-feb25",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": "MathArena/hmmt_nov_2025",
+      "dataset_revision": "118dbfb45c4c9467c672268ed55166642897aa46",
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 307.0511326417327
+        },
+        "reference": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 644.1656854376197
+        },
+        "final": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 724.6461235564202
+        },
+        "paired_vs_native": {
+          "wins": 0,
+          "losses": 0,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-175",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · hmmt-nov25",
+      "member": "tasks/hmmt-nov25",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qsv-x-v1",
+      "architecture_version": "1",
+      "git_commit": null,
+      "dataset": null,
+      "dataset_revision": null,
+      "splits": null,
+      "checkpoint_sha256": "282c707da4bdc0d2aa4dc771c25a5b6dda2c28601edcb782bc05da78e6779b13",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {},
+      "classification": "archived-checksummed",
+      "id": "exp-176",
+      "source": "vtava/QCeNN-24-QSV-X-Qwen3.5-0.8B-V1/evaluation-summary.json",
+      "protocol": "Hub task · ifeval",
+      "member": "tasks/ifeval",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "TIGER-Lab/MMLU-Pro",
+      "dataset_revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 14,
+          "n": 100,
+          "accuracy": 0.14,
+          "seconds": 41.512449610978365
+        },
+        "v1": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 95.69646044820547
+        },
+        "final": {
+          "correct": 11,
+          "n": 100,
+          "accuracy": 0.11,
+          "seconds": 138.52581881172955
+        },
+        "paired_vs_native": {
+          "wins": 6,
+          "losses": 9,
+          "exact_mcnemar_p_unadjusted": 0.6072387695312501
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-177",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-pro",
+      "member": "tasks/mmlu-pro",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "lighteval/piqa",
+      "dataset_revision": "41782e6bf0ef7de82a2ca8a9feb1dca042837fae",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 67,
+          "n": 100,
+          "accuracy": 0.67,
+          "seconds": 7.231286518275738
+        },
+        "v1": {
+          "correct": 60,
+          "n": 100,
+          "accuracy": 0.6,
+          "seconds": 12.424020137637854
+        },
+        "final": {
+          "correct": 62,
+          "n": 100,
+          "accuracy": 0.62,
+          "seconds": 26.791546445339918
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.3017578125000002
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-178",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · piqa",
+      "member": "tasks/piqa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 16.374941803514957
+        },
+        "v1": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 34.80263685435057
+        },
+        "final": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 56.051517467945814
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 6,
+          "exact_mcnemar_p_unadjusted": 0.7905273437500018
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-179",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-de",
+      "member": "tasks/mmmlu-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "edinburgh-dawg/mmlu-redux-2.0",
+      "dataset_revision": "372ea425445d51e1ba1188c56e5e893f8138621f",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 39,
+          "n": 100,
+          "accuracy": 0.39,
+          "seconds": 15.559467270970345
+        },
+        "v1": {
+          "correct": 39,
+          "n": 100,
+          "accuracy": 0.39,
+          "seconds": 30.700107475742698
+        },
+        "final": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 54.83475446328521
+        },
+        "paired_vs_native": {
+          "wins": 9,
+          "losses": 16,
+          "exact_mcnemar_p_unadjusted": 0.22952294349670435
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-180",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-redux-ok",
+      "member": "tasks/mmlu-redux-ok",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "ceval/ceval-exam",
+      "dataset_revision": "617524a00b307ff6f9933702f724131fe12ca7ce",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 27,
+          "n": 100,
+          "accuracy": 0.27,
+          "seconds": 15.137924572452903
+        },
+        "v1": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 29.038875740021467
+        },
+        "final": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 53.72053519450128
+        },
+        "paired_vs_native": {
+          "wins": 12,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.831811904907226
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-181",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · ceval",
+      "member": "tasks/ceval",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "m-a-p/SuperGPQA",
+      "dataset_revision": "4430d4458112c7d4497fdcf94d7cc223313d6acf",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 17,
+          "n": 100,
+          "accuracy": 0.17,
+          "seconds": 44.19568642787635
+        },
+        "v1": {
+          "correct": 12,
+          "n": 100,
+          "accuracy": 0.12,
+          "seconds": 102.50776681303978
+        },
+        "final": {
+          "correct": 7,
+          "n": 100,
+          "accuracy": 0.07,
+          "seconds": 149.3643384464085
+        },
+        "paired_vs_native": {
+          "wins": 4,
+          "losses": 14,
+          "exact_mcnemar_p_unadjusted": 0.03088378906250003
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-182",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · supergpqa",
+      "member": "tasks/supergpqa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 42.833935622125864
+        },
+        "v1": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 98.83974419534206
+        },
+        "final": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 143.19659664481878
+        },
+        "paired_vs_native": {
+          "wins": 12,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.831811904907226
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-183",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-de",
+      "member": "tasks/mmlu-prox-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 43.449667574837804
+        },
+        "v1": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 102.53258400224149
+        },
+        "final": {
+          "correct": 17,
+          "n": 100,
+          "accuracy": 0.17,
+          "seconds": 143.15170577168465
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 7,
+          "exact_mcnemar_p_unadjusted": 0.7744140624999998
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-184",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-fr",
+      "member": "tasks/mmlu-prox-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 40.377721048891544
+        },
+        "v1": {
+          "correct": 18,
+          "n": 100,
+          "accuracy": 0.18,
+          "seconds": 88.38940217345953
+        },
+        "final": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 136.14715189673007
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.3017578125000002
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-185",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-zh",
+      "member": "tasks/mmlu-prox-zh",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 24,
+          "n": 89,
+          "accuracy": 0.2696629213483146,
+          "seconds": 13.416949165984988
+        },
+        "v1": {
+          "correct": 22,
+          "n": 89,
+          "accuracy": 0.24719101123595505,
+          "seconds": 25.177127806469798
+        },
+        "final": {
+          "correct": 20,
+          "n": 89,
+          "accuracy": 0.2247191011235955,
+          "seconds": 47.91225175186992
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 9,
+          "exact_mcnemar_p_unadjusted": 0.4239501953125012
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-186",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · include-de",
+      "member": "tasks/include-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 16.095061542466283
+        },
+        "v1": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 33.737921591848135
+        },
+        "final": {
+          "correct": 37,
+          "n": 100,
+          "accuracy": 0.37,
+          "seconds": 54.30477747693658
+        },
+        "paired_vs_native": {
+          "wins": 13,
+          "losses": 6,
+          "exact_mcnemar_p_unadjusted": 0.16706848144531303
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-187",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · include-fa",
+      "member": "tasks/include-fa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 34,
+          "n": 100,
+          "accuracy": 0.34,
+          "seconds": 14.923883648589253
+        },
+        "v1": {
+          "correct": 27,
+          "n": 100,
+          "accuracy": 0.27,
+          "seconds": 27.158990809693933
+        },
+        "final": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 53.82807284966111
+        },
+        "paired_vs_native": {
+          "wins": 5,
+          "losses": 15,
+          "exact_mcnemar_p_unadjusted": 0.04138946533203136
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-188",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · include-fr",
+      "member": "tasks/include-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "mrlbenchmarks/global-piqa-parallel",
+      "dataset_revision": "30377478a7bff8ae4a93ddcc3e27ab19dd2a5da9",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 15.181921338662505
+        },
+        "v1": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 28.59044055454433
+        },
+        "final": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 53.935736645013094
+        },
+        "paired_vs_native": {
+          "wins": 10,
+          "losses": 14,
+          "exact_mcnemar_p_unadjusted": 0.5412561893463139
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-189",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · global-piqa-de",
+      "member": "tasks/global-piqa-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "mrlbenchmarks/global-piqa-parallel",
+      "dataset_revision": "30377478a7bff8ae4a93ddcc3e27ab19dd2a5da9",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 14.863572552800179
+        },
+        "v1": {
+          "correct": 26,
+          "n": 100,
+          "accuracy": 0.26,
+          "seconds": 26.969987008720636
+        },
+        "final": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 53.8450016323477
+        },
+        "paired_vs_native": {
+          "wins": 9,
+          "losses": 13,
+          "exact_mcnemar_p_unadjusted": 0.5234670639038085
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-190",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · global-piqa-zh",
+      "member": "tasks/global-piqa-zh",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 16.283716183155775
+        },
+        "v1": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 34.209995716810226
+        },
+        "final": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 55.532672548666596
+        },
+        "paired_vs_native": {
+          "wins": 10,
+          "losses": 9,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-191",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-fr",
+      "member": "tasks/mmmlu-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 36,
+          "n": 100,
+          "accuracy": 0.36,
+          "seconds": 15.730570990592241
+        },
+        "v1": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 32.00429290346801
+        },
+        "final": {
+          "correct": 34,
+          "n": 100,
+          "accuracy": 0.34,
+          "seconds": 54.22608591429889
+        },
+        "paired_vs_native": {
+          "wins": 10,
+          "losses": 12,
+          "exact_mcnemar_p_unadjusted": 0.831811904907226
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-192",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-es",
+      "member": "tasks/mmmlu-es",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": null,
+      "dataset_revision": null,
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {},
+      "classification": "archived-checksummed",
+      "id": "exp-193",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · gpqa",
+      "member": "tasks/gpqa",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "MathArena/hmmt_feb_2025",
+      "dataset_revision": "6fdc4277120810ff75aa22d2d5489b91f7a262a1",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 326.30037029646337
+        },
+        "v1": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 770.2073925025761
+        },
+        "final": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 1074.466958353296
+        },
+        "paired_vs_native": {
+          "wins": 0,
+          "losses": 0,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-194",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · hmmt-feb25",
+      "member": "tasks/hmmt-feb25",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": "MathArena/hmmt_nov_2025",
+      "dataset_revision": "118dbfb45c4c9467c672268ed55166642897aa46",
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 315.54102711193264
+        },
+        "v1": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 750.242718366906
+        },
+        "final": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 1039.1245770994574
+        },
+        "paired_vs_native": {
+          "wins": 0,
+          "losses": 0,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-195",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · hmmt-nov25",
+      "member": "tasks/hmmt-nov25",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qfull-v2",
+      "architecture_version": "2",
+      "git_commit": null,
+      "dataset": null,
+      "dataset_revision": null,
+      "splits": null,
+      "checkpoint_sha256": "1286d8f48c6966b84bf01981c0a3e77cf43293f2620db7a27f637bc23022e75f",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {},
+      "classification": "archived-checksummed",
+      "id": "exp-196",
+      "source": "vtava/QCeNN-24-QFull-Qwen3.5-0.8B-V2/evaluation-summary.json",
+      "protocol": "Hub task · ifeval",
+      "member": "tasks/ifeval",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "TIGER-Lab/MMLU-Pro",
+      "dataset_revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 14,
+          "n": 100,
+          "accuracy": 0.14,
+          "seconds": 82.55417994596064
+        },
+        "v1": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 189.0972148142755
+        },
+        "v2": {
+          "correct": 11,
+          "n": 100,
+          "accuracy": 0.11,
+          "seconds": 257.43154239468277
+        },
+        "final": {
+          "correct": 12,
+          "n": 100,
+          "accuracy": 0.12,
+          "seconds": 347.7899220325053
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.8145294189453125
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-197",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-pro",
+      "member": "tasks/mmlu-pro",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "lighteval/piqa",
+      "dataset_revision": "41782e6bf0ef7de82a2ca8a9feb1dca042837fae",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 67,
+          "n": 100,
+          "accuracy": 0.67,
+          "seconds": 13.046569712460041
+        },
+        "v1": {
+          "correct": 60,
+          "n": 100,
+          "accuracy": 0.6,
+          "seconds": 22.427204217761755
+        },
+        "v2": {
+          "correct": 62,
+          "n": 100,
+          "accuracy": 0.62,
+          "seconds": 47.87955029308796
+        },
+        "final": {
+          "correct": 61,
+          "n": 100,
+          "accuracy": 0.61,
+          "seconds": 50.24057252518833
+        },
+        "paired_vs_native": {
+          "wins": 4,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.17956542968750067
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-198",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · piqa",
+      "member": "tasks/piqa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 28.472983811050653
+        },
+        "v1": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 60.349479557946324
+        },
+        "v2": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 92.4860471431166
+        },
+        "final": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 113.01589400693774
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 8,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-199",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-de",
+      "member": "tasks/mmmlu-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "edinburgh-dawg/mmlu-redux-2.0",
+      "dataset_revision": "372ea425445d51e1ba1188c56e5e893f8138621f",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 39,
+          "n": 100,
+          "accuracy": 0.39,
+          "seconds": 31.132418820634484
+        },
+        "v1": {
+          "correct": 39,
+          "n": 100,
+          "accuracy": 0.39,
+          "seconds": 61.58652471750975
+        },
+        "v2": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 108.90324238315225
+        },
+        "final": {
+          "correct": 38,
+          "n": 100,
+          "accuracy": 0.38,
+          "seconds": 126.79269453883171
+        },
+        "paired_vs_native": {
+          "wins": 11,
+          "losses": 12,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-200",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-redux-ok",
+      "member": "tasks/mmlu-redux-ok",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "ceval/ceval-exam",
+      "dataset_revision": "617524a00b307ff6f9933702f724131fe12ca7ce",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 27,
+          "n": 100,
+          "accuracy": 0.27,
+          "seconds": 15.13370014168322
+        },
+        "v1": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 29.4262901134789
+        },
+        "v2": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 53.88359554670751
+        },
+        "final": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 58.22492731362581
+        },
+        "paired_vs_native": {
+          "wins": 11,
+          "losses": 8,
+          "exact_mcnemar_p_unadjusted": 0.647605895996095
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-201",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · ceval",
+      "member": "tasks/ceval",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "m-a-p/SuperGPQA",
+      "dataset_revision": "4430d4458112c7d4497fdcf94d7cc223313d6acf",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 17,
+          "n": 100,
+          "accuracy": 0.17,
+          "seconds": 79.84053545258939
+        },
+        "v1": {
+          "correct": 12,
+          "n": 100,
+          "accuracy": 0.12,
+          "seconds": 196.56120932102203
+        },
+        "v2": {
+          "correct": 7,
+          "n": 100,
+          "accuracy": 0.07,
+          "seconds": 263.38199809379876
+        },
+        "final": {
+          "correct": 11,
+          "n": 100,
+          "accuracy": 0.11,
+          "seconds": 355.13648896478117
+        },
+        "paired_vs_native": {
+          "wins": 7,
+          "losses": 13,
+          "exact_mcnemar_p_unadjusted": 0.2631759643554691
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-202",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · supergpqa",
+      "member": "tasks/supergpqa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 40.3966380096972
+        },
+        "v1": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 90.13409923389554
+        },
+        "v2": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 133.19026941992342
+        },
+        "final": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 166.03037253022194
+        },
+        "paired_vs_native": {
+          "wins": 12,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.831811904907226
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-203",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-de",
+      "member": "tasks/mmlu-prox-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 40.7861762791872
+        },
+        "v1": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 92.39981685578823
+        },
+        "v2": {
+          "correct": 17,
+          "n": 100,
+          "accuracy": 0.17,
+          "seconds": 132.83980392105877
+        },
+        "final": {
+          "correct": 13,
+          "n": 100,
+          "accuracy": 0.13,
+          "seconds": 167.65074559673667
+        },
+        "paired_vs_native": {
+          "wins": 4,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.17956542968750067
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-204",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-fr",
+      "member": "tasks/mmlu-prox-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "li-lab/MMLU-ProX",
+      "dataset_revision": "8e6106a6c6ce1c5027e66cc338143cf997b2aa09",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 36.91856233589351
+        },
+        "v1": {
+          "correct": 18,
+          "n": 100,
+          "accuracy": 0.18,
+          "seconds": 78.98047713935375
+        },
+        "v2": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 123.0889787003398
+        },
+        "final": {
+          "correct": 19,
+          "n": 100,
+          "accuracy": 0.19,
+          "seconds": 150.22405107319355
+        },
+        "paired_vs_native": {
+          "wins": 4,
+          "losses": 9,
+          "exact_mcnemar_p_unadjusted": 0.2668457031250002
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-205",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmlu-prox-zh",
+      "member": "tasks/mmlu-prox-zh",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 24,
+          "n": 89,
+          "accuracy": 0.2696629213483146,
+          "seconds": 12.0764240603894
+        },
+        "v1": {
+          "correct": 22,
+          "n": 89,
+          "accuracy": 0.24719101123595505,
+          "seconds": 22.362233363091946
+        },
+        "v2": {
+          "correct": 20,
+          "n": 89,
+          "accuracy": 0.2247191011235955,
+          "seconds": 42.59639232978225
+        },
+        "final": {
+          "correct": 21,
+          "n": 89,
+          "accuracy": 0.23595505617977527,
+          "seconds": 47.852875435724854
+        },
+        "paired_vs_native": {
+          "wins": 6,
+          "losses": 9,
+          "exact_mcnemar_p_unadjusted": 0.6072387695312501
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-206",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · include-de",
+      "member": "tasks/include-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 14.521485989913344
+        },
+        "v1": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 29.934394095093012
+        },
+        "v2": {
+          "correct": 37,
+          "n": 100,
+          "accuracy": 0.37,
+          "seconds": 48.48730752617121
+        },
+        "final": {
+          "correct": 38,
+          "n": 100,
+          "accuracy": 0.38,
+          "seconds": 58.7422567140311
+        },
+        "paired_vs_native": {
+          "wins": 13,
+          "losses": 5,
+          "exact_mcnemar_p_unadjusted": 0.09625244140625017
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-207",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · include-fa",
+      "member": "tasks/include-fa",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "CohereLabs/include-lite-44",
+      "dataset_revision": "a027ccc923428c0c43c295a91efcc39a1e47fa60",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 34,
+          "n": 100,
+          "accuracy": 0.34,
+          "seconds": 13.437457332387567
+        },
+        "v1": {
+          "correct": 27,
+          "n": 100,
+          "accuracy": 0.27,
+          "seconds": 24.08541751652956
+        },
+        "v2": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 47.80079152993858
+        },
+        "final": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 52.739827735349536
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 14,
+          "exact_mcnemar_p_unadjusted": 0.2862787246704091
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-208",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · include-fr",
+      "member": "tasks/include-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "mrlbenchmarks/global-piqa-parallel",
+      "dataset_revision": "30377478a7bff8ae4a93ddcc3e27ab19dd2a5da9",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 13.657131761312485
+        },
+        "v1": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 25.347316101193428
+        },
+        "v2": {
+          "correct": 24,
+          "n": 100,
+          "accuracy": 0.24,
+          "seconds": 47.98832669481635
+        },
+        "final": {
+          "correct": 21,
+          "n": 100,
+          "accuracy": 0.21,
+          "seconds": 53.97114982828498
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 15,
+          "exact_mcnemar_p_unadjusted": 0.2100396156311045
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-209",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · global-piqa-de",
+      "member": "tasks/global-piqa-de",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "mrlbenchmarks/global-piqa-parallel",
+      "dataset_revision": "30377478a7bff8ae4a93ddcc3e27ab19dd2a5da9",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 32,
+          "n": 100,
+          "accuracy": 0.32,
+          "seconds": 13.367806043475866
+        },
+        "v1": {
+          "correct": 26,
+          "n": 100,
+          "accuracy": 0.26,
+          "seconds": 23.924108730629086
+        },
+        "v2": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 47.81059515103698
+        },
+        "final": {
+          "correct": 31,
+          "n": 100,
+          "accuracy": 0.31,
+          "seconds": 52.62233537249267
+        },
+        "paired_vs_native": {
+          "wins": 11,
+          "losses": 12,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-210",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · global-piqa-zh",
+      "member": "tasks/global-piqa-zh",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 14.831129835918546
+        },
+        "v1": {
+          "correct": 28,
+          "n": 100,
+          "accuracy": 0.28,
+          "seconds": 30.384115049615502
+        },
+        "v2": {
+          "correct": 30,
+          "n": 100,
+          "accuracy": 0.3,
+          "seconds": 49.82772561535239
+        },
+        "final": {
+          "correct": 33,
+          "n": 100,
+          "accuracy": 0.33,
+          "seconds": 59.80100907199085
+        },
+        "paired_vs_native": {
+          "wins": 14,
+          "losses": 10,
+          "exact_mcnemar_p_unadjusted": 0.5412561893463139
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-211",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-fr",
+      "member": "tasks/mmmlu-fr",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "openai/MMMLU",
+      "dataset_revision": "325a01dc3e173cac1578df94120499aaca2e2504",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 36,
+          "n": 100,
+          "accuracy": 0.36,
+          "seconds": 14.37639456987381
+        },
+        "v1": {
+          "correct": 29,
+          "n": 100,
+          "accuracy": 0.29,
+          "seconds": 28.68210289813578
+        },
+        "v2": {
+          "correct": 34,
+          "n": 100,
+          "accuracy": 0.34,
+          "seconds": 48.823388911783695
+        },
+        "final": {
+          "correct": 31,
+          "n": 100,
+          "accuracy": 0.31,
+          "seconds": 57.717730049043894
+        },
+        "paired_vs_native": {
+          "wins": 8,
+          "losses": 13,
+          "exact_mcnemar_p_unadjusted": 0.3833103179931644
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-212",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · mmmlu-es",
+      "member": "tasks/mmmlu-es",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": null,
+      "dataset_revision": null,
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {},
+      "classification": "archived-checksummed",
+      "id": "exp-213",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · gpqa",
+      "member": "tasks/gpqa",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "MathArena/hmmt_feb_2025",
+      "dataset_revision": "6fdc4277120810ff75aa22d2d5489b91f7a262a1",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 305.23493534326553
+        },
+        "v1": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 702.6983409710228
+        },
+        "v2": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 999.2311281785369
+        },
+        "final": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 1284.5876680146903
+        },
+        "paired_vs_native": {
+          "wins": 0,
+          "losses": 0,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-214",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · hmmt-feb25",
+      "member": "tasks/hmmt-feb25",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": "MathArena/hmmt_nov_2025",
+      "dataset_revision": "118dbfb45c4c9467c672268ed55166642897aa46",
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {
+        "native": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 297.7083058450371
+        },
+        "v1": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 689.4004034474492
+        },
+        "v2": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 970.0275984145701
+        },
+        "final": {
+          "correct": 0,
+          "n": 30,
+          "accuracy": 0.0,
+          "seconds": 1260.4077898077667
+        },
+        "paired_vs_native": {
+          "wins": 0,
+          "losses": 0,
+          "exact_mcnemar_p_unadjusted": 1.0
+        }
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-215",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · hmmt-nov25",
+      "member": "tasks/hmmt-nov25",
+      "status": "COMPLETE"
+    },
+    {
+      "model_id": "qmemory-v3",
+      "architecture_version": "3",
+      "git_commit": null,
+      "dataset": null,
+      "dataset_revision": null,
+      "splits": null,
+      "checkpoint_sha256": "f0ebdd5ce5e7bf042886a694ddf139949dd9cc3bc86d0bd0be3ce16c575b4451",
+      "seeds": null,
+      "hardware": null,
+      "backend": null,
+      "execution_mode": "Classical expectation",
+      "logical_qubits": null,
+      "circuit_count": 0,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": null,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": null,
+      "metrics": {},
+      "classification": "archived-checksummed",
+      "id": "exp-216",
+      "source": "vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json",
+      "protocol": "Hub task · ifeval",
+      "member": "tasks/ifeval",
+      "status": "UNAVAILABLE"
+    },
+    {
+      "model_id": "qcenn32-v6.3.2-release",
+      "architecture_version": "6.3.2",
+      "git_commit": null,
+      "dataset": "Salesforce/wikitext",
+      "dataset_revision": "f776294184f13b8ff2337b3841cf9269a6216d1e",
+      "splits": null,
+      "checkpoint_sha256": "7ce16e7234dc817bcc5aef526497966b59910945a1d6a8e7afea5643201e4e7a",
+      "seeds": null,
+      "hardware": null,
+      "backend": "Aer MPS",
+      "execution_mode": "Measured restricted buckets",
+      "logical_qubits": 30,
+      "circuit_count": null,
+      "depth": null,
+      "gate_count": null,
+      "cnot_count": null,
+      "shots": 131072,
+      "accepted_shots": null,
+      "acceptance": null,
+      "training_seconds": null,
+      "inference_seconds": null,
+      "peak_memory_bytes": null,
+      "quality_gate": true,
+      "metrics": {
+        "examples": 64,
+        "shots_per_example": 2048,
+        "total_shots": 131072,
+        "logical_qubits": 30,
+        "sampled_nll_laplace_half": 2.340609091074259,
+        "sampled_perplexity_laplace_half": 10.387561607330536,
+        "sampled_teacher_forced_accuracy": 0.5625,
+        "second_token_conditioning_coverage": 0.984375,
+        "distinct_sequences": 3301,
+        "distinct_known_sequences": 3174,
+        "distinct_known_tokens": 63,
+        "known_pair_fraction": 0.27256011962890625,
+        "observed_known_pair_fraction": 0.21875,
+        "repetition_rate": 0.2642059326171875,
+        "known_pair_repetition": 0.035157452764170746,
+        "observed_known_pair_repetition": 0.07142857142857142,
+        "aggregate_sequence_entropy_bits": 7.158352963573004,
+        "mean_exact_joint_entropy_bits": 7.012761563062668,
+        "mean_exact_repetition_probability": 0.2631982723250985,
+        "mean_marginal_total_variation": 0.04638067391492484,
+        "mean_circuit_seconds": 166.20511512371013,
+        "total_simulator_seconds": 10637.127367917448,
+        "gate_passed": true,
+        "physical_qpu": false,
+        "quantum_circuit_simulation": true,
+        "intermediate_readouts": 0
+      },
+      "classification": "archived-checksummed",
+      "id": "exp-217",
+      "source": "vtava/QCeNN-LM-v6.3.2/evaluation.json",
+      "protocol": "Teacher-forced sample",
+      "member": "measured",
+      "status": "QUALITY_PASS"
     }
   ]
 }

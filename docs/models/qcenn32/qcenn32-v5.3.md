@@ -81,7 +81,7 @@ Use the [Original protocol](../../../docs/QCENN32_V53.md) for required paths and
 
 | Record | Panel | Observed summary | Evidence | Gate or status |
 | --- | --- | --- | --- | --- |
-| [exp-135](../../results/ledger.md#exp-135) | K plan only | circuits 6.3051e+06, shots 2.5826e+10, circuits_per_window 6.3051e+06 | pending | PLANNED |
+| [exp-135](../../results/ledger.md#exp-135) | K plan only | circuits 6.3051e+06, shots 2.5826e+10, circuits_per_window 6.3051e+06 | theoretical | PLANNED |
 
 ## 17. Classical Baseline Comparison
 

@@ -45,6 +45,10 @@ def table(head, rows):
 
 def summary(row):
     m = row["metrics"]
+    if "observation" in m:
+        return m["observation"]
+    if "native" in m and isinstance(m.get("final"), dict) and "correct" in m["final"]:
+        return " · ".join(f"{n} {m[n]['correct']}/{m[n]['n']}" for n in ("native", "final"))
     if "correct" in m and isinstance(m["correct"], dict):
         return " · ".join(f"{n} {m['correct'][n]}/{m['n']}" for n in ("qwen", "hybrid"))
     if "novel" in m:
@@ -151,6 +155,15 @@ def figures(records):
         out.extend([f'<text x="24" y="{height-37}">{escape(unit)}</text>',
                     f'<text x="24" y="{height-13}" font-size="13">{escape(source)}</text>', '</g>', '</svg>'])
         return "\n".join(out) + "\n"
+    panels = []
+    for key in ("exp-149", "exp-150"):
+        r = records[key]
+        m = r["metrics"]
+        panels.append((str(m["steps"])+" updates", m["validation_nll"], 100*m["mean_reference_probability"]))
+    yield "definitions", plot("V8.0 · definition learning across two training budgets",
+                              "Exact simulation · 116 training and 12 validation questions on eight familiar facts",
+                              panels, "Left (blue) · validation NLL in nats           Right (rust) · whole-reference probability (%)",
+                              "Separate scales from zero. Source · historical exp-149 and exp-150. No open-domain accuracy claim.")
     panels = []
     for i in range(18, 25):
         r = records[f"exp-{i:03d}"]
