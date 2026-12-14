@@ -47,9 +47,46 @@ python3 -m venv .venv-qcenn
 
 Each plan has a separate default output directory under `results/qdiffusion-PLAN`. Python accepts `--out /path/to/dir` for an explicit location and ignores inherited OUT. The lower-level `bash qd-tests/run.sh PLAN` accepts PY and OUT directly. Run one controller per output directory. Restart the same command after an interruption to reuse completed fits. The controller protects incomplete fits in timestamped directories. If a plan or the verified code changed, select a fresh output directory to keep the old results.
 
+## V8.9.1 parallel continuation on one LRZ node
+
+Use this optional helper for a **running** V8.9 final study after the 20 teacher-free fits and teacher cache are complete. Leave the original terminal and process running. From a second shell in the same allocation, use the same Python environment and GPU visibility. The following example assumes eight allocated, visible GPUs and the default output directory.
+
+```bash
+cd ~/research/QCeNN-QML
+git pull --ff-only origin main
+P="$PWD/.venv-qcenn/bin/python"
+"$P" qd-tests/parallel.py check --gpus 8
+```
+
+Once the check prints READY, start one helper. The GPU count includes the original process. The check and the helper verify the source manifest, plan, CUDA device order, teacher targets, and all finished checkpoints. Each command accepts `--out` for a nondefault campaign path.
+
+```bash
+mkdir -p logs
+nohup "$P" -u qd-tests/parallel.py assist --gpus 8 >> logs/qdiffusion-parallel.log 2>&1 &
+echo "Helper PID $!"
+tail -f logs/qdiffusion-parallel.log
+```
+
+In a separate shell, or after leaving tail with Ctrl+C, monitor progress with
+
+```bash
+watch -n 30 .venv-qcenn/bin/python qd-tests/parallel.py status
+nvidia-smi
+```
+
+With a primary on logical CUDA 0, seven workers use 1–7 for independent fits in reverse order. Each worker sees one assigned device locally as CUDA 0. The helper uses only visible GPUs, so preserve any scheduler mask. Omit `--gpus` to use up to eight visible devices. Confirm these GPUs are in your allocation and available before starting. CPU library threads default to one per worker. On a 320-thread allocation, `--threads 40` allows up to 40 library threads per helper for evaluation. This is a ceiling. Training retains the one-thread setting, batch size, seeds, objective, 8,192 updates and validation schedule of the original experiment. Allocating more CPU threads can slow down GPU workloads.
+
+The original process keeps its live model, optimizer and random state. No signals are sent to it. V8.9 stores a validation-selected model without optimizer state, so a stopped fit cannot be restarted at an arbitrary step. If **the original process has already exited**, inspect its log first. After correcting any failure, restart `python3 setup_qdiffusion.py final` in the same environment with the original device and output path. That controller reuses completed fits and archives then retrains an incomplete fit. Attach the helper once the original controller is running again. Never remove lock files or start a second final controller while one is running.
+
+The helper leaves the first unfinished task to the original controller. It writes under `results/qdiffusion-final/.parallel/workers-*/` with a session manifest and per-job worker.log files. It publishes only completed fits with matching identities and SHA-256 digests. The original controller skips them. If it catches up during a helper fit, the original wins and the helper keeps its private result. Duplicate work near the end is possible. Keep the entire output tree, including .parallel. On filesystems without exclusive rename, a published fit is a relative symlink to its completed worker directory. Use the status command to count canonical fits.
+
+All 40 checkpoints must pass verification before the helper scores held-out inputs. Helpers also run generation, history tests and the seven FastEval-50 panels. The original controller still runs its diagnostics, writes the final summary and performs the separate CPU Aer check. Helper completion alone is not a scientific result. Monitor the original log and inspect the summary and both circuit reports as described below.
+
+If a helper fails, inspect the reported worker log. The original process continues independently. Repeat the assist command after the failed helper and its children exit. Each helper subprocess has a configurable timeout in seconds (default 43200). The helper requires Linux, a readable local controller in /proc and a shared filesystem with working flock and hard links.
+
 ## Full study
 
-This campaign uses one visible GPU sequentially for training and scoring. It does not request an allocation. The whole-circuit MPS audit uses the CPU and can exceed memory or time budgets. The 40 checkpoints alone require several GiB. Keep the results on persistent storage and retain the log.
+By default this campaign uses one visible GPU sequentially for training and scoring. It does not request an allocation. The whole-circuit MPS audit uses the CPU and can exceed memory or time budgets. The 40 checkpoints alone require several GiB. Keep the results on persistent storage and retain the log.
 
 ```bash
 mkdir -p logs
