@@ -247,6 +247,13 @@ Keep [backend qualification and memory guards](docs/ACCELERATED_RUNS.md) active.
 
 Confirm allocation and backend before launch. The documented eight-A30 qlm2 campaign is a resource example. Access to an HPC environment does not establish hardware quantum execution.
 
+Run the [V8.9 QCeNN-QDiffusion paper experiments](qd-tests/README.md) directly from a checkout with the QCeNN environment. The offline checks and smoke test are separate from the 40-fit GPU study.
+
+```bash
+python3 setup_qdiffusion.py check
+python3 setup_qdiffusion.py smoke
+```
+
 ### 9.6 Experiment Monitoring and Recovery
 
 Check heartbeats, exit codes, frozen manifests and gate status. Use [version-specific recovery](docs/infrastructure/lrz.md) and avoid updating active checkouts.

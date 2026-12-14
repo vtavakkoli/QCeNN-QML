@@ -1,0 +1,11 @@
+# Install the appropriate CPU or CUDA PyTorch build for your machine first.
+torch>=2.2
+pytest>=8
+numpy>=1.26,<3
+qiskit==2.6.1
+qiskit-aer==0.18.2
+transformers==5.25.1
+pyarrow>=16
+safetensors>=0.4
+huggingface_hub
+tokenizers

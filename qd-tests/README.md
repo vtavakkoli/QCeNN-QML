@@ -1,0 +1,97 @@
+# QCeNN-QDiffusion V8.9 study
+
+The [launcher](../setup_qdiffusion.py), evaluation code and controls are tracked in this repository. An existing QDiffusion-study directory can stay where it is. This launcher runs in the current repository and never creates, switches or resets a Git worktree.
+
+## Pull and run on LRZ
+
+Run from the existing repository. The Python launcher uses QDIFF_PY, PY, the repository's .venv-qcenn/bin/python, or the interpreter invoking it, in that order. Use an allocated compute node for training. A first online run downloads public input files. No publication or upload is performed.
+
+```bash
+cd ~/research/QCeNN-QML
+git switch main
+git pull --ff-only origin main
+python3 setup_qdiffusion.py check
+python3 setup_qdiffusion.py smoke
+```
+
+A successful smoke run ends with `COMPLETED smoke computation` and writes `results/qdiffusion-smoke/summary.json`. This is a pipeline diagnostic. It does not establish language quality or successful whole-circuit execution.
+
+If main is already checked out elsewhere, use that checkout. To keep the current checkout untouched, a fresh clone into a new directory also works. Set QDIFF_PY to the absolute path of your existing environment's Python in that case.
+
+## Environment
+
+Use Linux with Bash, Git, curl, timeout, flock and sha256sum. The CPU reference environment uses Python 3.12, PyTorch 2.10.0, Transformers 5.25.1, PyArrow 26.0.1, NumPy 2.5.5, Qiskit 2.6.1 and Aer 0.18.2. If a package is missing, use the same interpreter for installing dependencies and launching the study. Select a CUDA-compatible PyTorch build first on the GPU node.
+
+```bash
+export QDIFF_PY="$PWD/.venv-qcenn/bin/python"
+"$QDIFF_PY" -m pip install -r qd-tests/requirements.txt
+python3 setup_qdiffusion.py setup
+```
+
+For a new CPU-only environment, create the environment and install PyTorch before the previous commands.
+
+```bash
+python3 -m venv .venv-qcenn
+.venv-qcenn/bin/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+## Plans
+
+| Command argument | Work performed |
+| --- | --- |
+| `setup` | Verify the SHA-256 manifest and check the runtime |
+| `check` | Run the V8.9 unit tests and the readout, control and scoring tests offline |
+| `smoke` | Fit three four-step CPU controls on 96 training prompts, then evaluate held-out inputs, WikiText windows and short generations |
+| `pilot` | Fit six CPU configurations at seeds 890–892 and score five checkpoints on seven FastEval-50 panels |
+| `final` | Fit 40 models across five seeds, compare teacher-free and distilled runs, score all seven panels and attempt a separate 32-wire Aer verification |
+
+Each plan has a separate default output directory under `results/qdiffusion-PLAN`. Python accepts `--out /path/to/dir` for an explicit location and ignores inherited OUT. The lower-level `bash qd-tests/run.sh PLAN` accepts PY and OUT directly. Run one controller per output directory. Restart the same command after an interruption to reuse completed fits. The controller protects incomplete fits in timestamped directories. If a plan or the verified code changed, select a fresh output directory to keep the old results.
+
+## Full study
+
+This campaign uses one visible GPU sequentially for training and scoring. It does not request an allocation. The whole-circuit MPS audit uses the CPU and can exceed memory or time budgets. The 40 checkpoints alone require several GiB. Keep the results on persistent storage and retain the log.
+
+```bash
+mkdir -p logs
+export DEVICE=cuda:0
+export AER_SECONDS=7200
+nohup python3 setup_qdiffusion.py final > logs/qdiffusion-final.log 2>&1 &
+echo "PID $!"
+tail -f logs/qdiffusion-final.log
+```
+
+The study uses 8,192 training prompts, 512 validation and 512 test prompts, a context of 192 tokens and an eight-token block. The four designs are linked diffusion, independent readout, a separately trained stochastic memory control and causal training. Each uses 8,192 updates per seed. The teacher cache uses 131,072 training targets with top-64 probabilities and a residual bin. The student uses the frozen SmolLM2 input table. Training is hybrid with a classical differentiable circuit contraction, a classical optimizer and classical input preparation. The dephased control has no coherent exporter. No QPU execution or quantum advantage is claimed.
+
+The program writes `summary.json` before starting the separate whole-circuit audit. A timeout, missing status or failed agreement is incomplete even if language scores are available. An earlier capped linked MPS simulation failed numerical agreement and an uncapped run timed out. Use these commands to inspect the outcome.
+
+```bash
+R=results/qdiffusion-final
+jq '.kd0.pairs["linked-dephased"], .distillation_delta.linked' "$R/summary.json"
+cat "$R"/kd{0,35}/fast-stats.txt
+for a in independent linked; do
+  d="$R/kd0/$a-890"
+  jq -e '.status == "PASSED"' "$d/circuit-status.json"
+  jq -e '.agreement and .full_circuit_executed and (.invalid_shots == 0) and (.full_marginal.tv < 1e-5)' "$d/circuit-report.json"
+done
+```
+
+To retry the CPU verification separately use `PY="$PWD/.venv-qcenn/bin/python" AER_SECONDS=14400 bash qd-tests/verify.sh "$R/kd0"`. A pass concerns the declared test query. Separately inspect the paired losses, prompt sensitivity, token repetitions, termination, and performance against the smoothed unigram.
+
+## Input data and single-model FastEval
+
+The source hashes in [SHA256SUMS](SHA256SUMS) cover the companion, tests and relevant model files from commit c75ef83c689b3c02c0628347a36dcb569a7a784e. Matching file contents let later documentation and launcher changes coexist with a fixed model. Each run records the checkout revision, manifest and library versions. The datasets and model weights are excluded from Git. Use SMOL_DIR, DOLLY_FILE and WIKI_FILE to supply the pinned files on a node without outbound access. SMOL_DIR must include the model.safetensors, configuration and tokenizer files of HuggingFaceTB/SmolLM2-135M-Instruct, revision 12fd25f77366fa6b3b4b768ec3050bf629380bac. Dolly uses revision bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a. WikiText uses the raw WikiText-2 test parquet at revision f776294184f13b8ff2337b3841cf9269a6216d1e.
+
+The seven benchmark panels use fixed revisions and ordered item hashes from [panel_ids.json](panel_ids.json). The controls measure how much the scores change when the question is absent or replaced. Truncation can make the original and replaced prefixes identical. To prefetch panels, run the first three commands on an online host. For a single existing native checkpoint with default answer encoding, run all five.
+
+```bash
+export PY="$PWD/.venv-qcenn/bin/python"
+export PYTHONPATH="$PWD/src:$PWD/scripts:$PWD/examples:$PWD/qd-tests"
+"$PY" qd-tests/fast.py results/qdiffusion-final --prepare-only
+"$PY" qd-tests/fast.py results/qdiffusion-final --one results/qdiffusion-pilot/linked-890
+"$PY" qd-tests/fast_stats.py results/qdiffusion-pilot/linked-890
+```
+
+The explicit single-checkpoint command replaces that checkpoint's FastEval reports. Keep downloaded questions and model weights private. See the [research license](../LICENSE), [attribution](../NOTICE.md) and [citation](../CITATION.cff).
+
+QCeNN-QML — Vahid Tavakkoli (2026)
+https://github.com/vtavakkoli/QCeNN-QML
