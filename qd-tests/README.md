@@ -2,6 +2,8 @@
 
 The [launcher](../setup_qdiffusion.py), evaluation code and controls are tracked in this repository. An existing QDiffusion-study directory can stay where it is. This launcher runs in the current repository and never creates, switches or resets a Git worktree.
 
+Already have the paper checkpoint or a running dense simulation? Go to [Linked statevector verification](#linked-statevector-verification).
+
 ## Pull and run on LRZ
 
 Run from the existing repository. The Python launcher uses QDIFF_PY, PY, the repository's .venv-qcenn/bin/python, or the interpreter invoking it, in that order. Use an allocated compute node for training. A first online run downloads public input files. No publication or upload is performed.
@@ -99,7 +101,7 @@ tail -f logs/qdiffusion-final.log
 
 The study uses 8,192 training prompts, 512 validation and 512 test prompts, a context of 192 tokens and an eight-token block. The four designs are linked diffusion, independent readout, a separately trained stochastic memory control and causal training. Each uses 8,192 updates per seed. The teacher cache uses 131,072 training targets with top-64 probabilities and a residual bin. The student uses the frozen SmolLM2 input table. Training is hybrid with a classical differentiable circuit contraction, a classical optimizer and classical input preparation. The dephased control has no coherent exporter. No QPU execution or quantum advantage is claimed.
 
-The program writes `summary.json` before starting the separate whole-circuit audit. A timeout, missing status or failed agreement is incomplete even if language scores are available. An earlier capped linked MPS simulation failed numerical agreement and an uncapped run timed out. Use these commands to inspect the outcome.
+The program writes `summary.json` before the separate whole-circuit MPS audit. The original Linked attempt timed out (exit 124). A separate bond-128 MPS retry exceeded all three marginal tolerances before sampling. The [dense check](#linked-statevector-verification) avoids bond truncation and has separate outputs. Inspect the original MPS attempts with the following commands.
 
 ```bash
 R=results/qdiffusion-final
@@ -107,12 +109,89 @@ jq '.kd0.pairs["linked-dephased"], .distillation_delta.linked' "$R/summary.json"
 cat "$R"/kd{0,35}/fast-stats.txt
 for a in independent linked; do
   d="$R/kd0/$a-890"
-  jq -e '.status == "PASSED"' "$d/circuit-status.json"
-  jq -e '.agreement and .full_circuit_executed and (.invalid_shots == 0) and (.full_marginal.tv < 1e-5)' "$d/circuit-report.json"
+  echo "$a"
+  if test -s "$d/circuit-status.json"; then
+    jq . "$d/circuit-status.json"
+    if jq -e '.status == "PASSED"' "$d/circuit-status.json" >/dev/null && test -s "$d/circuit-report.json"; then
+      jq '{agreement, full_circuit_executed, invalid_shots, full_marginal}' "$d/circuit-report.json"
+    fi
+  else
+    echo "No MPS status yet"
+  fi
 done
 ```
 
-To retry the CPU verification separately use `PY="$PWD/.venv-qcenn/bin/python" AER_SECONDS=14400 bash qd-tests/verify.sh "$R/kd0"`. A pass concerns the declared test query. Separately inspect the paired losses, prompt sensitivity, token repetitions, termination, and performance against the smoothed unigram.
+To repeat **both** MPS checks, first back up the original status files, logs and reports. The wrapper writes into the same directories. Run `PY="$PWD/.venv-qcenn/bin/python" AER_SECONDS=14400 bash qd-tests/verify.sh "$R/kd0"`. A pass concerns the declared test query. Separately inspect the paired losses, prompt sensitivity, token repetitions, termination, and performance against the smoothed unigram.
+
+## Linked statevector verification
+
+Use [verify_linked_statevector.py](verify_linked_statevector.py) for the paper's teacher-free Linked seed 890. It compares the analytical law with a **double-precision CPU Aer statevector** and 512 terminal shots for one prompt, “Explain quantum computing in simple words.” It runs offline, skips training and writes a new directory. No GPU or physical QPU is involved. The original MPS reports stay in place.
+
+### Already running on LRZ
+
+Keep the current process and its script in place. If you launched the standalone copy using the original log name, run the following from the repository root. For a different log, replace the first line with its path.
+
+```bash
+LOG=logs/linked-statevector.log
+tail -f "$LOG"
+```
+
+Use one `tail`. The message `nohup: ignoring input` is normal. `AER_START` reports the compiled circuit and requested settings. Aer may be silent until the simulation returns. Press Ctrl+C to leave the foreground log viewer. A running job needs no restart when this script is added to Git. Wait for it to finish before changing the checkout. See [Inspect the dense result](#inspect-the-dense-result).
+
+### Start a new check
+
+From the repository root, use the existing study environment and run the small offline checks first. The CLI smoke test uses 17 wires. The test suite also compares a 20-wire linked circuit with an independent enumeration. Both use synthetic inputs.
+
+```bash
+cd ~/research/QCeNN-QML
+PY="$PWD/.venv-qcenn/bin/python"
+V=qd-tests/verify_linked_statevector.py
+"$PY" "$V" --smoke --threads 2
+"$PY" -m pytest -q tests/test_qdiffusion_statevector.py
+```
+
+For the 32-wire run, retain `candidate.pt`, `training.json` and `tokenizer/` in `results/qdiffusion-final/kd0/linked-890/`. The loader checks the training manifest and tokenizer. The verifier also requires checkpoint SHA-256 `aa051d527d8d8b702e3284186b9f96a893626529d14651da36f01a2cc0d8ff5c`. Training the same seed again may produce a different hash.
+
+Request at least **128 GiB of RAM** and 32 CPU threads for the example below. The state alone uses 64 GiB. The script checks for at least 96 GiB of detected headroom. Host memory in the log can exceed the job allocation. Check the scheduler limits and reduce `--threads` if needed. The allocation wall time applies. `AER_SECONDS` belongs to the MPS wrapper.
+
+```bash
+mkdir -p logs
+LOG=$(mktemp logs/linked-statevector.XXXXXXXX.log)
+nohup "$PY" -u "$V" --threads 32 >"$LOG" 2>&1 &
+PID=$!
+printf 'PID %s  Log %s\n' "$PID" "$LOG"
+tail -f "$LOG"
+```
+
+### Inspect the dense result
+
+Keep `LOG` set to the file for this run. The `RESULTS` line identifies its unique output directory. In a new shell, first set `LOG` to the path printed at launch.
+
+```bash
+D=$(sed -n 's/^RESULTS //p' "$LOG" | tail -n 1)
+if test -n "$D" && test -s "$D/status.json"; then
+  jq . "$D/status.json"
+  if test -s "$D/circuit-report.json"; then
+    jq '{status, agreement, checkpoint_sha256, script_sha256, backend,
+         logical_qubits, depth_before_measurement, gates_before_measurement,
+         full, full_tolerance, shots, invalid_shots, marginal_tv,
+         digit_threshold, compile_seconds, simulation_seconds}' "$D/circuit-report.json"
+  fi
+else
+  tail -n 20 "$LOG"
+fi
+```
+
+| Status | Interpretation |
+| --- | --- |
+| `STARTED` | No terminal status yet. After a scheduler kill it can stay here. Check the log and job state. |
+| `ERROR` | Inspect the exception and log. Failures before creating the results directory appear only in the log. |
+| `DISAGREEMENT` | The simulation returned and a numerical or shot check failed. |
+| `PASSED` | All comparisons passed for this query and checkpoint. This does not measure language quality. |
+
+The full comparison uses all 65,536 codes, padding the 49,152-token analytical law with zeros. Total variation, invalid mass and normalization error must each be below `1e-6`. The 512 shots must include zero invalid codes. Each of four digit TVs against the analytical marginal must be at most `2 * sqrt(16 / 512)`. This protocol differs from the original MPS comparison with 8,192 reference draws. Preserve `status.json`, `circuit-report.json` (including raw counts), `marginals.npz` (arrays `aer` and `analytical`) and the log. Compare `script_sha256` with `sha256sum qd-tests/verify_linked_statevector.py` when checking provenance.
+
+The dense verifier is separate from the training [manifest](SHA256SUMS). Its report records its own source hash. The default 40-fit plan never launches this memory-intensive follow-up.
 
 ## Input data and single-model FastEval
 

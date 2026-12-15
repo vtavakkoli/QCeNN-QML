@@ -254,6 +254,8 @@ python3 setup_qdiffusion.py check
 python3 setup_qdiffusion.py smoke
 ```
 
+For an existing paper checkpoint, the [Linked seed 890 statevector guide](qd-tests/README.md#linked-statevector-verification) covers the separate 32-wire CPU Aer check, log monitoring and result validation. No retraining is required.
+
 ### 9.6 Experiment Monitoring and Recovery
 
 Check heartbeats, exit codes, frozen manifests and gate status. Use [version-specific recovery](docs/infrastructure/lrz.md) and avoid updating active checkouts.
