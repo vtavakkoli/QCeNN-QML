@@ -85,6 +85,7 @@ with tempfile.TemporaryDirectory() as tmp:
             folder_path=stage,
             parent_commit=info.sha,
             commit_message=f"Sync QCeNN-Laya and evaluation from {revision[:12]}",
+            delete_patterns=["**/LRZ.md", "**/lrz.sh"],
         )
         published_files = set(api.list_repo_files(repo, revision=result.oid))
         missing = expected - published_files
