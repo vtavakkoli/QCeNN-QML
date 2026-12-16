@@ -725,7 +725,11 @@ class Router:
                 labels = list(available[question])
                 label = output.get("prediction")
                 class_id = labels.index(label) if label in labels else None
-                counts = [int(value) for value in output.get("counts", [])]
+                raw_counts = output.get("counts", {})
+                if isinstance(raw_counts, Mapping):
+                    counts = [int(raw_counts.get(label, 0)) for label in labels]
+                else:
+                    counts = [int(value) for value in raw_counts]
                 total = sum(counts)
                 tie = label is None
                 sampled_probabilities = (
