@@ -50,18 +50,22 @@ directory it selected. This avoids an empty or stale OUT variable.
 
 ## 3. Authenticate securely
 
-Create a Hugging Face token with write access to vtava/QCeNN-Laya. Do not paste
-the token into a source file or commit it to Git.
+The uploader automatically uses the token saved by `hf auth login` through
+the Hugging Face Hub cache. Make sure the login is available to the same Unix
+user and HF_HOME used by `.venv-qcenn/bin/python`. You can log in explicitly
+with the project environment:
 
 ~~~bash
-read -s -p "Hugging Face write token: " HF_TOKEN
-printf '\n'
-export HF_TOKEN
+.venv-qcenn/bin/hf auth login
 unset HF_HUB_OFFLINE
 ~~~
 
-The uploader verifies that the token belongs to vtava. To use another account,
-deliberately override --expected-user.
+If you already ran `hf auth login` successfully with the same account and
+cache, no token export is needed. The uploader prints the detected account
+before attempting the upload. It still accepts `HF_TOKEN` or
+`HUGGINGFACE_HUB_TOKEN` if you prefer an explicit token. The default expected
+account is `vtava`; to use another account, deliberately override
+`--expected-user`.
 
 ## 4. Validate before uploading
 
