@@ -373,17 +373,24 @@ def main() -> int:
                     "or pass --overwrite-run deliberately."
                 )
 
+        commit_message = (
+            "Update QCeNN-Laya public model card and inference tools"
+            if args.card_only
+            else f"Add QCeNN-Laya {args.qubits}-qubit text experiment {run_id}"
+        )
+        commit_description = (
+            "Publish the platform-neutral model card and standalone inference files."
+            if args.card_only
+            else "Publish a versioned text-classification experiment. Existing releases are retained."
+        )
         commit = api.upload_folder(
             folder_path=str(staging),
             repo_id=args.repo_id,
             repo_type="model",
             revision=args.revision,
             token=token,
-            commit_message=f"Add QCeNN-Laya {args.qubits}-qubit text experiment {run_id}",
-            commit_description=(
-                "Publish a revised model card and versioned text-classification artifacts. "
-                "The original QCeNN-Laya 1.0.0 files are retained."
-            ),
+            commit_message=commit_message,
+            commit_description=commit_description,
             parent_commit=getattr(info, "sha", None),
             delete_patterns=["**/LRZ.md", "**/lrz.sh"],
         )
@@ -392,7 +399,10 @@ def main() -> int:
         missing = expected - published
         if missing:
             raise SystemExit(f"Upload committed but files are missing: {sorted(missing)}")
-        stale = sorted(name for name in published if name.lower().endswith(("/lrz.md", "/lrz.sh")))
+        stale = sorted(
+            name for name in published
+            if name.lower() in {"lrz.md", "lrz.sh"} or name.lower().endswith(("/lrz.md", "/lrz.sh"))
+        )
         if stale:
             raise SystemExit(f"Cluster-specific files remain on the Hub: {stale}")
         print("\nUpload completed.")
