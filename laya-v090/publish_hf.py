@@ -1,4 +1,4 @@
-"""Validate the release locally. Pass --publish to create the public vtava model repository."""
+"""Validate the archived QCeNN-Laya release and publish the current combined model card."""
 
 from pathlib import Path
 import argparse
@@ -10,14 +10,18 @@ import tempfile
 
 base = Path(__file__).resolve().parent
 repo = "vtava/QCeNN-Laya"
+model_card = base.parent / "qcenn_laya_hf_update" / "README.md"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--publish", action="store_true")
 args = parser.parse_args()
+if not model_card.is_file():
+    raise SystemExit(f"Combined Hugging Face model card not found: {model_card}")
+
 with tempfile.TemporaryDirectory() as tmp:
     stage = Path(tmp)
     for name in ("NOTICE.md", "CITATION.cff", "LICENSE"):
         shutil.copyfile(base.parent / name, stage / name)
-    shutil.copyfile(base / "MODEL_CARD.md", stage / "README.md")
+    shutil.copyfile(model_card, stage / "README.md")
     dst = stage / "laya-v090"
     dst.mkdir()
     manifest = base / "SHA256SUMS"
@@ -56,6 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
         p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()
     }
     print(f"Validated {len(expected)} release files for {repo}")
+    print(f"Model card: {model_card}")
     if args.publish:
         from huggingface_hub import HfApi
 
@@ -83,6 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "latest/metrics.csv",
             "latest/evaluation.html",
             "laya-v090/SHA256SUMS",
+            "README.md",
         ):
             remote = Path(
                 api.hf_hub_download(repo_id=repo, filename=name, revision=result.oid)
