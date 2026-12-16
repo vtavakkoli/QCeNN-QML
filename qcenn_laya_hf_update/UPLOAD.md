@@ -108,7 +108,7 @@ repeat the same command with --push:
 Or use the launcher, which resolves and calls .venv-qcenn/bin/python itself:
 
 ~~~bash
-./qcenn_laya_hf_update/upload_hf.sh --run-dir latest --qubits 8 --push
+bash qcenn_laya_hf_update/upload_hf.sh --run-dir latest --qubits 8 --push
 ~~~
 
 The updated model card is uploaded at the repository root. Experiment artifacts
