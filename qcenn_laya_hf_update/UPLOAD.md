@@ -122,7 +122,13 @@ The uploader refuses to overwrite an existing run folder. Choose a new
 
 If the experiment used different shots or seeds, pass the actual values with
 --shots, --split-seed and --fresh-seed. If the run was generated from a specific
-commit, pass its exact SHA with --source-commit.
+commit, pass its exact SHA with --source-commit. The eight-qubit code state that
+was available when the results in TEXT8.md were produced was commit
+fdf8fcaf4f78c1cd7042ddfd1e6a6e1b869d18ac. If this is the exact checkout used
+for your run, include --source-commit fdf8fcaf4f78c1cd7042ddfd1e6a6e1b869d18ac;
+otherwise use the actual commit recorded by git rev-parse HEAD from the run
+checkout. Do not let a later documentation-only commit replace the experiment's
+source revision in the manifest.
 
 ## 6. Repository and scientific scope
 
