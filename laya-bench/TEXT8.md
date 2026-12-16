@@ -15,6 +15,8 @@ This branch adds an eight-qubit width ablation to the exploratory text runner. T
 
 AG News uses 255 unsupervised SVD components instead of 127. Banking77 retains the compact signed hashing representation but expands it to 255 coordinates. The ridge fit and Householder construction are dimension-generic. There is still no learned classical prediction head.
 
+This first comparison scales both circuit width and classical input dimension, so it is a system-level 7q-versus-8q test rather than a qubit-only causal ablation. If the eight-qubit result improves, the next control should embed the original 127 features into a 256-amplitude state with the remaining coordinates zero-padded. That would help separate the effect of added feature information from the effect of the wider decision circuit.
+
 The runner takes its width from `LAYA_QUBITS`. `bench.py` defaults to seven for compatibility, but now preserves an explicit environment setting. Checkpoints and encoder files record their width, and the runner rejects a width mismatch.
 
 ## Matched comparison
