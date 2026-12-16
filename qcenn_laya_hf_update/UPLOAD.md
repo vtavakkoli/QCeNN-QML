@@ -1,15 +1,16 @@
 # Publishing QCeNN-Laya text checkpoints to Hugging Face
 
-This folder contains the updated model card, an uploader and a launcher. All
+This folder contains the updated model card and uploader implementation. The repository root also provides `upload_hf.py` and `upload_hf.sh` entry points. All
 commands use the QCeNN-QML project interpreter at .venv-qcenn/bin/python.
 The uploader validates checkpoint/summary pairs before it stages any files.
 Dry-run is the default; add --push to upload.
 
 ## 1. Update the checkout
 
-From the QCeNN-QML repository root:
+From the QCeNN-QML repository root. If you are on the experimental branch, switch to main first:
 
 ~~~bash
+git switch main
 git pull --ff-only origin main
 .venv-qcenn/bin/python -m pip install -U huggingface_hub hf_xet
 ~~~
@@ -67,7 +68,7 @@ deliberately override --expected-user.
 From the QCeNN-QML repository root:
 
 ~~~bash
-.venv-qcenn/bin/python qcenn_laya_hf_update/upload_hf.py \
+.venv-qcenn/bin/python upload_hf.py \
   --run-dir "$OUT" \
   --qubits 8
 ~~~
@@ -75,7 +76,7 @@ From the QCeNN-QML repository root:
 If OUT is not set in the current shell, use:
 
 ~~~bash
-.venv-qcenn/bin/python qcenn_laya_hf_update/upload_hf.py \
+.venv-qcenn/bin/python upload_hf.py \
   --run-dir latest \
   --qubits 8
 ~~~
@@ -99,19 +100,19 @@ After the dry run has validated the expected files and the 8q destination,
 repeat the same command with --push:
 
 ~~~bash
-.venv-qcenn/bin/python qcenn_laya_hf_update/upload_hf.py \
+.venv-qcenn/bin/python upload_hf.py \
   --run-dir "$OUT" \
   --qubits 8 \
   --push
 ~~~
 
-Or use the launcher, which resolves and calls .venv-qcenn/bin/python itself:
+Or use the root-level launcher, which always calls `.venv-qcenn/bin/python`:
 
 ~~~bash
-bash qcenn_laya_hf_update/upload_hf.sh --run-dir latest --qubits 8 --push
+bash ./upload_hf.sh --run-dir latest --qubits 8 --push
 ~~~
 
-The updated model card is uploaded at the repository root. Experiment artifacts
+The root-level `upload_hf.py` is an entry point to the implementation in `qcenn_laya_hf_update/`. It requires `.venv-qcenn` and rejects system Python. The model-card source is `qcenn_laya_hf_update/README.md`; the uploader publishes it as the Hugging Face repository's root `README.md`. Experiment artifacts
 are committed under text-experiments/8q/<run-id>/. The uploader includes a
 manifest with SHA-256 hashes, byte sizes, dataset revisions, seeds, shot count,
 summaries and the source Git commit. It never uploads raw datasets, logs,
