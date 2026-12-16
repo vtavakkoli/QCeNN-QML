@@ -228,6 +228,18 @@ To use a previously downloaded text run instead of the Hub's current-run
 pointer, pass model_dir="/path/to/text8-run" to Router. The directory must
 contain the checkpoint and encoder files for the selected text task.
 
+For offline Typed Decisions testing, pass typed_model_dir="/path/to/laya-v090".
+That directory must contain predict.py, model.py, circuit.py, schemas.json and
+verified/w{qubits}/models/soft.json. You can combine both local paths:
+
+~~~python
+router = Router(
+    qubits=8,
+    model_dir="/path/to/text8-run",
+    typed_model_dir="/path/to/QCeNN-QML/laya-v090",
+)
+~~~
+
 The command-line interface remains available:
 
 ~~~bash
