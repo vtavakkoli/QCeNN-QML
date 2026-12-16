@@ -45,6 +45,10 @@ class Router:
         Optional local text-run directory containing ag.npz,
         ag-encoder.npz and bank-hash.npz. If omitted, the current run
         pointer is resolved from the Hugging Face repository.
+    typed_model_dir:
+        Optional local laya-v090 directory containing predict.py, model.py,
+        circuit.py, schemas.json and verified/w{qubits}/models/soft.json.
+        If omitted, Typed Decisions files are downloaded from the Hub.
     preload:
         Download both text checkpoints and the Typed Decisions checkpoint
         bundle during construction instead of lazily on first prediction.
@@ -60,6 +64,7 @@ class Router:
         revision: str = "main",
         cache_dir: str | Path | None = None,
         model_dir: str | Path | None = None,
+        typed_model_dir: str | Path | None = None,
         preload: bool = False,
     ) -> None:
         if qubits not in (6, 7, 8):
@@ -76,6 +81,11 @@ class Router:
         self.revision = revision
         self.cache_dir = Path(cache_dir).expanduser() if cache_dir else None
         self.model_dir = Path(model_dir).expanduser().resolve() if model_dir else None
+        self.typed_model_dir = (
+            Path(typed_model_dir).expanduser().resolve()
+            if typed_model_dir
+            else None
+        )
         self._text_run_dir: Path | None = None
         self._typed_root: Path | None = None
         self._schemas: dict[str, Any] | None = None
@@ -319,8 +329,11 @@ class Router:
                 "laya-v090/schemas.json",
                 f"laya-v090/verified/w{width}/models/soft.json",
             ]
-            snapshot = self._snapshot(patterns)
-            root = snapshot / "laya-v090"
+            if self.typed_model_dir is not None:
+                root = self.typed_model_dir
+            else:
+                snapshot = self._snapshot(patterns)
+                root = snapshot / "laya-v090"
             required = [
                 root / "predict.py",
                 root / "model.py",
