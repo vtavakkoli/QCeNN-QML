@@ -27,6 +27,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             laya-v090
+            laya-bench
             qcenn_laya_hf_update
       - uses: actions/setup-python@v5
         with:
