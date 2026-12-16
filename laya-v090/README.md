@@ -56,3 +56,5 @@ Optional target regeneration in a separate environment used laya 0.3.20, torch 2
 ```bash
 LAYA_CPU_AMP=bf16 python teacher.py /path/to/checkpoint newcache
 ```
+
+See [the evaluation guide](LRZ.md#live-and-final-evaluation) for the live report and [reference metrics](reference/metrics.csv) for the measured results.

@@ -18,10 +18,25 @@ mkdir -p "$(dirname "$out")"
 mkdir "$out"
 exec > >(tee "$out/lrz.log") 2>&1
 echo "Run directory $out"
+if [[ -x ../.venv-qcenn/bin/python ]]; then
+    export PATH="$(cd ../.venv-qcenn/bin && pwd):$PATH"
+fi
+command -v python
 python -V
 sha256sum --quiet -c SHA256SUMS
 for w in 6 7 8; do LAYA_QUBITS=$w python checks.py; done
 python predict.py example.json --width 7 --qasm "$out/example.qasm"
+echo "Live report $out/evaluation.html"
+python dashboard.py "$out/replay" "$out" --watch &
+monitor=$!
+stop_monitor() {
+    touch "$out/stop-monitor"
+    wait "$monitor"
+}
+trap stop_monitor EXIT
 bash run.sh "$out/replay"
+trap - EXIT
+stop_monitor
+python dashboard.py "$out/replay" "$out"
 python compare.py "$out/replay"
 python verify_replay.py "$out/replay"
