@@ -22,6 +22,12 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("NOTICE.md", "CITATION.cff", "LICENSE"):
         shutil.copyfile(base.parent / name, stage / name)
     shutil.copyfile(model_card, stage / "README.md")
+    public_tools = base.parent / "qcenn_laya_hf_update"
+    for name in ("predict_text.py", "requirements.txt"):
+        source = public_tools / name
+        if not source.is_file():
+            raise SystemExit(f"Public inference file not found: {source}")
+        shutil.copyfile(source, stage / name)
     dst = stage / "laya-v090"
     dst.mkdir()
     manifest = base / "SHA256SUMS"
@@ -80,9 +86,16 @@ with tempfile.TemporaryDirectory() as tmp:
             parent_commit=info.sha,
             commit_message=f"Sync QCeNN-Laya and evaluation from {revision[:12]}",
         )
-        missing = expected - set(api.list_repo_files(repo, revision=result.oid))
+        published_files = set(api.list_repo_files(repo, revision=result.oid))
+        missing = expected - published_files
         if missing:
             raise SystemExit(f"Missing files {sorted(missing)}")
+        stale_cluster_files = sorted(
+            name for name in published_files
+            if name.lower().endswith(("/lrz.md", "/lrz.sh"))
+        )
+        if stale_cluster_files:
+            raise SystemExit(f"Cluster-specific files remain on the Hub: {stale_cluster_files}")
         for name in (
             "latest/release.json",
             "latest/metrics.csv",
