@@ -1,4 +1,4 @@
-"""Width-configurable LRZ benchmarks. See README for replay versus new fits."""
+"""Width-configurable QCeNN-Laya benchmark runner. See README for usage."""
 
 import os, sys, json, time, platform, subprocess, csv, hashlib, random, re, zlib
 from pathlib import Path
