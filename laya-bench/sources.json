@@ -1,0 +1,66 @@
+{
+  "ag": {
+    "repo": "fancyzhx/ag_news",
+    "revision": "eb185aade064a813bc0b7f42de02595523103ca4",
+    "files": {
+      "train": [
+        "data/train-00000-of-00001.parquet"
+      ],
+      "test": [
+        "data/test-00000-of-00001.parquet"
+      ]
+    },
+    "checksums": {
+      "data/train-00000-of-00001.parquet": "fc508d6d9868594e3da960a8cfeb63ab5a4746598b93428c224397080c1f52ee",
+      "data/test-00000-of-00001.parquet": "71de87ec66bc5737752a2502204dfa6d7fe9856ade3ea444dc6317789a4f13fb"
+    }
+  },
+  "emotion": {
+    "repo": "dair-ai/emotion",
+    "revision": "cab853a1dbdf4c42c2b3ef2173804746df8825fe",
+    "files": {
+      "train": [
+        "split/train-00000-of-00001.parquet"
+      ],
+      "test": [
+        "split/test-00000-of-00001.parquet"
+      ]
+    },
+    "checksums": {
+      "split/train-00000-of-00001.parquet": "10817f0f2ea42358bc62f69a09dfb8bd71701727df6d5a387bea742f3ea06417",
+      "split/test-00000-of-00001.parquet": "6f8407fa1ca9c310f55781f082ed73812f6551e8dda2c61973123a121869245b"
+    }
+  },
+  "bank": {
+    "repo": "PolyAI/banking77",
+    "revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
+    "files": {
+      "train": [
+        "data/train-00000-of-00001.parquet"
+      ],
+      "test": [
+        "data/test-00000-of-00001.parquet"
+      ]
+    },
+    "checksums": {
+      "data/train-00000-of-00001.parquet": "8dc89b87a188509c42cce5a086e8f7c1ff4a225bdd9ae3f23e6cdfa5806e363a",
+      "data/test-00000-of-00001.parquet": "1f40f777c33f0edfa6c530ff84fe2878db6490838c12d22d036f626948905341"
+    }
+  },
+  "massive": {
+    "repo": "AmazonScience/massive",
+    "revision": "ed58ac423a2f4121720918bf5301577edce4ffd3",
+    "files": {
+      "train": [
+        "all/train/0000.parquet"
+      ],
+      "test": [
+        "all/test/0000.parquet"
+      ]
+    },
+    "checksums": {
+      "all/train/0000.parquet": "48cd9442b6aba3842dd9c91f521c4282305d4119ba79e0dc454ceb3927665d53",
+      "all/test/0000.parquet": "a06a62cf5dd8dadc511bb6233a0601f4b0b66915314f38d627b1e9fb915a481c"
+    }
+  }
+}
