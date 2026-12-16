@@ -32,11 +32,18 @@ Eight qubits may improve accuracy if the extra feature coordinates capture usefu
 
 ## Run on LRZ
 
-Fetch this branch in the existing checkout (if the local branch already exists, switch to it and fast-forward):
+Fetch this branch in the existing checkout. For a new local branch:
 
 ```bash
-git fetch origin experiment/text8
-git switch -c experiment/text8 --track origin/experiment/text8
+git fetch origin
+git switch --track -c experiment/text8 origin/experiment/text8
+```
+
+If the local branch already exists, use:
+
+```bash
+git switch experiment/text8
+git pull --ff-only origin experiment/text8
 ```
 
 Then run from the repository root:
