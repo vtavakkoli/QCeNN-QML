@@ -55,4 +55,4 @@ less "$RUN/report.md"
 
 For a live terminal overview on new runs use `watch -n 10 "cat '$RUN/summary.txt'"`. For an older run still in progress, rerun render.py as rows arrive. The 51 individual MASSIVE rows appear in report.md. Confirm EVALUATION_COMPLETE in the launcher log separately.
 
-See [revised AG News and Banking77 experiments](TEXT.md) for a separate seven-qubit runner and matched evaluation.
+See [revised seven-qubit AG News and Banking77 experiments](TEXT.md) and the [matched eight-qubit width ablation](TEXT8.md).
