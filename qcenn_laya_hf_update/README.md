@@ -73,41 +73,21 @@ Detailed protocols and per-example results:
 - [Eight-qubit experiment](https://github.com/vtavakkoli/QCeNN-QML/blob/main/laya-bench/TEXT8.md)
 - [Benchmark implementation](https://github.com/vtavakkoli/QCeNN-QML/tree/main/laya-bench)
 
-## Run the released text checkpoints
+## Install and use the Python Router
 
-The repository includes `predict_text.py` and `requirements.txt`. This inference
-path is self-contained: it downloads no dataset, requires no training and does
-not need access to the source-code repository. It runs the fixed decision
-circuit with Qiskit Aer on a CPU.
+QCeNN-Laya provides a small Python API for the released text classifiers and the
+separate Typed Decisions schemas. It downloads public checkpoints on first use
+and caches them locally. No Hugging Face account or token is needed for this
+public model.
 
-### 1. Create an environment
+### 1. Download the lightweight client
 
-Python 3.12 is recommended.
-
-Linux or macOS:
+Python 3.12 or newer is recommended. The client files are small; the Router
+downloads the selected checkpoint files automatically when first used.
 
 ~~~bash
-mkdir qcenn-laya
-cd qcenn-laya
-python3.12 -m venv .venv
-source .venv/bin/activate
 python -m pip install huggingface_hub==0.36.0
 ~~~
-
-Windows PowerShell:
-
-~~~powershell
-mkdir qcenn-laya
-cd qcenn-laya
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install huggingface_hub==0.36.0
-~~~
-
-### 2. Download the model files
-
-Choose a run folder under `text-experiments/8q/` in the Files tab. The example
-below uses run `text8-20261216-144652`.
 
 ~~~python
 from huggingface_hub import snapshot_download
@@ -116,47 +96,146 @@ snapshot_download(
     repo_id="vtava/QCeNN-Laya",
     repo_type="model",
     allow_patterns=[
-        "predict_text.py",
+        "README.md",
+        "pyproject.toml",
         "requirements.txt",
-        "text-experiments/8q/text8-20261216-144652/*",
+        "predict_text.py",
+        "qcenn_laya/*.py",
+        "examples/router_quickstart.py",
     ],
-    local_dir=".",
+    local_dir="qcenn-laya",
 )
 ~~~
 
-Install the pinned inference dependencies:
+Install the pinned dependencies and the client:
 
 ~~~bash
+cd qcenn-laya
 python -m pip install -r requirements.txt
+python -m pip install .
 ~~~
 
-### 3. Classify text
+### 2. Classify text
 
-AG News:
+~~~python
+from qcenn_laya import Router
+
+router = Router(qubits=8, shots=4096, seed=2026)
+
+news = router.predict(
+    "The government announced a new trade agreement.",
+    task="ag",
+)
+print(news["answers"]["classification"]["label"])
+# Business
+
+banking = router.predict(
+    "My card was swallowed by the ATM.",
+    task="bank",
+)
+print(banking["answers"]["classification"]["label"])
+# card_swallowed
+~~~
+
+The Banking77 class-name mapping is included in the release. Class ID 18 is
+returned as the intent name card_swallowed; users do not need to provide a
+separate labels JSON file.
+
+### 3. Run multiple released text tasks for one message
+
+The questions mapping names the output fields and selects one of the two fixed
+text classifiers. It does not define new instructions or custom class criteria.
+
+~~~python
+message = "I was charged twice for March. Please refund the duplicate today."
+
+result = router.predict(
+    message,
+    questions={
+        "news_topic": "ag",
+        "banking_intent": "bank",
+    },
+)
+
+print(result["answers"]["news_topic"]["label"])
+print(result["answers"]["banking_intent"]["label"])
+print(result["routing"]["model"])
+~~~
+
+Each answer includes its class ID, label, sampled confidence, shot counts and
+ideal class probabilities. Circuit depth and gate counts are returned under
+result["resources"].
+
+### 4. Use the fixed Typed Decisions workflows
+
+Typed Decisions is a separate structured-input model. It accepts a dictionary
+matching the selected workflow's input schema and a list of supported question
+names. The four workflows are agent_trace_observability, customer_service,
+invoice_processing and security_incidents.
+
+~~~python
+customer_state = {
+    "account": {
+        "tier": "standard",
+        "prior_tickets_90d": 2,
+        "tenure_months": 18,
+        "lifetime_value_usd": 1200,
+        "seats": 5,
+    },
+    "thread": [
+        {
+            "role": "customer",
+            "text": (
+                "Hi, we were billed twice for March. Please refund the duplicate "
+                "today or we will cancel our plan."
+            ),
+        }
+    ],
+}
+
+decision = router.predict(
+    customer_state,
+    workflow="customer_service",
+    questions=["category", "urgency", "churn_risk", "needs_human"],
+)
+
+print(decision["answers"]["category"]["value"])
+print(decision["answers"]["churn_risk"]["value"])
+print(decision["routing"]["backend"])
+~~~
+
+Question names must exist in the released schema. The Router does not interpret
+arbitrary natural-language instructions, user-defined criteria or unseen
+questions. Typed Decisions uses its released 4,096-shot evaluation protocol.
+
+### 5. Eager loading and local checkpoints
+
+By default, the Router downloads only the files needed for the requested task.
+Use preload=True to download both text tasks and the Typed Decisions checkpoint
+bundle during construction:
+
+~~~python
+router = Router(qubits=8, preload=True)
+~~~
+
+To use a previously downloaded text run instead of the Hub's current-run
+pointer, pass model_dir="/path/to/text8-run" to Router. The directory must
+contain the checkpoint and encoder files for the selected text task.
+
+The command-line interface remains available:
 
 ~~~bash
 python predict_text.py --task ag --qubits 8 \
-  --model-dir text-experiments/8q/text8-20261216-144652 \
+  --model-dir /path/to/text8-run \
   --text "The government announced a new trade agreement."
 ~~~
 
-Banking77:
+All predictions use Qiskit Aer simulation on a classical CPU. The model does
+not generate free text, and it does not execute on a physical quantum
+processor. The text classifiers are English-only and task-specific.
 
-~~~bash
-python predict_text.py --task bank --qubits 8 \
-  --model-dir text-experiments/8q/text8-20261216-144652 \
-  --text "My card was swallowed by the ATM."
-~~~
-
-You can pass `--text` more than once or use `--text-file` with one input per
-line. The script returns the predicted class ID, sampled confidence, shot
-counts and ideal class probabilities. AG News class IDs map to World, Sports,
-Business and Sci/Tech. Banking77 returns the original dataset class ID; use
-`--labels-json` if you want to supply a list of intent names.
-
-The default is 4,096 shots per input. Use `--shots` and `--seed` to change the
-sampling configuration. Predictions are produced by a classical simulator,
-not a physical quantum processor.
+See the [Router quick-start example](https://github.com/vtavakkoli/QCeNN-QML/blob/main/qcenn_laya_hf_update/examples/router_quickstart.py)
+and the [source repository](https://github.com/vtavakkoli/QCeNN-QML).
 
 ## Architecture
 
