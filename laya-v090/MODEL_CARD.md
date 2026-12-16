@@ -14,7 +14,7 @@ tags:
 ---
 # QCeNN-Laya 0.9.0
 
-A seven-qubit circuit answered **1,457 of 2,000** synthetic Typed Decisions questions correctly in a CPU simulation. This repository contains fixed quantum gate parameters for 20 question schemas per configuration, source code, input snapshots, shot counts and a reproducible evaluation.
+A seven-qubit circuit answered **1,457 of 2,000** synthetic Typed Decisions questions correctly in a CPU simulation. This archived release contains fixed quantum gate parameters for 20 question schemas per configuration, source code, input snapshots, shot counts and a reproducible evaluation.
 
 ## Measured results
 
@@ -24,21 +24,19 @@ A seven-qubit circuit answered **1,457 of 2,000** synthetic Typed Decisions ques
 | 7 qubits | 72.85% | 79.75% | 0.3063 | 1,467.9 |
 | 8 qubits | 72.75% | 80.00% | 0.2994 | 2,959.1 |
 
-These three models use benchmark probabilities for training. The seven-qubit advantage over eight was 0.10 percentage points with a paired 95% case bootstrap interval of −1.35 to +1.50. Seven qubits save 50.4% of logical controlled-X gates. A classical ridge classifier with the same seven-qubit features scored 73.20%. The benchmark uses model-generated labels and has been explored previously. Raw ECE uses 15 equal-width bins. No configuration met both earlier teacher-fidelity criteria.
+These models use benchmark probabilities for training. The seven-qubit accuracy lead over eight was 0.10 percentage points, with a paired 95% case-bootstrap interval of −1.35 to +1.50. Seven qubits save 50.4% of logical controlled-X gates. A classical ridge classifier with the same seven-qubit features scored 73.20%. The benchmark uses model-generated labels and has been explored previously. Raw ECE uses 15 equal-width bins. No configuration met both earlier teacher-fidelity criteria.
 
 ## Run locally
 
-Download the repository and use Python 3.12 from its root.
+Use Python 3.12 and install the dependencies:
 
-```bash
-python -m pip install -r laya-v090/requirements.txt
-cd laya-v090
+~~~bash
+python -m pip install -r requirements.txt
 python predict.py example.json --width 7
 python dashboard.py verified reports
-bash lrz.sh
-```
+~~~
 
-Open reports/evaluation.html for the saved evaluation. The launcher prints a separate live report location and performs a complete CPU replay. See [LRZ instructions](LRZ.md), [results](reference/metrics.csv) and [method and sources](README.md).
+Open `reports/evaluation.html` for the saved evaluation. See the [reproduction guide](README.md), [reference metrics](reference/metrics.csv) and [method and sources](README.md).
 
 ## Scope
 
