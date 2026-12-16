@@ -1,0 +1,37 @@
+{
+ "ideal_remaining_accuracy": 0.6313432835820896,
+ "remaining_n": 2680,
+ "ideal_full_accuracy": 0.6292207792207792,
+ "original": {
+  "task": "bank",
+  "n": 400,
+  "correct": 251,
+  "accuracy": 0.6275,
+  "raw_ece": 0.5501092529296875,
+  "scaled_ece": 0.0578969670962255,
+  "temperature": 0.25979122704527563,
+  "ties": 1,
+  "checkpoint_bytes": 82652
+ },
+ "encoder_bytes": 11255614,
+ "resources": {
+  "depth": 55303,
+  "ops": {
+   "cx": 29232,
+   "ry": 19685,
+   "rz": 9779,
+   "measure": 7
+  }
+ },
+ "fresh": {
+  "task": "bank",
+  "n": 400,
+  "correct": 253,
+  "accuracy": 0.6325,
+  "raw_ece": 0.55603759765625,
+  "scaled_ece": 0.04161300034696038,
+  "temperature": 0.25979122704527563,
+  "ties": 2,
+  "checkpoint_bytes": 82652
+ }
+}
