@@ -268,7 +268,7 @@ The [Laya package](packages/qcenn-laya/README.md) requires separately supplied t
 
 ### 10.2 Hugging Face
 
-The [distribution guide](docs/deployment/distribution.md) links six model repositories through pinned model pages and lists offline entry points.
+The [distribution guide](docs/deployment/distribution.md) links six model repositories through pinned model pages and lists offline entry points. For QCeNN-Laya text checkpoints, use the [Hugging Face upload guide](HF_UPLOAD.md), the [model-card source](hf_model_card/README.md), and the root-level [upload script](upload_hf.py). The uploader validates checkpoint metadata and publishes versioned artifacts without replacing the archived 1.0.0 weights.
 
 ### 10.3 Zenodo
 
