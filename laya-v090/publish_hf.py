@@ -23,11 +23,19 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copyfile(base.parent / name, stage / name)
     shutil.copyfile(model_card, stage / "README.md")
     public_tools = base.parent / "qcenn_laya_hf_update"
-    for name in ("predict_text.py", "requirements.txt"):
+    for name in ("predict_text.py", "requirements.txt", "pyproject.toml"):
         source = public_tools / name
         if not source.is_file():
             raise SystemExit(f"Public inference file not found: {source}")
         shutil.copyfile(source, stage / name)
+    package = public_tools / "qcenn_laya"
+    if not (package / "router.py").is_file():
+        raise SystemExit(f"Public Router package not found: {package}")
+    shutil.copytree(package, stage / "qcenn_laya")
+    examples = public_tools / "examples"
+    if not (examples / "router_quickstart.py").is_file():
+        raise SystemExit(f"Public Router example not found: {examples}")
+    shutil.copytree(examples, stage / "examples")
     dst = stage / "laya-v090"
     dst.mkdir()
     manifest = base / "SHA256SUMS"
@@ -105,6 +113,10 @@ with tempfile.TemporaryDirectory() as tmp:
             "README.md",
             "predict_text.py",
             "requirements.txt",
+            "pyproject.toml",
+            "qcenn_laya/router.py",
+            "qcenn_laya/__init__.py",
+            "examples/router_quickstart.py",
         ):
             remote = Path(
                 api.hf_hub_download(repo_id=repo, filename=name, revision=result.oid)
