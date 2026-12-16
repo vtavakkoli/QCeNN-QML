@@ -313,26 +313,34 @@ def main() -> int:
 
         if os.environ.get("HF_HUB_OFFLINE", "").strip() == "1":
             raise SystemExit("HF_HUB_OFFLINE=1 is set. Run: unset HF_HUB_OFFLINE")
-        token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
-        if not token:
-            raise SystemExit("Set HF_TOKEN to a Hugging Face write token. Do not put the token in this script.")
-
         try:
             from huggingface_hub import HfApi
         except ImportError as exc:
             raise SystemExit("Install dependencies with .venv-qcenn/bin/python -m pip install -U huggingface_hub hf_xet") from exc
 
-        api = HfApi(token=token)
-        identity = api.whoami(token=token)
+        # Prefer an explicit environment token; otherwise HfApi() uses the
+        # token saved by the Hugging Face CLI login in the user's HF_HOME.
+        token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+        api = HfApi(token=token) if token else HfApi()
+        try:
+            identity = api.whoami()
+        except Exception as exc:
+            raise SystemExit(
+                "No usable Hugging Face login was found. Run "
+                " .venv-qcenn/bin/hf auth login (or hf auth login with the same HF_HOME), "
+                "then retry. Alternatively set HF_TOKEN."
+            ) from exc
+
         login = identity.get("name") or identity.get("fullname")
+        print(f"Hugging Face account: {login}")
         if args.expected_user and login != args.expected_user:
             raise SystemExit(
-                f"Token belongs to {login!r}, not expected account {args.expected_user!r}. "
-                "Use the correct write token or override --expected-user deliberately."
+                f"Logged-in account is {login!r}, not expected account {args.expected_user!r}. "
+                "Log in as the repository owner or override --expected-user deliberately."
             )
 
-        info = api.repo_info(repo_id=args.repo_id, repo_type="model", revision=args.revision, token=token)
-        existing = set(api.list_repo_files(repo_id=args.repo_id, repo_type="model", revision=args.revision, token=token))
+        info = api.repo_info(repo_id=args.repo_id, repo_type="model", revision=args.revision)
+        existing = set(api.list_repo_files(repo_id=args.repo_id, repo_type="model", revision=args.revision))
         prefix = remote_dir.rstrip("/") + "/"
         collisions = sorted(name for name in existing if name.startswith(prefix))
         if collisions and not args.overwrite_run:
