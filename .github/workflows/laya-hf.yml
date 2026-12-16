@@ -35,7 +35,7 @@ jobs:
       - name: Check public inference and publishing scripts
         run: |
           python -m py_compile qcenn_laya_hf_update/predict_text.py qcenn_laya_hf_update/upload_hf.py laya-v090/publish_hf.py
-          if grep -Eiq 'LRZ|qlm2|dsshome|\\.venv-qcenn|lrz\\.sh' qcenn_laya_hf_update/README.md laya-v090/README.md laya-v090/MODEL_CARD.md laya-bench/TEXT.md laya-bench/TEXT8.md laya-bench/README.md; then
+          if grep -Eiq 'LRZ|qlm2|dsshome|\.venv-qcenn|lrz\.sh' qcenn_laya_hf_update/README.md laya-v090/README.md laya-v090/MODEL_CARD.md laya-bench/TEXT.md laya-bench/TEXT8.md laya-bench/README.md; then
             echo "::error::Public documentation contains cluster-specific instructions."
             exit 1
           fi
