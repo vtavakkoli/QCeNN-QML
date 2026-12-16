@@ -712,9 +712,23 @@ class Router:
                     "--seed",
                     str(self.seed + index),
                 ]
+                # The upstream inference files use sibling imports
+                # (from model import ... and from circuit import ...).
+                # Explicitly expose the bundle root: this also works when the
+                # package is installed editable or the Hub snapshot uses symlinks.
+                child_env = os.environ.copy()
+                existing_pythonpath = child_env.get("PYTHONPATH", "")
+                pythonpath_entries = [str(root.resolve())]
+                if existing_pythonpath:
+                    pythonpath_entries.extend(
+                        entry for entry in existing_pythonpath.split(os.pathsep)
+                        if entry and Path(entry).resolve() != root.resolve()
+                    )
+                child_env["PYTHONPATH"] = os.pathsep.join(pythonpath_entries)
                 completed = subprocess.run(
                     command,
-                    cwd=str(root),
+                    cwd=str(root.resolve()),
+                    env=child_env,
                     capture_output=True,
                     text=True,
                     check=False,
