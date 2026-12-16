@@ -166,6 +166,88 @@ Each answer includes its class ID, label, sampled confidence, shot counts and
 ideal class probabilities. Circuit depth and gate counts are returned under
 result["resources"].
 
+### 4. Laya-compatible choice / score / noul interface
+
+The Router also accepts the familiar two-argument predict(state, questions)
+shape for the released customer-service model:
+
+~~~python
+from qcenn_laya import Router
+
+router = Router()  # downloads the public Typed Decisions checkpoint on first use
+
+state = (
+    "Hi, we were billed twice for March. Please refund the duplicate today "
+    "or we will cancel our plan."
+)
+questions = {
+    "department": {
+        "type": "choice",
+        "instructions": "Which department should handle this?",
+        "criteria": {
+            "billing": "invoices, payments, refunds",
+            "technical": "bugs, outages, system errors",
+            "other": "everything else",
+        },
+    },
+    "urgency": {
+        "type": "score",
+        "instructions": "How urgent is this?",
+        "criteria": ["not urgent", "soon", "blocking"],
+    },
+    "churn_risk": {
+        "type": "noul",
+        "instructions": "Does the user threaten to cancel or leave?",
+    },
+}
+
+result = router.predict(state, questions)
+print(result["answers"]["department"]["choice"])
+print(result["answers"]["churn_risk"]["noul"])
+print(result["routing"]["model"])
+~~~
+
+This is an API compatibility adapter, not an arbitrary-question engine. It
+routes to the already-trained customer_service checkpoints:
+department uses the fixed category classifier, urgency uses the fixed
+four-level urgency score, and churn_risk uses the fixed four-level risk
+classifier. The supplied instructions are descriptive metadata and are not
+interpreted by the circuit. Department criteria are used only to map the
+trained labels (account, billing, delivery, refund, technical) to the caller's
+output labels. Urgency criteria map the trained 0-3 score to the requested
+ordinal labels.
+
+**Interpretation of noul:** the current checkpoint does not contain a
+separately trained binary cancellation head. For churn_risk, noul is the
+sampled probability mass on trained risk levels 2 and 3:
+P(churn_risk >= 2). It is a high-risk estimate, not a calibrated probability
+that the customer literally will cancel. The result includes noul_definition
+to make this distinction explicit.
+
+Because the released customer-service model expects account metadata, a plain
+string uses a documented baseline account profile. Supply actual metadata with
+customer_context when available:
+
+~~~python
+result = router.predict(
+    state,
+    questions,
+    customer_context={
+        "tier": "premium",
+        "prior_tickets_90d": 2,
+        "tenure_months": 18,
+        "lifetime_value_usd": 2500,
+        "seats": 10,
+    },
+)
+~~~
+
+Run the complete example from the package directory:
+
+~~~bash
+python examples/laya_compatible_customer_service.py
+~~~
+
 ### 4. Use the fixed Typed Decisions workflows
 
 Typed Decisions is a separate structured-input model. It accepts a dictionary
