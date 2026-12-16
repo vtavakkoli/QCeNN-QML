@@ -1,6 +1,6 @@
 # Eight-qubit AG News and Banking77 experiments
 
-This report documents the measured eight-qubit run on LRZ CPU simulation. The seven-qubit implementation and its reported results are retained separately in [TEXT.md](TEXT.md).
+This report documents the eight-qubit text-classification experiment using Qiskit Aer CPU simulation. The seven-qubit implementation and results are reported separately in [TEXT.md](TEXT.md).
 
 ## Architecture and width
 
@@ -52,20 +52,21 @@ Temperature scaling changes confidence estimates, not the predicted class. AG Ne
 
 Gate counts and depths are logical pre-transpilation simulator-circuit metrics, not physical hardware costs. Banking77 has a substantially deeper circuit than AG News.
 
-## Reproduction on LRZ
+## Reproduce locally
 
-Use the repository's project environment and a fresh output directory:
+The experiment can be reproduced on a supported Python environment with CPU simulation. Python 3.12 is recommended. From the repository root:
 
-```bash
-.venv-qcenn/bin/python -m pip install scikit-learn==1.8.0
-export HF_HUB_OFFLINE=1
+~~~bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r laya-bench/requirements-text.txt
+
 export LAYA_QUBITS=8
-
 OUT="results/text8-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 
 for TASK in ag bank; do
-  .venv-qcenn/bin/python -u laya-bench/semantic.py "$OUT" --task "$TASK" \
+  python -u laya-bench/semantic.py "$OUT" --task "$TASK" \
     > "$OUT/$TASK.log" 2>&1 || {
       tail -n 100 "$OUT/$TASK.log"
       exit 1
@@ -73,9 +74,13 @@ for TASK in ag bank; do
 done
 
 cat "$OUT"/*-summary.json
-```
+~~~
 
-If the pinned dataset files are not cached, run once on a node with network access and omit `HF_HUB_OFFLINE=1`. Retain the full output directory: checkpoints, AG News encoder, original/fresh per-example JSON records, source metadata, summaries and logs.
+On Windows PowerShell, create and activate a virtual environment with `py -3.12 -m venv .venv` and `.\.venv\Scripts\Activate.ps1`, then install the same requirements. Set the circuit width with `$env:LAYA_QUBITS = "8"` before running the Python commands.
+
+The benchmark downloads pinned public Parquet files from Hugging Face and verifies their SHA-256 checksums. Network access is required on the first run. Once the files are cached, the Hugging Face Hub offline mode can be enabled by setting `HF_HUB_OFFLINE=1`.
+
+Keep the complete output directory. It contains checkpoints, the AG News encoder, original and fresh per-example records, source metadata and summaries.
 
 ## Interpretation
 
