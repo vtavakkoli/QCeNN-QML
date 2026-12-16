@@ -61,8 +61,10 @@ decision = router.predict(
     workflow="customer_service",
     questions=["category", "urgency", "churn_risk", "needs_human"],
 )
-for question, answer in decision["answers"].items():
-    print(f"{question}: {answer['value']}")
+print("Category:", decision["answers"]["category"]["choice"])
+print("Urgency:", decision["answers"]["urgency"]["score"])
+print("Churn risk:", decision["answers"]["churn_risk"]["score"])
+print("Needs human (P[true]):", decision["answers"]["needs_human"]["noul"])
 
 # The Router downloads public checkpoints on first use and caches them.
 # Router(preload=True) downloads the available checkpoint bundles up front.
