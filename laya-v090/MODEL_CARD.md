@@ -38,7 +38,7 @@ python dashboard.py verified reports
 bash lrz.sh
 ```
 
-Open reports/evaluation.html for the saved evaluation. The launcher prints a separate live report location and performs a complete CPU replay. See [LRZ instructions](laya-v090/LRZ.md), [results](laya-v090/reference/metrics.csv) and [method and sources](laya-v090/README.md).
+Open reports/evaluation.html for the saved evaluation. The launcher prints a separate live report location and performs a complete CPU replay. See [LRZ instructions](LRZ.md), [results](reference/metrics.csv) and [method and sources](README.md).
 
 ## Scope
 
@@ -48,4 +48,4 @@ The [Laya comparison](https://pypi.org/project/laya/0.4.14/) provides external J
 
 ## Attribution and use
 
-QCeNN-QML — Vahid Tavakkoli (2026). [Upstream source](https://github.com/vtavakkoli/QCeNN-QML/tree/main/laya-v090). See [LICENSE](LICENSE), [NOTICE](NOTICE.md) and [CITATION.cff](CITATION.cff). Non-commercial use requires attribution and research citation. Commercial use requires a separate paid written license. Third-party materials retain their own licenses, including the [Apache 2.0 dataset license](laya-v090/Apache-2.0).
+QCeNN-QML — Vahid Tavakkoli (2026). [Upstream source](https://github.com/vtavakkoli/QCeNN-QML/tree/main/laya-v090). See [LICENSE](../LICENSE), [NOTICE](../NOTICE.md) and [CITATION.cff](../CITATION.cff). Non-commercial use requires attribution and research citation. Commercial use requires a separate paid written license. Third-party materials retain their own licenses, including the [Apache 2.0 dataset license](Apache-2.0).

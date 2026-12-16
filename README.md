@@ -268,7 +268,7 @@ The [Laya package](packages/qcenn-laya/README.md) requires separately supplied t
 
 ### 10.2 Hugging Face
 
-The [distribution guide](docs/deployment/distribution.md) links six model repositories through pinned model pages and lists offline entry points.
+The [distribution guide](docs/deployment/distribution.md) links six model repositories through pinned model pages and lists offline entry points. The task-specific QCeNN-Laya text experiments, measured seven-/eight-qubit results and reproducible Hugging Face upload utility are documented in [laya-bench/TEXT.md](laya-bench/TEXT.md), [laya-bench/TEXT8.md](laya-bench/TEXT8.md) and [qcenn_laya_hf_update](qcenn_laya_hf_update/UPLOAD.md).
 
 ### 10.3 Zenodo
 

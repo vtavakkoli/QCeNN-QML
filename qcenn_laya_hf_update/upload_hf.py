@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""Validate and publish QCeNN-Laya text-classification checkpoints to Hugging Face.
+
+Run from the QCeNN-QML checkout with .venv-qcenn/bin/python. Dry-run is the
+default; pass --push to upload. Use --run-dir latest to select the newest
+complete results/text8-* directory when the shell variable OUT is unavailable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+DEFAULT_REPO = "vtava/QCeNN-Laya"
+DATASET_INFO = {
+    "ag": {
+        "repo_id": "fancyzhx/ag_news",
+        "revision": "eb185aade064a813bc0b7f42de02595523103ca4",
+    },
+    "bank": {
+        "repo_id": "PolyAI/banking77",
+        "revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
+    },
+}
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def artifact_names(directory: Path) -> set[str]:
+    if not directory.is_dir():
+        return set()
+    return {p.name for p in directory.iterdir() if p.is_file() and not p.is_symlink()}
+
+
+def matching_key(directory: Path, task: str) -> str | None:
+    names = artifact_names(directory)
+    matches = [
+        key for key in (task, f"{task}-hash")
+        if f"{key}.npz" in names and f"{key}-summary.json" in names
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def is_complete(directory: Path, tasks: list[str]) -> bool:
+    return directory.is_dir() and all(matching_key(directory, task) for task in tasks)
+
+
+def resolve_run_dir(value: str, tasks: list[str]) -> Path:
+    if value == "latest":
+        results = Path("results")
+        candidates = [
+            p for p in results.glob("text8-*")
+            if is_complete(p, tasks)
+        ] if results.is_dir() else []
+        if not candidates:
+            raise SystemExit(
+                "No complete results/text8-* directory was found. "
+                "List your runs with: ls -ltd results/text8-*"
+            )
+        chosen = max(candidates, key=lambda p: p.stat().st_mtime)
+        print(f"Auto-selected latest complete run: {chosen}")
+        return chosen.resolve()
+
+    directory = Path(value).expanduser().resolve()
+    if is_complete(directory, tasks):
+        return directory
+
+    # If a parent folder was supplied accidentally, locate a unique complete
+    # run one level below it (or below its results/ folder).
+    search_roots = [directory]
+    if (directory / "results").is_dir():
+        search_roots.insert(0, directory / "results")
+    candidates: list[Path] = []
+    for root in search_roots:
+        if root.is_dir():
+            candidates.extend(
+                p for p in root.iterdir()
+                if p.is_dir() and is_complete(p, tasks)
+            )
+    # De-duplicate while preserving order.
+    candidates = list(dict.fromkeys(candidates))
+    if len(candidates) == 1:
+        print(f"Resolved run directory to: {candidates[0]}")
+        return candidates[0].resolve()
+    if len(candidates) > 1:
+        options = "\n".join(f"  {p}" for p in sorted(candidates))
+        raise SystemExit(
+            "More than one complete run directory was found. Pass the exact "
+            "one with --run-dir:\n" + options
+        )
+
+    visible = sorted(
+        name for name in artifact_names(directory)
+        if name.endswith(".npz") or name.endswith("-summary.json")
+    )
+    raise SystemExit(
+        f"No complete AG News/Banking77 checkpoint-summary pair was found in: {directory}\n"
+        f"Top-level model/summary files found: {visible or 'none'}\n"
+        "The run directory must contain ag.npz + ag-summary.json (or the "
+        "matching ag-hash pair) and bank-hash.npz + bank-hash-summary.json "
+        "(or the matching bank pair). If OUT is no longer set in this shell, "
+        "try --run-dir latest, or set OUT to the exact results/text8-... directory."
+    )
+
+
+def selected_artifacts(run_dir: Path) -> list[Path]:
+    selected: list[Path] = []
+    for path in sorted(run_dir.iterdir()):
+        if not path.is_file() or path.is_symlink():
+            continue
+        name = path.name
+        if path.suffix.lower() == ".npz":
+            selected.append(path)
+        elif name in {"results.csv", "platform.json"}:
+            selected.append(path)
+        elif name.endswith(("-summary.json", "-original.json", "-fresh.json", "-source.json")):
+            selected.append(path)
+    return selected
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"Cannot read valid JSON from {path}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise SystemExit(f"Expected a JSON object in {path}")
+    return value
+
+
+def validate_run(run_dir: Path, tasks: list[str], artifacts: list[Path], qubits: int) -> dict[str, Any]:
+    names = {path.name for path in artifacts}
+    summaries: dict[str, Any] = {}
+    for task in tasks:
+        keys = [
+            key for key in (task, f"{task}-hash")
+            if f"{key}.npz" in names and f"{key}-summary.json" in names
+        ]
+        if len(keys) != 1:
+            raise SystemExit(
+                f"Expected exactly one {task} checkpoint/summary pair in {run_dir}; "
+                f"found {keys or 'none'}. Check --run-dir or use --run-dir latest."
+            )
+
+        key = keys[0]
+        summary = read_json(run_dir / f"{key}-summary.json")
+        if summary.get("qubits") is not None and int(summary["qubits"]) != qubits:
+            raise SystemExit(
+                f"{key}-summary.json reports {summary['qubits']} qubits, "
+                f"but --qubits {qubits} was supplied."
+            )
+        summaries[task] = {"artifact_key": key, **summary}
+
+        checkpoint = run_dir / f"{key}.npz"
+        with __import__("numpy").load(checkpoint, allow_pickle=False) as data:
+            if "qubits" in data and int(data["qubits"]) != qubits:
+                raise SystemExit(
+                    f"{checkpoint.name} stores {int(data['qubits'])} qubits, "
+                    f"but --qubits {qubits} was supplied."
+                )
+            if "amplitude_dimension" in data and int(data["amplitude_dimension"]) != 2 ** qubits:
+                raise SystemExit(f"{checkpoint.name} has an unexpected amplitude dimension.")
+
+        original = summary.get("original") or {}
+        reported_bytes = original.get("checkpoint_bytes")
+        if reported_bytes is not None and int(reported_bytes) != checkpoint.stat().st_size:
+            raise SystemExit(
+                f"{checkpoint.name} is {checkpoint.stat().st_size} bytes, "
+                f"but its summary reports {reported_bytes}."
+            )
+
+        encoder_bytes = int(summary.get("encoder_bytes", 0) or 0)
+        if encoder_bytes > 0:
+            encoder = run_dir / f"{task}-encoder.npz"
+            if not encoder.is_file():
+                raise SystemExit(
+                    f"{key}-summary.json requires {task}-encoder.npz "
+                    f"(encoder_bytes={encoder_bytes}), but it is missing."
+                )
+            if encoder.stat().st_size != encoder_bytes:
+                raise SystemExit(
+                    f"{encoder.name} is {encoder.stat().st_size} bytes, "
+                    f"but its summary reports {encoder_bytes}."
+                )
+
+        for split in ("original", "fresh"):
+            record = f"{key}-{split}.json"
+            if record not in names:
+                print(f"WARNING: {record} is missing; the per-example audit will be incomplete.")
+
+    if not any(path.suffix.lower() == ".npz" for path in artifacts):
+        raise SystemExit("No .npz checkpoints or encoders were found.")
+    return summaries
+
+
+def detect_git_commit(start: Path) -> str | None:
+    for directory in (start, *start.parents):
+        if (directory / ".git").exists():
+            try:
+                return subprocess.check_output(
+                    ["git", "-C", str(directory), "rev-parse", "HEAD"],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                ).strip()
+            except (OSError, subprocess.CalledProcessError):
+                return None
+    return None
+
+
+def safe_run_id(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", value).strip(".-_")
+    if not cleaned:
+        raise SystemExit("The run ID must contain letters or digits.")
+    return cleaned[:100]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-dir", required=True, help="Run directory, or 'latest' to select the newest complete results/text8-* run.")
+    parser.add_argument("--repo-id", default=DEFAULT_REPO)
+    parser.add_argument("--revision", default="main")
+    parser.add_argument("--readme", type=Path, default=Path(__file__).with_name("README.md"))
+    parser.add_argument("--qubits", type=int, choices=(7, 8), default=8)
+    parser.add_argument("--run-id", help="Remote run folder name; defaults to the local output directory name.")
+    parser.add_argument("--remote-root", default="text-experiments")
+    parser.add_argument("--tasks", nargs="+", choices=sorted(DATASET_INFO), default=["ag", "bank"])
+    parser.add_argument("--shots", type=int, default=4096)
+    parser.add_argument("--split-seed", type=int, default=411)
+    parser.add_argument("--fresh-seed", type=int, default=921)
+    parser.add_argument("--source-commit", help="Exact source commit; auto-detected from the QCeNN-QML checkout when possible.")
+    parser.add_argument("--expected-user", default="vtava")
+    parser.add_argument("--overwrite-run", action="store_true")
+    parser.add_argument("--push", action="store_true", help="Upload to Hugging Face. Without this flag only validate and stage.")
+    args = parser.parse_args()
+
+    run_dir = resolve_run_dir(args.run_dir, args.tasks)
+    readme = args.readme.expanduser().resolve()
+    if not readme.is_file():
+        raise SystemExit(f"Model card README not found: {readme}")
+    if args.shots < 1:
+        raise SystemExit("--shots must be positive.")
+
+    artifacts = selected_artifacts(run_dir)
+    summaries = validate_run(run_dir, args.tasks, artifacts, args.qubits)
+    run_id = safe_run_id(args.run_id or run_dir.name)
+    remote_root = args.remote_root.strip("/")
+    if not remote_root:
+        raise SystemExit("--remote-root cannot be empty.")
+    remote_dir = f"{remote_root}/{args.qubits}q/{run_id}"
+
+    source_commit = args.source_commit or detect_git_commit(run_dir)
+    manifest = {
+        "model": "QCeNN-Laya",
+        "repo_id": args.repo_id,
+        "experiment": "task-specific text classification",
+        "qubits": args.qubits,
+        "amplitude_dimension": 2 ** args.qubits,
+        "run_id": run_id,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "source_commit": source_commit,
+        "shots_per_example": args.shots,
+        "split_seed": args.split_seed,
+        "fresh_sample_seed": args.fresh_seed,
+        "datasets": {task: DATASET_INFO[task] for task in args.tasks},
+        "summaries": summaries,
+        "artifacts": [
+            {"file": p.name, "size_bytes": p.stat().st_size, "sha256": sha256_file(p)}
+            for p in artifacts
+        ],
+    }
+
+    print(f"Run directory: {run_dir}")
+    print(f"Repository   : {args.repo_id}")
+    print(f"Destination  : {remote_dir}/")
+    print(f"Source commit: {source_commit or 'not detected; use --source-commit'}")
+    print("Validated files:")
+    for path in artifacts:
+        print(f"  {path.name:32s} {path.stat().st_size:>12,d} bytes")
+    print("  manifest.json (generated by this script)")
+
+    with tempfile.TemporaryDirectory(prefix="qcenn-laya-hf-") as temp_dir:
+        staging = Path(temp_dir)
+        shutil.copy2(readme, staging / "README.md")
+        remote_run_dir = staging / remote_dir
+        remote_run_dir.mkdir(parents=True, exist_ok=True)
+        for path in artifacts:
+            shutil.copy2(path, remote_run_dir / path.name)
+        (remote_run_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+        if not args.push:
+            print("\nDRY RUN ONLY. No Hugging Face files were changed.")
+            print("Review the validation output, then repeat with --push.")
+            return 0
+
+        if os.environ.get("HF_HUB_OFFLINE", "").strip() == "1":
+            raise SystemExit("HF_HUB_OFFLINE=1 is set. Run: unset HF_HUB_OFFLINE")
+        token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+        if not token:
+            raise SystemExit("Set HF_TOKEN to a Hugging Face write token. Do not put the token in this script.")
+
+        try:
+            from huggingface_hub import HfApi
+        except ImportError as exc:
+            raise SystemExit("Install dependencies with .venv-qcenn/bin/python -m pip install -U huggingface_hub hf_xet") from exc
+
+        api = HfApi(token=token)
+        identity = api.whoami(token=token)
+        login = identity.get("name") or identity.get("fullname")
+        if args.expected_user and login != args.expected_user:
+            raise SystemExit(
+                f"Token belongs to {login!r}, not expected account {args.expected_user!r}. "
+                "Use the correct write token or override --expected-user deliberately."
+            )
+
+        info = api.repo_info(repo_id=args.repo_id, repo_type="model", revision=args.revision, token=token)
+        existing = set(api.list_repo_files(repo_id=args.repo_id, repo_type="model", revision=args.revision, token=token))
+        prefix = remote_dir.rstrip("/") + "/"
+        collisions = sorted(name for name in existing if name.startswith(prefix))
+        if collisions and not args.overwrite_run:
+            raise SystemExit(
+                f"Remote folder {remote_dir}/ already exists. Choose a new --run-id "
+                "or pass --overwrite-run deliberately."
+            )
+
+        commit = api.upload_folder(
+            folder_path=str(staging),
+            repo_id=args.repo_id,
+            repo_type="model",
+            revision=args.revision,
+            token=token,
+            commit_message=f"Add QCeNN-Laya {args.qubits}-qubit text experiment {run_id}",
+            commit_description=(
+                "Publish a revised model card and versioned text-classification artifacts. "
+                "The original QCeNN-Laya 1.0.0 files are retained."
+            ),
+            parent_commit=getattr(info, "sha", None),
+        )
+        print("\nUpload completed.")
+        print(f"Commit: {getattr(commit, 'oid', 'unknown')}")
+        print(f"URL   : {getattr(commit, 'commit_url', 'https://huggingface.co/' + args.repo_id)}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        raise SystemExit("Interrupted.")
