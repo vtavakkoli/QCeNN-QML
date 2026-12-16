@@ -11,6 +11,7 @@ import importlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -319,6 +320,283 @@ class Router:
             "resources": resources,
         }
 
+    @staticmethod
+    def _customer_text_state(
+        text: str,
+        customer_context: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Build the released customer_service schema around a plain text message.
+
+        The account profile is a documented neutral baseline, not inferred
+        customer metadata. Callers can override it with customer_context.
+        """
+        if not text.strip():
+            raise ValueError("Customer message must not be empty.")
+        account = {
+            "tier": "standard",
+            "prior_tickets_90d": 0,
+            "tenure_months": 12,
+            "lifetime_value_usd": 1200,
+            "seats": 5,
+        }
+        if customer_context is not None:
+            if not isinstance(customer_context, Mapping):
+                raise TypeError("customer_context must be a mapping.")
+            unknown = set(customer_context) - set(account)
+            if unknown:
+                raise ValueError(
+                    "Unsupported customer_context field(s): "
+                    + ", ".join(sorted(unknown))
+                )
+            account.update(customer_context)
+        return {
+            "account": account,
+            "thread": [{"role": "customer", "text": text}],
+        }
+
+    @staticmethod
+    def _choice_destination(
+        model_label: str,
+        criteria: Mapping[str, Any] | None,
+    ) -> str | None:
+        """Map fixed customer-service categories to caller-facing choice labels.
+
+        Criteria descriptions are used only for deterministic label mapping;
+        they are not embedded, interpreted as prompts or used to retrain gates.
+        """
+        if criteria is None:
+            return model_label
+        descriptions = {
+            str(key): f"{key} {value}".lower()
+            for key, value in criteria.items()
+        }
+        if not descriptions:
+            raise ValueError("choice criteria must not be empty.")
+
+        if model_label in descriptions:
+            return model_label
+
+        terms_by_class = {
+            "billing": {
+                "billing", "bill", "invoice", "invoices", "payment",
+                "payments", "refund", "refunds", "charge", "charges",
+                "charged", "transaction",
+            },
+            "refund": {
+                "refund", "refunds", "reimburse", "reimbursement",
+                "payment", "payments", "charge", "charged", "invoice",
+            },
+            "technical": {
+                "technical", "bug", "bugs", "outage", "outages", "system",
+                "systems", "error", "errors", "software", "app", "server",
+                "crash", "broken", "connectivity",
+            },
+            "account": {
+                "account", "accounts", "profile", "password", "login",
+                "identity", "access",
+            },
+            "delivery": {
+                "delivery", "shipping", "parcel", "package", "courier",
+                "order", "orders", "tracking",
+            },
+        }
+        model_terms = terms_by_class.get(model_label, set())
+        scored: list[tuple[int, str]] = []
+        for key, description in descriptions.items():
+            description_terms = set(re.findall(r"[a-z]+", description))
+            overlap = len(model_terms & description_terms)
+            if overlap:
+                scored.append((overlap, key))
+        if scored:
+            # Stable tie-breaking follows the caller's criteria insertion order.
+            return max(scored, key=lambda item: item[0])[1]
+
+        if model_label in {"account", "delivery"}:
+            for key, description in descriptions.items():
+                if key.lower() == "other" or "everything else" in description:
+                    return key
+        return None
+
+    @staticmethod
+    def _score_bucket(raw_score: int, criteria: Sequence[str] | None) -> tuple[int, str | None]:
+        if criteria is None:
+            return raw_score, None
+        if isinstance(criteria, (str, bytes)) or len(criteria) < 2:
+            raise ValueError("score criteria must be a list with at least two levels.")
+        if raw_score not in (0, 1, 2, 3):
+            raise ValueError(f"Unexpected trained urgency score: {raw_score}.")
+        index = min(len(criteria) - 1, (raw_score * (len(criteria) - 1) + 1) // 3)
+        return index, str(criteria[index])
+
+    def _predict_laya_compatible(
+        self,
+        text: str,
+        questions: Mapping[str, Any],
+        customer_context: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Compatibility surface for the Laya choice/score/noul call pattern.
+
+        This adapter maps only to the released customer_service checkpoints:
+        category, urgency and churn_risk. It does not create arbitrary
+        classifiers from question instructions or criteria.
+        """
+        if not isinstance(questions, Mapping) or not questions:
+            raise ValueError("questions must be a non-empty mapping.")
+
+        supported = {
+            "department": ("choice", "category"),
+            "urgency": ("score", "urgency"),
+            "churn_risk": ("noul", "churn_risk"),
+        }
+        requested: list[str] = []
+        normalized: dict[str, Mapping[str, Any]] = {}
+        for name, spec in questions.items():
+            if name not in supported:
+                raise ValueError(
+                    f"Unsupported compatibility question {name!r}. "
+                    "This adapter currently supports department, urgency and churn_risk."
+                )
+            if not isinstance(spec, Mapping):
+                raise TypeError(f"Question {name!r} must be a mapping.")
+            expected_type, trained_question = supported[name]
+            if spec.get("type") != expected_type:
+                raise ValueError(
+                    f"Question {name!r} must use type={expected_type!r} "
+                    f"for the released {trained_question!r} checkpoint."
+                )
+            extra = set(spec) - {"type", "instructions", "criteria"}
+            if extra:
+                raise ValueError(
+                    f"Unsupported field(s) for {name!r}: {', '.join(sorted(extra))}"
+                )
+            if "instructions" in spec and not isinstance(spec["instructions"], str):
+                raise TypeError(f"Question {name!r} instructions must be a string.")
+            if name == "department":
+                criteria = spec.get("criteria")
+                if criteria is not None and not isinstance(criteria, Mapping):
+                    raise TypeError("department criteria must be a mapping of label to description.")
+            elif name == "urgency":
+                criteria = spec.get("criteria")
+                if criteria is not None and (
+                    not isinstance(criteria, Sequence)
+                    or isinstance(criteria, (str, bytes))
+                ):
+                    raise TypeError("urgency criteria must be a list of ordinal levels.")
+            elif name == "churn_risk" and "criteria" in spec:
+                raise ValueError(
+                    "churn_risk uses the trained ordinal risk scale; custom criteria "
+                    "cannot redefine its meaning."
+                )
+            normalized[name] = spec
+            if trained_question not in requested:
+                requested.append(trained_question)
+
+        state = self._customer_text_state(text, customer_context)
+        raw = self._predict_typed(state, "customer_service", requested)
+        raw_answers = raw["answers"]
+        answers: dict[str, Any] = {}
+
+        if "department" in normalized:
+            spec = normalized["department"]
+            criteria = spec.get("criteria")
+            source = raw_answers["category"]
+            choice = self._choice_destination(source["label"], criteria)
+            mapped_probabilities: dict[str, float] = {}
+            mapped_counts: dict[str, int] = {}
+            for model_label, probability in source["sampled_probabilities"].items():
+                destination = self._choice_destination(model_label, criteria)
+                if destination is not None:
+                    mapped_probabilities[destination] = (
+                        mapped_probabilities.get(destination, 0.0) + probability
+                    )
+            for model_label, count in source["counts"].items():
+                destination = self._choice_destination(model_label, criteria)
+                if destination is not None:
+                    mapped_counts[destination] = mapped_counts.get(destination, 0) + count
+            answers["department"] = {
+                "type": "choice",
+                "choice": choice,
+                "value": choice,
+                "underlying_question": "category",
+                "underlying_label": source["label"],
+                "sampled_confidence": mapped_probabilities.get(choice) if choice else None,
+                "sampled_probabilities": mapped_probabilities,
+                "counts": mapped_counts,
+                "shots": source["shots"],
+            }
+
+        if "urgency" in normalized:
+            spec = normalized["urgency"]
+            criteria = spec.get("criteria")
+            source = raw_answers["urgency"]
+            raw_score = source["score"]
+            if raw_score is None:
+                score, level = None, None
+            else:
+                score, level = self._score_bucket(int(raw_score), criteria)
+            mapped_probabilities: dict[str, float] = {}
+            if criteria is not None:
+                for raw_label, probability in source["sampled_probabilities"].items():
+                    index, label = self._score_bucket(int(raw_label), criteria)
+                    assert label is not None
+                    mapped_probabilities[label] = mapped_probabilities.get(label, 0.0) + probability
+            else:
+                mapped_probabilities = dict(source["sampled_probabilities"])
+            answers["urgency"] = {
+                "type": "score",
+                "score": score,
+                "label": level,
+                "raw_score": raw_score,
+                "sampled_confidence": source["sampled_confidence"],
+                "sampled_probabilities": mapped_probabilities,
+                "shots": source["shots"],
+            }
+
+        if "churn_risk" in normalized:
+            source = raw_answers["churn_risk"]
+            high_risk_probability = sum(
+                probability
+                for label, probability in source["sampled_probabilities"].items()
+                if int(label) >= 2
+            )
+            answers["churn_risk"] = {
+                "type": "noul",
+                "noul": high_risk_probability,
+                "score": source["score"],
+                "sampled_probabilities": source["sampled_probabilities"],
+                "noul_definition": "P(trained churn_risk score >= 2)",
+                "shots": source["shots"],
+            }
+
+        return {
+            "answers": answers,
+            "routing": {
+                "model": self.repo_id,
+                "mode": "laya_compatible_customer_service",
+                "workflow": "customer_service",
+                "qubits": self.qubits,
+                "backend": raw["routing"]["backend"],
+                "shots_per_question": raw["routing"]["shots_per_question"],
+            },
+            "resources": raw["resources"],
+            "compatibility": {
+                "instructions_interpreted": False,
+                "criteria_usage": (
+                    "Criteria descriptions map the fixed trained labels to caller-facing "
+                    "choice/score labels; they do not alter the quantum model."
+                ),
+                "account_context": (
+                    "caller_supplied"
+                    if customer_context is not None
+                    else "neutral_default_profile"
+                ),
+                "noul_definition": (
+                    "For churn_risk, noul is the sampled probability mass on trained "
+                    "risk scores 2 and 3, not a separately trained binary yes/no head."
+                ),
+            },
+        }
+
     def _ensure_typed_bundle(self) -> Path:
         if self._typed_root is None:
             width = self.qubits
@@ -502,6 +780,7 @@ class Router:
         *,
         task: str | None = None,
         workflow: str | None = None,
+        customer_context: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run one or more released fixed classifiers against an input.
 
@@ -514,7 +793,34 @@ class Router:
         Structured example:
             router.predict(state_dict, workflow="customer_service",
                            questions=["category", "urgency", "churn_risk"])
+
+        Laya-compatible example:
+            router.predict(message, {
+                "department": {"type": "choice", "criteria": {...}},
+                "urgency": {"type": "score", "criteria": [...]},
+                "churn_risk": {"type": "noul"},
+            })
         """
+        if (
+            workflow is None
+            and isinstance(state, str)
+            and isinstance(questions, Mapping)
+            and any(
+                isinstance(spec, Mapping) and "type" in spec
+                for spec in questions.values()
+            )
+        ):
+            if task is not None:
+                raise ValueError("Do not combine task=... with Laya-compatible questions.")
+            return self._predict_laya_compatible(
+                state,
+                questions,
+                customer_context=customer_context,
+            )
+        if customer_context is not None:
+            raise ValueError(
+                "customer_context is available only with Laya-compatible customer-service questions."
+            )
         if workflow is not None:
             if task is not None:
                 raise ValueError("Do not combine workflow=... with task=....")
