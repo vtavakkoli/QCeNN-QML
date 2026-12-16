@@ -1,4 +1,4 @@
-"""LRZ seven-qubit benchmarks. See README for the distinction between replay and new fits."""
+"""Width-configurable LRZ benchmarks. See README for replay versus new fits."""
 
 import os, sys, json, time, platform, subprocess, csv, hashlib, random, re, zlib
 from pathlib import Path
@@ -11,11 +11,11 @@ for key in (
     "NUMEXPR_NUM_THREADS",
 ):
     os.environ[key] = "1"
-os.environ["LAYA_QUBITS"] = "7"
+os.environ.setdefault("LAYA_QUBITS", "7")
 core = Path(__file__).resolve().parents[1] / "laya-v090"
 sys.path.insert(0, str(core))
 import numpy as np
-from model import encode, reflectors, apply, distribution, features, D, S
+from model import encode, reflectors, apply, distribution, features, W, D, S
 from circuit import batch, suffix, model_circuit, decode, mode, AerSimulator
 from study import load
 from scipy.optimize import minimize_scalar
