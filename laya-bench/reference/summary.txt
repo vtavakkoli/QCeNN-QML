@@ -1,0 +1,21 @@
+QCeNN-Laya 7q | ALL ROWS PRESENT | 55/55 rows
+
+Metric                     Jev         Laya           7q
+Typed Decisions          0.727        0.766       0.7285
+AG News                  0.910        0.950       0.3300
+DAIR Emotion             0.480        0.595       0.1675
+Banking77                0.870        0.425       0.4800
+ECE scaled*              0.246        0.081       0.0257
+p50 ms*                236–276         32.8        52.37
+Locales >15%*                —        45/51        40/51
+Weights             Closed API   Apache 2.0       Custom
+Cost / 1M tokens        $0.042  Self-hosted  Self-hosted
+
+Typed ECE 0.3063 → 0.0257   |   p95 75.10 ms
+Teacher match 79.75%   |   Replay differences 0
+Typed checkpoint 366,253 bytes   |   Ties 1
+MASSIVE 1399/5100 correct (27.43%)
+Locales above 15%: 40   |   At or below: 11
+
+* Different protocols. One 7q model per locale.
+Costs exclude infrastructure. See report.md for details.

@@ -223,50 +223,15 @@ def report(out, results):
         "p50_ms",
         "p95_ms",
     ]
-    with (out / "results.csv").open("w", newline="") as h:
+    with (out / "results.csv.tmp").open("w", newline="") as h:
         w = csv.DictWriter(h, fieldnames=keys)
         w.writeheader()
         for name in sorted(results):
             w.writerow(results[name])
-    table = [
-        "# QCeNN-Laya | Seven-qubit evaluation",
-        "",
-        "Only Typed Decisions uses the released checkpoint. Other rows are independently trained supervised circuits. Jev and Laya scores are published references with different protocols.",
-        "",
-        "|Task|Jev|Laya|7q accuracy|Raw ECE|Scaled ECE|",
-        "|---|---:|---:|---:|---:|---:|",
-    ]
-    for task, j, l in [
-        ("typed", 0.727, 0.766),
-        ("ag", 0.910, 0.950),
-        ("emotion", 0.480, 0.595),
-        ("bank", 0.870, 0.425),
-    ]:
-        r = results.get(task)
-        values = (
-            " | ".join(f"{r[key]:.4f}" for key in ["accuracy", "raw_ece", "scaled_ece"])
-            if r
-            else "— | — | —"
-        )
-        table.append(f"|{task}|{j:.3f}|{l:.3f}|{values}|")
-    if "typed" in results:
-        r = results["typed"]
-        table.extend(
-            [
-                "",
-                f"Typed CPU p50 {r['p50_ms']:.2f} ms, p95 {r['p95_ms']:.2f} ms. Teacher agreement {r['teacher_match']:.2%}. Replay differences {r['replay_differences']}.",
-            ]
-        )
-    langs = [r for k, r in results.items() if k.startswith("massive-")]
-    table.extend(
-        [
-            "",
-            f"MASSIVE · {sum(r['accuracy'] > 0.15 for r in langs)} above 15% among {len(langs)} completed locale-specific models. Target 51. Correct answers {sum(r['correct'] for r in langs)} of {100*len(langs)}.",
-            "",
-            "Banking uses 77 labels. Jev uses 72. Calibration, timings and multilingual results are not directly comparable. See README for methods. No cost or speedup claim.",
-        ]
-    )
-    (out / "report.md").write_text("\n".join(table) + "\n")
+    (out / "results.csv.tmp").replace(out / "results.csv")
+    from render import render
+
+    render(out)
 
 
 if __name__ == "__main__":

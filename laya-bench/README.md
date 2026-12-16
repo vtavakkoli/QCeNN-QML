@@ -41,3 +41,16 @@ Other task names are ag, emotion, bank and massive. The script prints the run di
 * All reported decisions use 4,096 Aer shots with terminal measurements. Ties count as errors. A 15-bin equal-width expected calibration error uses maximum class confidence. Scaling applies softmax(log(max(p, 1e-12))/T) with T selected on calibration data. Small ECE can coexist with poor accuracy. No quantum advantage, latency advantage, zero hosting cost or hardware execution is established. Model sizes are file bytes and include different metadata for JSON and NPZ. See the project LICENSE for original code and each dataset card for data terms.
 
 The reference files combine local CPU runs of typed and the four external tasks. These measurements are independent of the LRZ machine. Latency will vary. This directory is separate from the v0.9 Hugging Face release. Check outputs before incorporating new checkpoints into a published model.
+
+## Regenerate a report without simulation
+
+From the repository root, select the run containing results.csv. This only rewrites report.md and summary.txt. New runs refresh both automatically.
+
+```bash
+RUN=$(ls -dt results/laya-bench-*/results.csv | head -1)
+RUN=$(dirname "$RUN")
+.venv-qcenn/bin/python laya-bench/render.py "$RUN"
+less "$RUN/report.md"
+```
+
+For a live terminal overview on new runs use `watch -n 10 "cat '$RUN/summary.txt'"`. For an older run still in progress, rerun render.py as rows arrive. The 51 individual MASSIVE rows appear in report.md. Confirm EVALUATION_COMPLETE in the launcher log separately.
