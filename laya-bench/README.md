@@ -1,4 +1,4 @@
-# QCeNN-Laya | Seven-qubit benchmark suite
+# QCeNN-Laya | Text classification and benchmark suite
 
 [Local CPU measurements](reference/report.md) · [Per-task and per-locale CSV](reference/results.csv) · [Published comparisons](https://pypi.org/project/laya/0.4.14/)
 
@@ -9,7 +9,7 @@ Run from the repository root with the existing Python 3.12 environment. The v0.9
 .venv-qcenn/bin/python laya-bench/data.py
 ```
 
-The second command fetches only pinned public Parquet shards from sources.json and verifies their SHA-256 digests. Share the Hugging Face cache between login and compute nodes. Set HF_HOME to the same shared location before both commands if needed. No API billing or Laya weights are required.
+The second command fetches only pinned public Parquet shards from sources.json and verifies their SHA-256 digests. The text-specific `semantic.py` runner supports seven or eight qubits through `LAYA_QUBITS`; the general benchmark launcher keeps its seven-qubit default. See [the eight-qubit text report](TEXT8.md) for the matched AG News and Banking77 experiment. Share the Hugging Face cache between login and compute nodes. Set HF_HOME to the same shared location before both commands if needed. No API billing or Laya weights are required.
 
 On an allocated node such as qlm2 run
 
@@ -56,3 +56,6 @@ less "$RUN/report.md"
 For a live terminal overview on new runs use `watch -n 10 "cat '$RUN/summary.txt'"`. For an older run still in progress, rerun render.py as rows arrive. The 51 individual MASSIVE rows appear in report.md. Confirm EVALUATION_COMPLETE in the launcher log separately.
 
 See [revised AG News and Banking77 experiments](TEXT.md) for a separate seven-qubit runner and matched evaluation.
+
+
+See [seven-qubit AG News and Banking77 experiments](TEXT.md) and the [eight-qubit width experiment](TEXT8.md).
