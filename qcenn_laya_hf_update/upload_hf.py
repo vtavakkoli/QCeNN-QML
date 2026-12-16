@@ -233,7 +233,7 @@ def safe_run_id(value: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", help="Run directory, or 'latest' to select the newest complete results/text8-* run.")
-    parser.add_argument("--card-only", action="store_true", help="Update the public README, standalone inference script and requirements without uploading experiment artifacts.")
+    parser.add_argument("--card-only", action="store_true", help="Update the public README, Router package, examples and inference dependencies without uploading experiment artifacts.")
     parser.add_argument("--repo-id", default=DEFAULT_REPO)
     parser.add_argument("--revision", default="main")
     parser.add_argument("--readme", type=Path, default=Path(__file__).with_name("README.md"))
@@ -278,8 +278,11 @@ def main() -> int:
         summaries = validate_run(run_dir, args.tasks, artifacts, args.qubits)
         run_id = safe_run_id(args.run_id or run_dir.name)
         remote_root = args.remote_root.strip("/")
-        if not remote_root:
-            raise SystemExit("--remote-root cannot be empty.")
+        if remote_root != "text-experiments":
+            raise SystemExit(
+                "The public Router resolves current.json under text-experiments/. "
+                "Keep the default --remote-root text-experiments."
+            )
         remote_dir = f"{remote_root}/{args.qubits}q/{run_id}"
         source_commit = args.source_commit or detect_git_commit(run_dir)
         manifest = {
