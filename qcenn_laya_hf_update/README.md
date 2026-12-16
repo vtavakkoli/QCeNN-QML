@@ -199,10 +199,16 @@ decision = router.predict(
     questions=["category", "urgency", "churn_risk", "needs_human"],
 )
 
-print(decision["answers"]["category"]["value"])
-print(decision["answers"]["churn_risk"]["value"])
+print(decision["answers"]["category"]["choice"])       # e.g. "billing"
+print(decision["answers"]["urgency"]["score"])       # ordinal score 0-3
+print(decision["answers"]["needs_human"]["noul"])    # sampled P(true)
 print(decision["routing"]["backend"])
 ~~~
+
+Categorical questions expose a choice, numeric questions expose a score, and
+binary questions expose a choice plus the sampled probability of true under
+the noul field. For example, churn_risk is an ordinal 0-3 score in this
+checkpoint, not a yes/no probability.
 
 Question names must exist in the released schema. The Router does not interpret
 arbitrary natural-language instructions, user-defined criteria or unseen
