@@ -172,14 +172,26 @@ class Router:
 
     def _text_predictor(self) -> Any:
         if self._text_module is None:
-            try:
-                self._text_module = importlib.import_module("predict_text")
-            except ImportError as exc:
+            # Load the predictor shipped beside this package. Importing the
+            # generic top-level name "predict_text" can accidentally select a
+            # different file from the user's current working directory.
+            predictor_path = Path(__file__).resolve().parent.parent / "predict_text.py"
+            if not predictor_path.is_file():
                 raise ImportError(
-                    "The standalone predict_text.py module is missing. "
-                    "Install QCeNN-Laya from the downloaded model repository "
-                    "with 'python -m pip install .'"
-                ) from exc
+                    "The QCeNN-Laya package is missing its bundled predict_text.py. "
+                    "Reinstall the complete public package from "
+                    "qcenn_laya_hf_update."
+                )
+            spec = importlib.util.spec_from_file_location(
+                "_qcenn_laya_predict_text", predictor_path
+            )
+            if spec is None or spec.loader is None:
+                raise ImportError(
+                    f"Could not load the bundled text predictor: {predictor_path}"
+                )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            self._text_module = module
         return self._text_module
 
     @staticmethod
