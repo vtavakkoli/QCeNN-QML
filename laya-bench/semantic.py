@@ -94,6 +94,8 @@ def train(task, fit, cal, out):
         idf=tf.idf_,
         terms=tf.get_feature_names_out().astype(str),
         projection=svd.components_,
+        qubits=W,
+        amplitude_dimension=D,
     )
     return tf, svd, mu, sv, power, scale, R, t
 
@@ -141,8 +143,13 @@ def embed(task, out, text):
             vocabulary=enc["terms"].tolist(),
             stop_words="english" if task == "ag" else None,
         )
+        if "qubits" in enc and int(enc["qubits"]) != W:
+            raise ValueError("Encoder width does not match LAYA_QUBITS")
+        projection = enc["projection"]
+        if projection.shape[0] != D - 1:
+            raise ValueError("Encoder feature dimension does not match LAYA_QUBITS")
         tf.idf_ = enc["idf"]
-        return tf.transform(text) @ enc["projection"].T
+        return tf.transform(text) @ projection.T
 
 
 def evaluate(task, test, ids, out, hashed=False):
