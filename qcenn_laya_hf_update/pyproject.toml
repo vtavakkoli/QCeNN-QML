@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qcenn-laya"
+version = "1.1.0"
+description = "Standalone inference API for QCeNN-Laya research checkpoints"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "See the repository LICENSE and model card" }
+dependencies = [
+  "numpy==2.3.5",
+  "scipy==1.17.0",
+  "scikit-learn==1.8.0",
+  "qiskit==2.6.1",
+  "qiskit-aer==0.18.2",
+  "huggingface_hub==0.36.0",
+]
+
+[tool.setuptools]
+packages = ["qcenn_laya"]
+py-modules = ["predict_text"]
