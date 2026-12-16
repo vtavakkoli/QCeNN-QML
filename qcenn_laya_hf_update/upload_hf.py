@@ -254,9 +254,13 @@ def main() -> int:
     if not readme.is_file():
         raise SystemExit(f"Model card README not found: {readme}")
     public_tools = Path(__file__).resolve().parent
-    for public_name in ("predict_text.py", "requirements.txt"):
+    for public_name in ("predict_text.py", "requirements.txt", "pyproject.toml"):
         if not (public_tools / public_name).is_file():
             raise SystemExit(f"Required public inference file not found: {public_tools / public_name}")
+    if not (public_tools / "qcenn_laya" / "router.py").is_file():
+        raise SystemExit("The qcenn_laya Router package is missing.")
+    if not (public_tools / "examples" / "router_quickstart.py").is_file():
+        raise SystemExit("The public Router quick-start example is missing.")
 
     run_dir = None
     artifacts: list[Path] = []
@@ -297,6 +301,17 @@ def main() -> int:
             for p in artifacts
         ],
         }
+        current_pointer = {
+            "model": "QCeNN-Laya",
+            "repo_id": args.repo_id,
+            "qubits": args.qubits,
+            "run_id": run_id,
+            "run_dir": remote_dir,
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source_commit": source_commit,
+            "tasks": args.tasks,
+            "manifest": f"{remote_dir}/manifest.json",
+        }
 
     print(f"Repository   : {args.repo_id}")
     if args.card_only:
@@ -306,9 +321,12 @@ def main() -> int:
         print(f"Destination  : {remote_dir}/")
         print(f"Source commit: {source_commit or 'not detected; use --source-commit'}")
     print("Files to publish:")
-    print(f"  README.md")
-    print(f"  predict_text.py")
-    print(f"  requirements.txt")
+    print("  README.md")
+    print("  predict_text.py")
+    print("  requirements.txt")
+    print("  pyproject.toml")
+    print("  qcenn_laya/*.py")
+    print("  examples/router_quickstart.py")
     for path in artifacts:
         print(f"  {path.name:32s} {path.stat().st_size:>12,d} bytes")
     if manifest is not None:
@@ -317,8 +335,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="qcenn-laya-hf-") as temp_dir:
         staging = Path(temp_dir)
         shutil.copy2(readme, staging / "README.md")
-        for public_name in ("predict_text.py", "requirements.txt"):
+        for public_name in ("predict_text.py", "requirements.txt", "pyproject.toml"):
             shutil.copy2(public_tools / public_name, staging / public_name)
+        shutil.copytree(public_tools / "qcenn_laya", staging / "qcenn_laya")
+        shutil.copytree(public_tools / "examples", staging / "examples")
         if not args.card_only:
             remote_run_dir = staging / remote_dir
             remote_run_dir.mkdir(parents=True, exist_ok=True)
@@ -326,6 +346,14 @@ def main() -> int:
                 shutil.copy2(path, remote_run_dir / path.name)
             (remote_run_dir / "manifest.json").write_text(
                 json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            pointer_path = (
+                staging / args.remote_root.strip("/") / f"{args.qubits}q" / "current.json"
+            )
+            pointer_path.parent.mkdir(parents=True, exist_ok=True)
+            pointer_path.write_text(
+                json.dumps(current_pointer, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 
@@ -379,9 +407,9 @@ def main() -> int:
             else f"Add QCeNN-Laya {args.qubits}-qubit text experiment {run_id}"
         )
         commit_description = (
-            "Publish the platform-neutral model card and standalone inference files."
+            "Publish the platform-neutral model card, Router API and standalone inference files."
             if args.card_only
-            else "Publish a versioned text-classification experiment. Existing releases are retained."
+            else "Publish a versioned text-classification experiment and update its current-run pointer. Existing releases are retained."
         )
         commit = api.upload_folder(
             folder_path=str(staging),
