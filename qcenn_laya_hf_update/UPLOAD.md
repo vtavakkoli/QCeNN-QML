@@ -67,6 +67,25 @@ before attempting the upload. It still accepts `HF_TOKEN` or
 account is `vtava`; to use another account, deliberately override
 `--expected-user`.
 
+## 4. Update the public model card and inference files only
+
+If the experiment artifacts are already on the Hub and you only want to refresh
+the public README, standalone inference script and dependency file, use:
+
+~~~bash
+.venv-qcenn/bin/python qcenn_laya_hf_update/upload_hf.py --card-only
+~~~
+
+After reviewing the dry run, publish those public files without re-uploading
+the experiment directory:
+
+~~~bash
+.venv-qcenn/bin/python qcenn_laya_hf_update/upload_hf.py --card-only --push
+~~~
+
+This also removes old cluster-specific `LRZ.md` and `lrz.sh` files from the
+public model repository. It does not alter any experiment checkpoints.
+
 ## 4. Validate before uploading
 
 From the QCeNN-QML repository root:
