@@ -631,6 +631,16 @@ class Router:
         return self._typed_root
 
     @staticmethod
+    def _ordered_counts(
+        raw_counts: Mapping[str, Any] | Sequence[Any],
+        labels: Sequence[str],
+    ) -> list[int]:
+        """Normalize the released label-to-count JSON object to schema order."""
+        if isinstance(raw_counts, Mapping):
+            return [int(raw_counts.get(label, 0)) for label in labels]
+        return [int(value) for value in raw_counts]
+
+    @staticmethod
     def _typed_value(label: str | None) -> Any:
         if label is None:
             return None
@@ -725,11 +735,7 @@ class Router:
                 labels = list(available[question])
                 label = output.get("prediction")
                 class_id = labels.index(label) if label in labels else None
-                raw_counts = output.get("counts", {})
-                if isinstance(raw_counts, Mapping):
-                    counts = [int(raw_counts.get(label, 0)) for label in labels]
-                else:
-                    counts = [int(value) for value in raw_counts]
+                counts = self._ordered_counts(output.get("counts", {}), labels)
                 total = sum(counts)
                 tie = label is None
                 sampled_probabilities = (
