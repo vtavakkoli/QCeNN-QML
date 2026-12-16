@@ -34,7 +34,14 @@ jobs:
           python-version: '3.12'
       - name: Check public inference and publishing scripts
         run: |
-          python -m py_compile qcenn_laya_hf_update/predict_text.py qcenn_laya_hf_update/upload_hf.py laya-v090/publish_hf.py
+          python -m py_compile \
+            qcenn_laya_hf_update/predict_text.py \
+            qcenn_laya_hf_update/upload_hf.py \
+            qcenn_laya_hf_update/qcenn_laya/__init__.py \
+            qcenn_laya_hf_update/qcenn_laya/router.py \
+            qcenn_laya_hf_update/examples/router_quickstart.py \
+            laya-v090/publish_hf.py
+          python -c "import tomllib; tomllib.loads(open('qcenn_laya_hf_update/pyproject.toml', encoding='utf-8').read())"
           if grep -Eiq 'LRZ|qlm2|dsshome|\.venv-qcenn|lrz\.sh' qcenn_laya_hf_update/README.md laya-v090/README.md laya-v090/MODEL_CARD.md laya-bench/TEXT.md laya-bench/TEXT8.md laya-bench/README.md; then
             echo "::error::Public documentation contains cluster-specific instructions."
             exit 1
