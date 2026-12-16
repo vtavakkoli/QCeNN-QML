@@ -54,7 +54,7 @@ jobs:
           HF_HUB_DISABLE_TELEMETRY: '1'
         run: |
           if [ -z "$HF_TOKEN" ]; then
-            echo "::error::Set Actions secret HF_TOKEN with vtava model creation and write access, then rerun."
-            exit 1
+            echo "::notice::HF_TOKEN is not configured; validation completed but Hub publishing was skipped. Use the authenticated local uploader to publish."
+            exit 0
           fi
           python laya-v090/publish_hf.py --publish
