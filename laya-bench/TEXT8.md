@@ -1,54 +1,60 @@
-# Eight-qubit AG News and Banking77 ablation
+# Eight-qubit AG News and Banking77 experiments
 
-This branch adds an eight-qubit width ablation to the exploratory text runner. The existing seven-qubit implementation and its reported results are retained on `main`. No eight-qubit accuracy result is claimed until the LRZ run completes.
+This report documents the measured eight-qubit run on LRZ CPU simulation. The seven-qubit implementation and its reported results are retained separately in [TEXT.md](TEXT.md).
 
-## What changes at eight qubits
+## Architecture and width
 
 | Setting | Seven-qubit baseline | Eight-qubit experiment |
 |---|---:|---:|
 | State dimension | 128 | 256 |
-| Shared-reference amplitude | 1 | 1 |
-| Text feature dimensions | 127 | 255 |
+| Input feature dimensions | 127 | 255 |
 | AG News encoder | TF-IDF + unsupervised SVD | TF-IDF + unsupervised SVD |
 | Banking77 encoder | signed hashing | signed hashing |
-| Quantum decision head | fixed Householder circuit | fixed Householder circuit |
+| Decision transformation | fixed Householder circuit | fixed Householder circuit |
 
-AG News uses 255 unsupervised SVD components instead of 127. Banking77 retains the compact signed hashing representation but expands it to 255 coordinates. The ridge fit and Householder construction are dimension-generic. There is still no learned classical prediction head.
+AG News uses 255 unsupervised SVD components instead of 127. Banking77 retains the compact signed-hashing representation and expands it to 255 coordinates. The ridge fit and Householder construction are dimension-generic. There is no learned classical prediction head.
 
-This first comparison scales both circuit width and classical input dimension, so it is a system-level 7q-versus-8q test rather than a qubit-only causal ablation. If the eight-qubit result improves, the next control should embed the original 127 features into a 256-amplitude state with the remaining coordinates zero-padded. That would help separate the effect of added feature information from the effect of the wider decision circuit.
+This is a system-level comparison, not a qubit-only causal ablation: both circuit width and classical feature dimension increase. A follow-up control should zero-pad the original 127 features into a 256-amplitude state. That would separate the effect of added feature information from the effect of the wider decision circuit.
 
-The runner takes its width from `LAYA_QUBITS`. `bench.py` defaults to seven for compatibility, but now preserves an explicit environment setting. Checkpoints and encoder files record their width, and the runner rejects a width mismatch.
+## Measured results
 
-## Matched comparison
+The eight-qubit runner retains the seed-411 training shuffle, 400-example calibration split, original sampled test indices, seed-921 additional sample, 4,096 shots per decision and class decoder. The original and fresh samples are non-overlapping. The same test examples are used by the seven- and eight-qubit protocols.
 
-The seven-qubit reference results from [TEXT.md](TEXT.md) are:
+| Benchmark | 7q original | 8q original | Difference | 7q fresh | 8q fresh | Difference |
+|---|---:|---:|---:|---:|---:|---:|
+| AG News | 82.25% (329/400) | 82.25% (329/400) | 0.00 pp | 85.75% (343/400) | 84.25% (337/400) | −1.50 pp |
+| Banking77 | 62.75% (251/400) | 69.25% (277/400) | **+6.50 pp** | 64.25% (257/400) | 70.25% (281/400) | **+6.00 pp** |
 
-| Benchmark | Seven-qubit original 400 | Seven-qubit additional 400 |
-|---|---:|---:|
-| AG News | 82.25% | 85.75% |
-| Banking77 | 62.75% | 64.25% |
+| Benchmark | 8q ideal remaining accuracy | Remaining examples | 8q ideal full-test accuracy |
+|---|---:|---:|---:|
+| AG News | 86.5972% | 7,200 | 86.4605% |
+| Banking77 | 70.9701% | 2,680 | 70.8117% |
 
-The eight-qubit runner retains the same seed-411 training shuffle, 400-example calibration split, original sampled test indices, seed-921 additional sample, 4,096 shots per decision, and class decoder. This makes the width comparison paired on the same examples. Compare both the original and additional 400-case results; do not select whichever sample looks better.
+The ideal figures are computed from the model's full probability distributions. They are not finite-shot accuracy scores. The measured 400-example scores include shot sampling.
 
-Eight qubits may improve accuracy if the extra feature coordinates capture useful class information. It may also leave accuracy unchanged or reduce it through higher variance or overfitting. The circuit cost increases materially: the logical CX estimate is 3,302 per AG News decision and 58,928 per Banking77 decision, versus 1,638 and 29,232 at seven qubits. These are logical pre-transpilation counts, not hardware measurements.
+Across the two 400-example samples, AG News is 83.25% at 8q versus 84.00% at 7q. Banking77 is 69.75% at 8q versus 63.50% at 7q. These aggregates are descriptive; paired statistical tests and multiple training seeds are still required before making a generalization claim.
 
-## Run on LRZ
+## Calibration and circuit resources
 
-Fetch this branch in the existing checkout. For a new local branch:
+| Benchmark / sample | Raw ECE | Temperature-scaled ECE | Temperature |
+|---|---:|---:|---:|
+| AG News original | 0.5437 | 0.0808 | 0.0500 |
+| AG News fresh | 0.5628 | 0.0754 | 0.0500 |
+| Banking77 original | 0.6431 | 0.0563 | 0.1542 |
+| Banking77 fresh | 0.6529 | 0.0567 | 0.1542 |
 
-```bash
-git fetch origin
-git switch --track -c experiment/text8 origin/experiment/text8
-```
+Temperature scaling changes confidence estimates, not the predicted class. AG News reaches the lower temperature-search boundary, so its calibration deserves further investigation.
 
-If the local branch already exists, use:
+| Benchmark | Checkpoint | Classical encoder | Circuit depth | CX | RY | RZ | Measurements |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AG News | 14,574 B | 129,841,284 B | 6,363 | 3,302 | 2,295 | 1,020 | 8 |
+| Banking77 | 161,294 B | none (hashing) | 113,308 | 58,928 | 39,525 | 19,635 | 8 |
 
-```bash
-git switch experiment/text8
-git pull --ff-only origin experiment/text8
-```
+Gate counts and depths are logical pre-transpilation simulator-circuit metrics, not physical hardware costs. Banking77 has a substantially deeper circuit than AG News.
 
-Then run from the repository root:
+## Reproduction on LRZ
+
+Use the repository's project environment and a fresh output directory:
 
 ```bash
 .venv-qcenn/bin/python -m pip install scikit-learn==1.8.0
@@ -69,8 +75,10 @@ done
 cat "$OUT"/*-summary.json
 ```
 
-If the pinned dataset files are not already cached, run once on a node with network access and omit `HF_HUB_OFFLINE=1`. Keep the complete output directory, including both sampled JSON files, the model and encoder NPZ files, logs, and summaries. Confirm both task logs finish without errors.
+If the pinned dataset files are not cached, run once on a node with network access and omit `HF_HUB_OFFLINE=1`. Retain the full output directory: checkpoints, AG News encoder, original/fresh per-example JSON records, source metadata, summaries and logs.
 
-## Interpretation limits
+## Interpretation
 
-This is a classical TF-IDF/SVD or signed-hash encoder feeding a simulated seven- or eight-qubit decision circuit. The fit, validation selection, and feature extraction are classical; Aer performs the sampled circuit evaluation on CPU. The width ablation tests whether the larger decision-state representation helps these two tasks. It does not by itself establish quantum advantage or hardware performance.
+The text encoder, feature extraction, parameter fitting, circuit construction and decoding are classical. The eight-qubit decision circuit is simulated by Qiskit Aer on classical hardware. These results do not represent physical-QPU execution, fully quantum end-to-end text classification or quantum advantage.
+
+The Banking77 gain is promising and justifies further study. AG News does not show a corresponding sampled-accuracy gain. Next steps are a zero-padded 7q-feature/8q-circuit control, paired bootstrap and McNemar analysis on saved per-example predictions, and multiple training seeds.
