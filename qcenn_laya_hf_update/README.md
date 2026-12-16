@@ -75,11 +75,39 @@ Detailed protocols and per-example results:
 
 ## Run the released text checkpoints
 
-The repository includes `predict_text.py` and `requirements.txt`. This inference path is self-contained: it downloads no dataset, requires no training and does not need access to the source-code repository. It runs the fixed decision circuit with Qiskit Aer on a CPU.
+The repository includes `predict_text.py` and `requirements.txt`. This inference
+path is self-contained: it downloads no dataset, requires no training and does
+not need access to the source-code repository. It runs the fixed decision
+circuit with Qiskit Aer on a CPU.
 
-### 1. Download the model files
+### 1. Create an environment
 
-Choose a run folder under `text-experiments/8q/` in the Files tab. The example below uses run `text8-20261216-144652`.
+Python 3.12 is recommended.
+
+Linux or macOS:
+
+~~~bash
+mkdir qcenn-laya
+cd qcenn-laya
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install huggingface_hub==0.36.0
+~~~
+
+Windows PowerShell:
+
+~~~powershell
+mkdir qcenn-laya
+cd qcenn-laya
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install huggingface_hub==0.36.0
+~~~
+
+### 2. Download the model files
+
+Choose a run folder under `text-experiments/8q/` in the Files tab. The example
+below uses run `text8-20261216-144652`.
 
 ~~~python
 from huggingface_hub import snapshot_download
@@ -92,29 +120,13 @@ snapshot_download(
         "requirements.txt",
         "text-experiments/8q/text8-20261216-144652/*",
     ],
-    local_dir="qcenn-laya",
+    local_dir=".",
 )
 ~~~
 
-### 2. Install dependencies
-
-Python 3.12 is the recommended environment.
-
-Linux or macOS:
+Install the pinned inference dependencies:
 
 ~~~bash
-cd qcenn-laya
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-~~~
-
-Windows PowerShell:
-
-~~~powershell
-cd qcenn-laya
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ~~~
 
@@ -136,9 +148,15 @@ python predict_text.py --task bank --qubits 8 \
   --text "My card was swallowed by the ATM."
 ~~~
 
-You can pass `--text` more than once or use `--text-file` with one input per line. The script returns the predicted class ID, sampled confidence, shot counts and ideal class probabilities. AG News class IDs map to World, Sports, Business and Sci/Tech. Banking77 returns the original dataset class ID; use `--labels-json` if you want to supply a list of intent names.
+You can pass `--text` more than once or use `--text-file` with one input per
+line. The script returns the predicted class ID, sampled confidence, shot
+counts and ideal class probabilities. AG News class IDs map to World, Sports,
+Business and Sci/Tech. Banking77 returns the original dataset class ID; use
+`--labels-json` if you want to supply a list of intent names.
 
-The default is 4,096 shots per input. Use `--shots` and `--seed` to change the sampling configuration. Predictions are produced by a classical simulator, not a physical quantum processor.
+The default is 4,096 shots per input. Use `--shots` and `--seed` to change the
+sampling configuration. Predictions are produced by a classical simulator,
+not a physical quantum processor.
 
 ## Architecture
 
