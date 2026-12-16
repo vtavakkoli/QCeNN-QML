@@ -1,0 +1,21 @@
+soft agent_trace_observability action 160 0.8
+soft agent_trace_observability needs_review 320 1.3
+soft agent_trace_observability outcome 480 2.0
+soft agent_trace_observability risk 640 2.6
+soft agent_trace_observability urgency 800 3.2
+soft customer_service action 960 4.0
+soft customer_service category 1120 4.8
+soft customer_service churn_risk 1280 5.6
+soft customer_service needs_human 1440 6.3
+soft customer_service urgency 1600 7.0
+soft invoice_processing discrepancy_severity 1760 7.7
+soft invoice_processing disposition 1920 8.3
+soft invoice_processing duplicate 2080 8.8
+soft invoice_processing matches_order 2240 9.3
+soft invoice_processing urgency 2400 9.9
+soft security_incidents credential_compromise 2560 10.4
+soft security_incidents disposition 2720 11.1
+soft security_incidents severity 2880 11.7
+soft security_incidents true_positive 3040 12.2
+soft security_incidents urgency 3200 12.9
+soft DONE 13107200 shots, max TV 8.78184193252177e-15

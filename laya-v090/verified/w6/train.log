@@ -1,0 +1,21 @@
+agent_trace_observability action 34 34 0.0 0.78 0.1 0.567
+agent_trace_observability needs_review 43 39 0.0 0.78 1 0.2575
+agent_trace_observability outcome 36 33 0.35 0.6 3 0.5603
+agent_trace_observability risk 40 40 0.0 0.35 0.1 0.4803
+agent_trace_observability urgency 35 33 0.0 0.78 0.1 0.5796
+customer_service action 32 31 0.85 0.78 3 0.6476
+customer_service category 42 42 0.0 0.35 1 0.4949
+customer_service churn_risk 32 32 0.0 0.6 3 0.633
+customer_service needs_human 38 35 0.85 0.6 3 0.3904
+customer_service urgency 28 25 0.0 0.35 1 0.7054
+invoice_processing discrepancy_severity 35 38 0.0 0.35 1 0.5816
+invoice_processing disposition 37 32 0.85 0.78 0.1 0.5282
+invoice_processing duplicate 44 42 0.0 0.6 1 0.1818
+invoice_processing matches_order 44 43 0.0 0.78 0.1 0.2539
+invoice_processing urgency 40 39 0.35 0.35 1 0.463
+security_incidents credential_compromise 39 40 0.0 0.35 0.1 0.3929
+security_incidents disposition 32 32 0.35 0.6 3 0.6376
+security_incidents severity 33 37 0.0 0.35 1 0.6688
+security_incidents true_positive 39 38 0.0 0.35 3 0.3572
+security_incidents urgency 28 28 0.0 0.35 3 0.726
+soft validation 0.7614583333333332 linear 0.7427083333333333

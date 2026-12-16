@@ -1,0 +1,5 @@
+/runs/
+/replay/
+/compiled.qasm
+/__pycache__/
+/legacy/__pycache__/

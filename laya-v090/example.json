@@ -1,0 +1,51 @@
+{
+  "workflow": "invoice_processing",
+  "question": "matches_order",
+  "state": {
+    "delivery": {
+      "condition": "accepted",
+      "date": "2026-03-01",
+      "received_qty": 5
+    },
+    "invoice": {
+      "currency": "USD",
+      "id": "INV-2026-2424",
+      "lines": [
+        {
+          "qty": 5,
+          "sku": "SKU-532",
+          "total_usd": 1670.45,
+          "unit_usd": 334.09
+        }
+      ],
+      "total_usd": 1670.45,
+      "vendor": "Vantage Materials"
+    },
+    "payment": {
+      "days_until_due": -9,
+      "discount_expires_in_days": null,
+      "early_payment_discount_pct": null,
+      "status": "overdue",
+      "terms": "net 30"
+    },
+    "purchase_order": {
+      "freight_terms": "freight prepaid by vendor, not separately billable",
+      "id": "PO-1520",
+      "lines": [
+        {
+          "qty": 10,
+          "unit_usd": 334.09
+        }
+      ],
+      "total_usd": 3340.9
+    },
+    "vendor_history": {
+      "disputes_12m": 2,
+      "invoices_12m": 14,
+      "prior_invoice_ids": [
+        "INV-2026-9279",
+        "INV-2026-1434"
+      ]
+    }
+  }
+}
