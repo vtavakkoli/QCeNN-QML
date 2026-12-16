@@ -58,3 +58,17 @@ LAYA_CPU_AMP=bf16 python teacher.py /path/to/checkpoint newcache
 ```
 
 See [the evaluation guide](LRZ.md#live-and-final-evaluation) for the live report and [reference metrics](reference/metrics.csv) for the measured results.
+
+## Automatic Hugging Face release
+
+On main, the [GitHub Actions workflow](https://github.com/vtavakkoli/QCeNN-QML/actions/workflows/laya-hf.yml) validates SHA256SUMS, rebuilds the HTML and CSV from all five sets of committed measurements, and compares them with reference/. The workflow runs on relevant pushes and manual dispatch. This step publishes recorded results and does not train a model.
+
+In GitHub repository Settings → Secrets and variables → Actions, set HF_TOKEN once to a Hugging Face token authorized to create and update vtava/QCeNN-Laya. Keep the token out of Git and logs. After adding it, run the workflow on main. The first upload creates a public model repository. Later uploads refresh the managed files, preserve unrelated files and check the published report and manifest. Inspect latest/metrics.csv, latest/evaluation.html and latest/release.json on the Hub. release.json identifies the Git revision.
+
+Only committed, manifest-listed files and release metadata are staged. Local runs/ are excluded. For new evidence, review the run before replacing the verified inputs, model checkpoints and result files as a consistent set, update MODEL_CARD.md and the PDF if values change, then regenerate the report and checksums from laya-v090 before committing. The following refreshes existing manifest entries only.
+
+```bash
+python dashboard.py verified reference
+cut -c67- SHA256SUMS | xargs -d '\n' sha256sum > SHA256SUMS.new && mv SHA256SUMS.new SHA256SUMS
+python publish_hf.py
+```

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import argparse
+import json
+import os
 import hashlib
 import shutil
 import tempfile
@@ -24,11 +26,32 @@ with tempfile.TemporaryDirectory() as tmp:
         digest, name = line.split("  ", 1)
         if Path(name).is_absolute() or ".." in Path(name).parts:
             raise ValueError(name)
-        data = (base / name).read_bytes()
+        source = (base / name).resolve()
+        if not source.is_relative_to(base):
+            raise ValueError(name)
+        data = source.read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"Digest mismatch for {name}")
         (dst / name).parent.mkdir(exist_ok=True, parents=True)
         (dst / name).write_bytes(data)
+    latest = stage / "latest"
+    latest.mkdir()
+    for name in ("evaluation.html", "metrics.csv"):
+        shutil.copyfile(dst / "reference" / name, latest / name)
+    revision = os.environ.get("GITHUB_SHA", "local")
+    (latest / "release.json").write_text(
+        json.dumps(
+            {
+                "source": "vtavakkoli/QCeNN-QML",
+                "commit": revision,
+                "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
+                "results": "laya-v090/verified",
+                "backend": "Qiskit Aer CPU",
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     expected = {
         p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()
     }
@@ -41,17 +64,29 @@ with tempfile.TemporaryDirectory() as tmp:
             raise SystemExit("Sign in as vtava first.")
         api.create_repo(repo_id=repo, repo_type="model", private=False, exist_ok=True)
         info = api.model_info(repo)
-        if info.private or set(api.list_repo_files(repo)) - {".gitattributes"}:
-            raise SystemExit(
-                "Destination is private or contains files. Review it before publishing."
-            )
+        existing = set(api.list_repo_files(repo, revision=info.sha)) - {
+            ".gitattributes"
+        }
+        if info.private or (existing and "laya-v090/SHA256SUMS" not in existing):
+            raise SystemExit("Destination is private or unrelated. Aborting.")
         result = api.upload_folder(
             repo_id=repo,
             folder_path=stage,
             parent_commit=info.sha,
-            commit_message="Publish QCeNN-Laya 0.9.0 with evaluation and replication data",
+            commit_message=f"Sync QCeNN-Laya and evaluation from {revision[:12]}",
         )
         missing = expected - set(api.list_repo_files(repo, revision=result.oid))
         if missing:
             raise SystemExit(f"Missing files {sorted(missing)}")
+        for name in (
+            "latest/release.json",
+            "latest/metrics.csv",
+            "latest/evaluation.html",
+            "laya-v090/SHA256SUMS",
+        ):
+            remote = Path(
+                api.hf_hub_download(repo_id=repo, filename=name, revision=result.oid)
+            )
+            if remote.read_bytes() != (stage / name).read_bytes():
+                raise SystemExit(f"Content mismatch for {name}")
         print(result.commit_url)

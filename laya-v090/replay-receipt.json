@@ -1,0 +1,25 @@
+{
+  "backend": "Qiskit Aer CPU",
+  "decisions": 16000,
+  "development_per_model": 1200,
+  "exact_matches_sha256": {
+    "reference/evaluation.html": "585dfd4262d8c5c36aeca74d7f189d102aaa58680a58efe0d08b7593b8c56a35",
+    "reference/metrics.csv": "53bd26c4a3b7d6aabdff1bc22e64d1644261e95df81fd4ca04039dbdae9a3373",
+    "verified/w6/models/soft.json": "e77721aafbb69439236d4555e990cf4adc47f5a835799d6d59707b7ab45645da",
+    "verified/w6/results/soft/records.json": "a60d98ef80ef38149766e6b32438422feae8773416fa42f2a9fe2992b475f352",
+    "verified/w6/results/summary.csv": "9a64622117b57e9185aa10b82eee5c574c8cea702635f31e3369fd3b560e4e45",
+    "verified/w7/models/soft.json": "f11483422f0089f271d5238293a45117f694c16e5114bbdcaf9f36116c2a3731",
+    "verified/w7/results/soft/records.json": "414657d7665cd8846c4f92ea3d89ed721db2691daded43326fb8c9abba437bcb",
+    "verified/w7/results/summary.csv": "53ed6b4702335914f2e4f8342f024e52c5ab0bba53e12e6da3fe9a1a61c648f3",
+    "verified/w8/models/hard.json": "425c35899d06698f45915f3cbcfaaf444ac331bfe22dbdc6ec04f7a47b5e2b6d",
+    "verified/w8/models/laya.json": "1c811927a6327f6fafebff4887b95b70938628f0ff04a086adf812775d6ad06b",
+    "verified/w8/models/soft.json": "84e2a85ab0e4d7713bac7939e47cf1b23fb1f3ff3f7dfbde642fbd8790bb6cc5",
+    "verified/w8/results/hard/records.json": "55e10d0d83d6cc75e9c8cd9cfab6e3493d4e631d883b661963cdd3ccf4d3fb03",
+    "verified/w8/results/laya/records.json": "5f3452bb2924f4f12ce0af99d451c1f44726d99798eff0d6600354f69cf1cd65",
+    "verified/w8/results/soft/records.json": "6bbd3b85d44ea6717770ede2f992fb5551b1529d713f7e2ecd9030abb38a843a",
+    "verified/w8/results/summary.csv": "45caa49652c4edccc9ce9b50fc2972bf1db0972977e71c539c4b3d2c72c1f89b"
+  },
+  "execution": "local replay",
+  "official_per_model": 2000,
+  "shots_per_decision": 4096
+}
