@@ -1,9 +1,11 @@
-"""Experimental 7q text classifier with an unsupervised classical encoder."""
+"""Width-configurable 7q/8q text classifier with an unsupervised encoder."""
 
 from bench import (
     np,
     random,
     Path,
+    W,
+    D,
     apply,
     reflectors,
     distribution,
@@ -33,7 +35,7 @@ def transform(A, sv, power, mu, scale):
 
 def basis(x, y, k, reg):
     v = np.ones(k) / np.sqrt(k)
-    b = np.linalg.solve(x.T @ x + reg * np.eye(127), x.T @ np.eye(k)[y])
+    b = np.linalg.solve(x.T @ x + reg * np.eye(x.shape[1]), x.T @ np.eye(k)[y])
     u, s, w = np.linalg.svd((np.eye(k) - np.outer(v, v)) @ b.T, full_matrices=False)
     mat = u[:, :-1] @ w[:-1]
     return reflectors(np.column_stack([v, mat]))
@@ -54,7 +56,7 @@ def train(task, fit, cal, out):
         stop_words="english" if task == "ag" else None,
     )
     mat = tf.fit_transform(text)
-    svd = TruncatedSVD(n_components=127, n_iter=5, random_state=411)
+    svd = TruncatedSVD(n_components=D - 1, n_iter=5, random_state=411)
     svd.fit(mat)
     x = svd.transform(mat)
     v = svd.transform(tf.transform(val))
@@ -84,6 +86,8 @@ def train(task, fit, cal, out):
         mean=mu,
         singular=sv,
         temperature=t,
+        qubits=W,
+        amplitude_dimension=D,
     )
     np.savez(
         out / (task + "-encoder.npz"),
@@ -124,7 +128,8 @@ def control(task, f, c, out):
     z = np.column_stack([np.full(len(a), np.sqrt(1 - scale**2)), scale * a])
     t = temperature(distribution(apply(z, R), k), b)
     np.savez(
-        out / (task + "-hash.npz"), reflections=R, scale=scale, mean=mu, temperature=t
+        out / (task + "-hash.npz"), reflections=R, scale=scale, mean=mu, temperature=t,
+        qubits=W, amplitude_dimension=D
     )
 
 
@@ -146,6 +151,8 @@ def evaluate(task, test, ids, out, hashed=False):
     key = task + "-hash" if hashed else task
     ck = out / (key + ".npz")
     model = dict(np.load(ck))
+    if "qubits" in model and int(model["qubits"]) != W:
+        raise ValueError("Checkpoint width does not match LAYA_QUBITS")
     R = model["reflections"]
     k = len(R)
     text, truth = zip(*test)
@@ -155,7 +162,7 @@ def evaluate(task, test, ids, out, hashed=False):
 
         z = transform(
             np.stack([vector(s)[1:] for s in text]),
-            np.ones(127),
+            np.ones(D - 1),
             0,
             model["mean"],
             model["scale"],
@@ -173,6 +180,9 @@ def evaluate(task, test, ids, out, hashed=False):
     mask = np.ones(len(test), bool)
     mask[ids] = False
     result = {
+        "qubits": W,
+        "amplitude_dimension": D,
+        "feature_dimension": D - 1,
         "ideal_remaining_accuracy": float((p[mask].argmax(1) == truth[mask]).mean()),
         "remaining_n": int(mask.sum()),
         "ideal_full_accuracy": float((p.argmax(1) == truth).mean()),
@@ -210,6 +220,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--evaluate-only", action="store_true")
     args = parser.parse_args()
+    if W not in (7, 8):
+        raise ValueError("The semantic text experiment supports 7 or 8 qubits")
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     task, src = next(datasets([args.task], out))
