@@ -134,7 +134,7 @@ Set HF_HUB_OFFLINE=1 only if the pinned dataset files are already cached. Use a 
 
 ### 5.3 Uploading a run
 
-The companion [upload utility](https://github.com/vtavakkoli/QCeNN-QML/tree/main/qcenn_laya_hf_update) validates checkpoint/summary pairs, stages the required encoder and per-example records, and uploads a SHA-256 manifest. It uses .venv-qcenn/bin/python through the supplied launcher. See [upload instructions](https://github.com/vtavakkoli/QCeNN-QML/blob/main/qcenn_laya_hf_update/UPLOAD.md).
+The repository-root [upload utility](https://github.com/vtavakkoli/QCeNN-QML/blob/main/upload_hf.py) validates checkpoint/summary pairs, stages the required encoder and per-example records, and uploads a SHA-256 manifest using `.venv-qcenn/bin/python`. See the [upload instructions](https://github.com/vtavakkoli/QCeNN-QML/blob/main/qcenn_laya_hf_update/UPLOAD.md).
 
 ## 6. Artifact layout
 
