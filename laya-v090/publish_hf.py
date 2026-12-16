@@ -103,6 +103,8 @@ with tempfile.TemporaryDirectory() as tmp:
             "latest/evaluation.html",
             "laya-v090/SHA256SUMS",
             "README.md",
+            "predict_text.py",
+            "requirements.txt",
         ):
             remote = Path(
                 api.hf_hub_download(repo_id=repo, filename=name, revision=result.oid)
