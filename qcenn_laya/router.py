@@ -1,0 +1,507 @@
+"""High-level inference API for the released QCeNN-Laya checkpoints.
+
+Text mode supports the fixed AG News and Banking77 classifiers.
+Structured mode supports only the released Typed Decisions workflow/question
+schemas. It does not interpret arbitrary prompts, instructions or criteria.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_REPO = "vtava/QCeNN-Laya"
+TEXT_BACKEND = "Qiskit Aer statevector CPU simulator"
+TYPED_BACKEND = "Qiskit Aer CPU simulator"
+
+
+class Router:
+    """Load and run the public QCeNN-Laya text and structured-decision models.
+
+    Parameters
+    ----------
+    qubits:
+        Circuit width. Text checkpoints currently support 7 or 8 qubits;
+        Typed Decisions supports 6, 7 or 8.
+    shots:
+        Terminal samples per text prediction. Typed Decisions uses its
+        released fixed 4,096-shot protocol.
+    seed:
+        Base simulator seed.
+    repo_id, revision:
+        Hugging Face model repository and revision.
+    cache_dir:
+        Optional Hugging Face cache directory.
+    model_dir:
+        Optional local text-run directory containing ag.npz,
+        ag-encoder.npz and bank-hash.npz. If omitted, the current run
+        pointer is resolved from the Hugging Face repository.
+    preload:
+        Download both text checkpoints and the Typed Decisions checkpoint
+        bundle during construction instead of lazily on first prediction.
+    """
+
+    def __init__(
+        self,
+        *,
+        qubits: int = 8,
+        shots: int = 4096,
+        seed: int = 2026,
+        repo_id: str = DEFAULT_REPO,
+        revision: str = "main",
+        cache_dir: str | Path | None = None,
+        model_dir: str | Path | None = None,
+        preload: bool = False,
+    ) -> None:
+        if qubits not in (6, 7, 8):
+            raise ValueError("qubits must be 6, 7 or 8.")
+        if shots < 1:
+            raise ValueError("shots must be a positive integer.")
+        if not repo_id or not isinstance(repo_id, str):
+            raise ValueError("repo_id must be a non-empty Hugging Face model ID.")
+
+        self.qubits = int(qubits)
+        self.shots = int(shots)
+        self.seed = int(seed)
+        self.repo_id = repo_id
+        self.revision = revision
+        self.cache_dir = Path(cache_dir).expanduser() if cache_dir else None
+        self.model_dir = Path(model_dir).expanduser().resolve() if model_dir else None
+        self._text_run_dir: Path | None = None
+        self._typed_root: Path | None = None
+        self._schemas: dict[str, Any] | None = None
+        self._text_module: Any | None = None
+
+        if preload:
+            if self.qubits in (7, 8):
+                self._ensure_text_run("ag")
+                self._ensure_text_run("bank")
+            self._ensure_typed_bundle()
+
+    def _hub_kwargs(self) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "repo_id": self.repo_id,
+            "repo_type": "model",
+            "revision": self.revision,
+        }
+        if self.cache_dir is not None:
+            kwargs["cache_dir"] = str(self.cache_dir)
+        return kwargs
+
+    def _snapshot(self, patterns: list[str]) -> Path:
+        try:
+            from huggingface_hub import snapshot_download
+        except ImportError as exc:
+            raise ImportError(
+                "Install the Hugging Face client with "
+                "'python -m pip install huggingface_hub'."
+            ) from exc
+        return Path(
+            snapshot_download(
+                **self._hub_kwargs(),
+                allow_patterns=patterns,
+            )
+        )
+
+    def _ensure_text_run(self, task: str) -> Path:
+        if self.qubits not in (7, 8):
+            raise ValueError("AG News and Banking77 text checkpoints support 7 or 8 qubits.")
+        if self.model_dir is not None:
+            directory = self.model_dir
+        else:
+            if self._text_run_dir is None:
+                pointer_name = f"text-experiments/{self.qubits}q/current.json"
+                try:
+                    snapshot = self._snapshot([pointer_name])
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Could not download {pointer_name} from {self.repo_id}. "
+                        "Publish a text run with qcenn_laya_hf_update/upload_hf.py "
+                        "so the repository has a current.json pointer."
+                    ) from exc
+                pointer_path = snapshot / pointer_name
+                if not pointer_path.is_file():
+                    raise FileNotFoundError(
+                        f"The model repository is missing {pointer_name}. "
+                        "Upload a text experiment before using text inference."
+                    )
+                pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
+                if int(pointer.get("qubits", -1)) != self.qubits:
+                    raise ValueError(
+                        f"The current text run is {pointer.get('qubits')} qubits, "
+                        f"but this Router was configured for {self.qubits}."
+                    )
+                run_dir = str(pointer.get("run_dir", "")).strip("/")
+                expected_prefix = f"text-experiments/{self.qubits}q/"
+                if (
+                    not run_dir.startswith(expected_prefix)
+                    or ".." in Path(run_dir).parts
+                ):
+                    raise ValueError("The Hub current.json contains an unsafe run_dir.")
+                self._text_run_dir = Path(run_dir)
+            run_dir = self._text_run_dir.as_posix()
+            required = (
+                ["ag.npz", "ag-encoder.npz"]
+                if task == "ag"
+                else ["bank-hash.npz"]
+            )
+            patterns = [f"{run_dir}/{name}" for name in required]
+            snapshot = self._snapshot(patterns)
+            directory = snapshot / run_dir
+
+        required = (
+            ["ag.npz", "ag-encoder.npz"]
+            if task == "ag"
+            else ["bank-hash.npz"]
+        )
+        missing = [name for name in required if not (directory / name).is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"Missing {task} model files in {directory}: {missing}. "
+                "Check that the checkpoint and encoder were uploaded together."
+            )
+        return directory
+
+    def _text_predictor(self) -> Any:
+        if self._text_module is None:
+            try:
+                self._text_module = importlib.import_module("predict_text")
+            except ImportError as exc:
+                raise ImportError(
+                    "The standalone predict_text.py module is missing. "
+                    "Install QCeNN-Laya from the downloaded model repository "
+                    "with 'python -m pip install .'"
+                ) from exc
+        return self._text_module
+
+    @staticmethod
+    def _text_question_specs(
+        questions: Mapping[str, Any] | None,
+        task: str | None,
+    ) -> dict[str, str]:
+        if task is not None:
+            if questions is not None:
+                raise ValueError("Pass either task=... or questions=..., not both.")
+            specs = {"classification": task}
+        else:
+            if not isinstance(questions, Mapping) or not questions:
+                raise ValueError(
+                    "Text prediction requires task='ag'/'bank' or a non-empty "
+                    "questions mapping such as {'topic': 'ag', 'intent': 'bank'}."
+                )
+            specs = {}
+            for name, spec in questions.items():
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("Question names must be non-empty strings.")
+                if isinstance(spec, str):
+                    selected_task = spec
+                elif isinstance(spec, Mapping) and set(spec) == {"task"}:
+                    selected_task = spec["task"]
+                else:
+                    raise ValueError(
+                        "Text questions must map names to 'ag' or 'bank' "
+                        "(or {'task': 'ag'/'bank'}). Custom instructions and "
+                        "criteria are not part of these fixed classifiers."
+                    )
+                if selected_task not in ("ag", "bank"):
+                    raise ValueError(
+                        f"Unsupported text task {selected_task!r}; use 'ag' or 'bank'."
+                    )
+                specs[name] = selected_task
+        for selected_task in specs.values():
+            if selected_task not in ("ag", "bank"):
+                raise ValueError(
+                    f"Unsupported text task {selected_task!r}; use 'ag' or 'bank'."
+                )
+        return specs
+
+    def _predict_text(
+        self,
+        text: str,
+        specs: dict[str, str],
+    ) -> dict[str, Any]:
+        if not text.strip():
+            raise ValueError("Input text must not be empty.")
+        if self.qubits not in (7, 8):
+            raise ValueError("Text checkpoints are available only at 7 and 8 qubits.")
+
+        predictor = self._text_predictor()
+        task_results: dict[str, tuple[dict[str, Any], dict[str, Any], list[str]]] = {}
+        answers: dict[str, Any] = {}
+        resources: dict[str, Any] = {}
+
+        for index, (question_name, task) in enumerate(specs.items()):
+            if task not in task_results:
+                model_dir = self._ensure_text_run(task)
+                if task == "ag":
+                    model = predictor.load_checkpoint(model_dir / "ag.npz", self.qubits)
+                    if len(model["reflections"]) != 4:
+                        raise ValueError("AG News checkpoint must contain four classes.")
+                    states = predictor.ag_features([text], model_dir, model, self.qubits)
+                    labels = list(predictor.AG_LABELS)
+                else:
+                    model = predictor.load_checkpoint(
+                        model_dir / "bank-hash.npz", self.qubits
+                    )
+                    if len(model["reflections"]) != 77:
+                        raise ValueError("Banking77 checkpoint must contain 77 classes.")
+                    states = predictor.bank_features([text], model, self.qubits)
+                    labels = list(predictor.BANK_LABELS)
+                circuit_resources, predictions = predictor.sample_batch(
+                    states,
+                    model["reflections"],
+                    self.qubits,
+                    self.shots,
+                    self.seed + index,
+                )
+                task_results[task] = (model, predictions[0], labels)
+                resources[task] = circuit_resources
+
+            model, prediction, labels = task_results[task]
+            class_id = prediction["predicted_class_id"]
+            label = labels[class_id] if class_id is not None else None
+            counts = prediction["counts"]
+            ideal = prediction["ideal_probabilities"]
+            answers[question_name] = {
+                "task": task,
+                "class_id": class_id,
+                "label": label,
+                "value": label,
+                "tie": bool(prediction["tie"]),
+                "sampled_confidence": prediction["sampled_confidence"],
+                "shots": self.shots,
+                "counts": dict(zip(labels, counts, strict=True)),
+                "ideal_probabilities": dict(zip(labels, ideal, strict=True)),
+                "text": text,
+            }
+
+        return {
+            "answers": answers,
+            "routing": {
+                "model": self.repo_id,
+                "mode": "text_classification",
+                "qubits": self.qubits,
+                "shots_per_input": self.shots,
+                "backend": TEXT_BACKEND,
+            },
+            "resources": resources,
+        }
+
+    def _ensure_typed_bundle(self) -> Path:
+        if self._typed_root is None:
+            width = self.qubits
+            patterns = [
+                "laya-v090/predict.py",
+                "laya-v090/model.py",
+                "laya-v090/circuit.py",
+                "laya-v090/schemas.json",
+                f"laya-v090/verified/w{width}/models/soft.json",
+            ]
+            snapshot = self._snapshot(patterns)
+            root = snapshot / "laya-v090"
+            required = [
+                root / "predict.py",
+                root / "model.py",
+                root / "circuit.py",
+                root / "schemas.json",
+                root / "verified" / f"w{width}" / "models" / "soft.json",
+            ]
+            missing = [str(path) for path in required if not path.is_file()]
+            if missing:
+                raise FileNotFoundError(
+                    "The Typed Decisions release is incomplete: " + ", ".join(missing)
+                )
+            self._typed_root = root
+            self._schemas = json.loads(
+                (root / "schemas.json").read_text(encoding="utf-8")
+            )
+        return self._typed_root
+
+    @staticmethod
+    def _typed_value(label: str | None) -> Any:
+        if label is None:
+            return None
+        if label == "true":
+            return True
+        if label == "false":
+            return False
+        if label.isdigit():
+            return int(label)
+        return label
+
+    def _predict_typed(
+        self,
+        state: Mapping[str, Any],
+        workflow: str,
+        questions: Sequence[str],
+    ) -> dict[str, Any]:
+        if not isinstance(workflow, str) or not workflow:
+            raise ValueError("workflow must be a non-empty string.")
+        if not questions:
+            raise ValueError("Provide at least one fixed question name.")
+        if any(not isinstance(question, str) for question in questions):
+            raise TypeError("Typed Decisions questions must be strings.")
+
+        root = self._ensure_typed_bundle()
+        assert self._schemas is not None
+        available = self._schemas.get(workflow)
+        if available is None:
+            raise ValueError(
+                f"Unknown workflow {workflow!r}. Available workflows: "
+                + ", ".join(sorted(self._schemas))
+            )
+        unknown = [question for question in questions if question not in available]
+        if unknown:
+            raise ValueError(
+                f"Unknown question(s) for {workflow}: {unknown}. Available: "
+                + ", ".join(sorted(available))
+            )
+
+        answers: dict[str, Any] = {}
+        resources: dict[str, Any] = {}
+        with tempfile.TemporaryDirectory(prefix="qcenn-laya-router-") as temp_dir:
+            request_path = Path(temp_dir) / "request.json"
+            request_path.write_text(
+                json.dumps(
+                    {"workflow": workflow, "question": "", "state": state},
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            for index, question in enumerate(questions):
+                request = {
+                    "workflow": workflow,
+                    "question": question,
+                    "state": state,
+                }
+                request_path.write_text(
+                    json.dumps(request, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                command = [
+                    sys.executable,
+                    str(root / "predict.py"),
+                    str(request_path),
+                    "--width",
+                    str(self.qubits),
+                    "--root",
+                    str(root / "verified"),
+                    "--seed",
+                    str(self.seed + index),
+                ]
+                completed = subprocess.run(
+                    command,
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if completed.returncode != 0:
+                    detail = (completed.stderr or completed.stdout).strip()
+                    raise RuntimeError(
+                        f"Typed Decisions inference failed for "
+                        f"{workflow}/{question}:\n{detail[-4000:]}"
+                    )
+                try:
+                    output = json.loads(completed.stdout)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(
+                        f"Typed Decisions returned invalid JSON for {question}."
+                    ) from exc
+
+                labels = list(available[question])
+                label = output.get("prediction")
+                class_id = labels.index(label) if label in labels else None
+                counts = [int(value) for value in output.get("counts", [])]
+                total = sum(counts)
+                tie = label is None
+                answers[question] = {
+                    "class_id": class_id,
+                    "label": label,
+                    "value": self._typed_value(label),
+                    "tie": tie,
+                    "sampled_confidence": (
+                        None if tie or total == 0 else max(counts) / total
+                    ),
+                    "shots": total,
+                    "counts": dict(zip(labels, counts, strict=True)),
+                    "sampled_probabilities": (
+                        dict(zip(labels, [value / total for value in counts], strict=True))
+                        if total
+                        else {}
+                    ),
+                }
+                resources[question] = {
+                    "qubits": output.get("width"),
+                    "depth": output.get("depth"),
+                    "operations": output.get("ops"),
+                    "backend": output.get("simulator", TYPED_BACKEND),
+                }
+
+        return {
+            "answers": answers,
+            "routing": {
+                "model": self.repo_id,
+                "mode": "typed_decisions",
+                "workflow": workflow,
+                "qubits": self.qubits,
+                "backend": TYPED_BACKEND,
+                "shots_per_question": 4096,
+            },
+            "resources": resources,
+        }
+
+    def predict(
+        self,
+        state: str | Mapping[str, Any],
+        questions: Mapping[str, Any] | Sequence[str] | None = None,
+        *,
+        task: str | None = None,
+        workflow: str | None = None,
+    ) -> dict[str, Any]:
+        """Run one or more released fixed classifiers against an input.
+
+        Text example:
+            router.predict("A new trade deal was announced.", task="ag")
+
+        Multiple text tasks:
+            router.predict(text, questions={"topic": "ag", "intent": "bank"})
+
+        Structured example:
+            router.predict(state_dict, workflow="customer_service",
+                           questions=["category", "urgency", "churn_risk"])
+        """
+        if workflow is not None:
+            if task is not None:
+                raise ValueError("Do not combine workflow=... with task=....")
+            if not isinstance(state, Mapping):
+                raise TypeError(
+                    "Typed Decisions requires a structured state dictionary, "
+                    "not a plain text string."
+                )
+            if not isinstance(questions, Sequence) or isinstance(
+                questions, (str, bytes, Mapping)
+            ):
+                raise TypeError(
+                    "For a workflow, questions must be a list of fixed question names."
+                )
+            return self._predict_typed(state, workflow, questions)
+
+        if not isinstance(state, str):
+            raise TypeError(
+                "Text classification expects a string. For structured decisions, "
+                "pass a state dictionary and workflow=...."
+            )
+        specs = self._text_question_specs(
+            questions if isinstance(questions, Mapping) else None,
+            task,
+        )
+        return self._predict_text(state, specs)
