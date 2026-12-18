@@ -106,6 +106,10 @@ Freeze splits, fit on training data, select on validation, save hashes, verify o
 
 ### 4.5 QCeNN-Laya
 
+[QCeNN-Laya V0.8](docs/LAYA_V080.md) adds structured input features, matched nonlinear controls and a training-only pilot. Run `bash experiments/run_laya_v080_lrz.sh` inside the 320-CPU, eight-GPU allocation.
+
+The [visibility study guide](docs/LAYA_VISIBILITY.md) includes the eight-GPU LRZ launcher and FastEval archive audit.
+
 [Typed decisions](docs/QCeNN_LAYA_V060.md), [multiple choice](docs/LAYA_FAST50_LRZ.md) and [fixed-gate decisions](docs/LAYA_QUANTUM_CORE.md) have distinct outputs and teacher controls.
 
 ### 4.6 Quantum Language Models
