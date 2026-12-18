@@ -1,6 +1,6 @@
 # Laya visibility study on LRZ
 
-Use one Linux node with an exclusive allocation of 320 CPU slots and eight visible GPUs. Run from the repository root. The [v0.6.0 pilot](QCeNN_LAYA_V060.md) is unchanged. This experiment uses hybrid training, classical lexical features, input-dependent angle binding, differentiable exact simulation and terminal CPU Aer measurements. It provides no QPU results or speedup claims.
+Use one Linux node with an exclusive allocation of 320 CPU slots and eight visible GPUs. Run from the repository root. The [v0.6.0 pilot](../QCeNN_LAYA_V060.md) is unchanged. This experiment uses hybrid training, classical lexical features, input-dependent angle binding, differentiable exact simulation and terminal CPU Aer measurements. It provides no QPU results or speedup claims.
 
 ## Run
 
@@ -94,4 +94,4 @@ Both circuits run the full shot cap. The adaptive diagnostic replays prefixes of
 
 The input ZIP must contain report.json and predictions.json at its root. This CPU-only reanalysis checks the stored prediction hash and uses the frozen 300-question, 1,024-shot record. The six CSVs describe point predictions, paired tests, output-only state preparation and multinomial resampling. The resampling quantiles cover shot variation conditional on this cohort. No teacher calls or training occur.
 
-[Repository license](../LICENSE) · [Citation requirements](../NOTICE.md)
+[Repository license](../../LICENSE) · [Citation requirements](../../NOTICE.md)

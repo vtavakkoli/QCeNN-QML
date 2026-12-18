@@ -1,5 +1,7 @@
 # Install and check a checkout
 
+For local Typed Decisions and text classification, follow the [QCeNN-Laya Router guide](laya.md) in a separate Python 3.12 environment.
+
 Use a fresh checkout for development. Keep running experiments on the commit and environment that created them. Python 3.10+ is supported. The simulation pins in [requirements-tested.txt](../../requirements-tested.txt) document Python 3.12.14. Choose a compatible interpreter before applying pins.
 
 ```bash

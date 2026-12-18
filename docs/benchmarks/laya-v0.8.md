@@ -1,15 +1,12 @@
 # QCeNN-Laya V0.8
 
-V0.8 tests whether structured inputs improve teacher imitation, and whether parity contributes after matching the predictor. It builds on the [visibility study](LAYA_VISIBILITY.md) and leaves the previous launchers and checkpoints intact. This is hybrid distillation with a learned classical angle map, exact differentiable simulation, and CPU Aer MPS readout.
+V0.8 tests whether structured inputs improve teacher imitation, and whether parity contributes after matching the predictor. It builds on the [visibility study](laya-visibility.md) and leaves the previous launchers and checkpoints intact. This is hybrid distillation with a learned classical angle map, exact differentiable simulation, and CPU Aer MPS readout.
 
 ## LRZ quick start
 
 From the repository root in an exclusive Linux allocation with 320 CPU slots and eight visible GPUs, use the existing .venv-qcenn environment. The wrapper launches one coordinator. It does not request scheduler resources.
 
 ```bash
-git fetch origin
-git switch codex/laya-visibility-lrz
-git pull --ff-only origin codex/laya-visibility-lrz
 .venv-qcenn/bin/python -m pytest -q tests/test_laya_v080.py
 RUN=results/laya-v080-$(date +%Y%m%d-%H%M%S)
 export RUN
@@ -91,8 +88,8 @@ The second command is a separate development diagnostic using only the public tr
 | Security incidents | 71.00% | 71.67% | 71.67% | 72.00% |
 | Overall | 68.25% | 75.58% | 74.92% | 75.17% |
 
-The [development scores](LAYA_V080_PILOT.csv) include TV against benchmark distributions. These descriptive results do not measure teacher fidelity. They favor testing the input encoding and give no evidence of a parity accuracy gain.
+The [development scores](../../results/summaries/laya-v0.8-pilot.csv) include TV against benchmark distributions. These descriptive results do not measure teacher fidelity. They favor testing the input encoding and give no evidence of a parity accuracy gain.
 
 The local CPU checks used PyTorch 2.15.0+cpu, NumPy 2.3.5, SciPy 1.17.0, Qiskit 2.6.1 and Aer 0.18.2. The optional encoder was exercised with transformers 4.57.6. Full LRZ execution requires a CUDA-enabled environment.
 
-[License](../LICENSE) · [Citation requirements](../NOTICE.md)
+[License](../../LICENSE) · [Citation requirements](../../NOTICE.md)

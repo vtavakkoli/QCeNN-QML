@@ -3684,7 +3684,7 @@
       "equation": "W=m+8k",
       "limitations": "Requires original V6.3.5 assets. This version introduces no new model.",
       "implementation": [
-        "recover_qcenn32_v636.py",
+        "scripts/recover_qcenn32_v636.py",
         "src/qcenn_qml/qcoherent_stream.py"
       ],
       "protocol": "docs/QCeNN_V636_RECOVERY.md",
@@ -4087,7 +4087,8 @@
       ],
       "successors": [
         "laya-fast50",
-        "laya-quantum-core"
+        "laya-quantum-core",
+        "laya-visibility"
       ],
       "logical_qubits": "24 in pilots",
       "objective": "Estimate teacher agreement under small-register specialization",
@@ -4339,6 +4340,272 @@
       "checkpoint": "model.pt and per-task report.json",
       "generation": "None",
       "circuit_execution": "Exact classical contraction / Qiskit Aer"
+    },
+    {
+      "id": "laya-visibility",
+      "name": "Laya readout visibility",
+      "family": "D",
+      "architecture_version": null,
+      "predecessors": [
+        "qcenn-laya-v0.6.0"
+      ],
+      "successors": [
+        "qcenn-laya-v0.8.0"
+      ],
+      "logical_qubits": "8–32",
+      "objective": "Measure the gap between the attainable KL floor and the fitted student",
+      "equation": "\\hat y=\\arg\\max_y n_y",
+      "limitations": "Synthetic fixtures test wiring only. Full-scale teacher fidelity is unverified.",
+      "implementation": [
+        "src/qcenn_qml/laya_visibility.py",
+        "src/qcenn_qml/laya_readout.py",
+        "experiments/launch_laya_visibility.py",
+        "experiments/audit_laya_fast50.py"
+      ],
+      "protocol": "docs/benchmarks/laya-visibility.md",
+      "documentation": "docs/models/laya/laya-visibility.md",
+      "tests": [
+        "tests/test_laya_visibility.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_visibility.py"
+        ]
+      },
+      "evidence": [],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Smoke-tested",
+      "architecture": "Visibility and parity ablations",
+      "classical_dependencies": "Lexical features, fitted angle map, orchestration and count pooling.",
+      "training": "Fit input-dependent angles with classical optimization and exact simulation. Freeze before testing.",
+      "tokenizer": "Workflow features",
+      "datasets": [
+        "Typed Decisions"
+      ],
+      "benchmarks": [
+        "accuracy",
+        "teacher agreement"
+      ],
+      "baseline": "Compare matched classical controls on identical cases.",
+      "backbone": null,
+      "teacher": "Laya probabilities for distillation",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Frozen study directory",
+      "generation": "Fixed-schema predictions",
+      "circuit_execution": "Exact simulation and terminal CPU Aer sampling"
+    },
+    {
+      "id": "qcenn-laya-v0.8.0",
+      "name": "Structured Laya pilot",
+      "family": "D",
+      "architecture_version": "0.8.0",
+      "predecessors": [
+        "laya-visibility"
+      ],
+      "successors": [],
+      "logical_qubits": "8–32",
+      "objective": "Measure how structured features and parity affect decisions",
+      "equation": "\\hat y=\\arg\\max_y n_y",
+      "limitations": "The pilot evaluated exact predictions on training-split holdouts. It cannot establish official test quality or teacher fidelity.",
+      "implementation": [
+        "src/qcenn_qml/laya_structured.py",
+        "src/qcenn_qml/laya_v080.py",
+        "experiments/launch_laya_v080.py",
+        "experiments/pilot_laya_v080.py"
+      ],
+      "protocol": "docs/benchmarks/laya-v0.8.md",
+      "documentation": "docs/models/laya/qcenn-laya-v0.8.0.md",
+      "tests": [
+        "tests/test_laya_v080.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_v080.py"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-218"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Smoke-tested",
+      "architecture": "Structured input and matched nonlinear controls",
+      "classical_dependencies": "Structured features, fitted angle map and classical controls.",
+      "training": "The development pilot fits benchmark targets on the training split. The full study separately supports teacher distillation.",
+      "tokenizer": "Workflow features",
+      "datasets": [
+        "Typed Decisions"
+      ],
+      "benchmarks": [
+        "accuracy",
+        "teacher agreement"
+      ],
+      "baseline": "Compare matched classical controls on identical cases.",
+      "backbone": null,
+      "teacher": "Optional Laya targets in the full study only",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Frozen study directory",
+      "generation": "Fixed-schema predictions",
+      "circuit_execution": "Exact simulation and terminal CPU Aer sampling"
+    },
+    {
+      "id": "laya-typed-v0.9.0",
+      "name": "Fixed Typed Decisions circuits",
+      "family": "D",
+      "architecture_version": "0.9.0",
+      "predecessors": [],
+      "successors": [],
+      "logical_qubits": "6, 7, 8",
+      "objective": "Predict a label for one of 20 workflow and question pairs",
+      "equation": "\\hat y=\\arg\\max_y n_y",
+      "limitations": "Synthetic labels and previously inspected tests limit generalization. A tied maximum earns zero credit.",
+      "implementation": [
+        "laya-v090/model.py",
+        "laya-v090/circuit.py",
+        "laya-v090/predict.py"
+      ],
+      "protocol": "laya-v090/README.md",
+      "documentation": "docs/models/laya/laya-typed-v0.9.0.md",
+      "tests": [
+        "tests/test_laya_release.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_release.py",
+          "-k",
+          "typed"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-219",
+        "results/summaries/experiments.json#exp-220",
+        "results/summaries/experiments.json#exp-221"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Measured-simulator-validated",
+      "architecture": "Schema-specific Householder reflections",
+      "classical_dependencies": "Workflow indicators, hashing, classical fitting, amplitude preparation and count decoding.",
+      "training": "Fit ridge directions to benchmark probabilities, select on validation and freeze the circuit.",
+      "tokenizer": "Workflow features",
+      "datasets": [
+        "Typed Decisions"
+      ],
+      "benchmarks": [
+        "accuracy",
+        "teacher agreement"
+      ],
+      "baseline": "Compare ridge on the same features and paired case bootstrap intervals.",
+      "backbone": null,
+      "teacher": "Laya for agreement and a separate small pilot",
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "laya-v090/verified/w{6,7,8}/models/soft.json",
+      "generation": "Fixed-schema predictions",
+      "circuit_execution": "Exact simulation and terminal CPU Aer sampling"
+    },
+    {
+      "id": "laya-text",
+      "name": "AG News and Banking77 classifiers",
+      "family": "D",
+      "architecture_version": null,
+      "predecessors": [],
+      "successors": [],
+      "logical_qubits": "7, 8",
+      "objective": "Compare two feature widths for topic and banking intent classification",
+      "equation": "\\hat y=\\arg\\max_y n_y",
+      "limitations": "Width and feature dimension change together. The original test panel informed development.",
+      "implementation": [
+        "laya-bench/semantic.py",
+        "laya-bench/bench.py",
+        "qcenn_laya_hf_update/predict_text.py"
+      ],
+      "protocol": "laya-bench/TEXT8.md",
+      "documentation": "docs/models/laya/laya-text.md",
+      "tests": [
+        "tests/test_laya_release.py"
+      ],
+      "commands": {
+        "verify": [
+          "python",
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_laya_release.py",
+          "-k",
+          "text"
+        ],
+        "train": [
+          "python",
+          "laya-bench/semantic.py"
+        ],
+        "evaluate": [
+          "python",
+          "laya-bench/semantic.py",
+          "--evaluate-only"
+        ]
+      },
+      "evidence": [
+        "results/summaries/experiments.json#exp-222",
+        "results/summaries/experiments.json#exp-223",
+        "results/summaries/experiments.json#exp-224",
+        "results/summaries/experiments.json#exp-225",
+        "results/summaries/experiments.json#exp-226",
+        "results/summaries/experiments.json#exp-227",
+        "results/summaries/experiments.json#exp-228",
+        "results/summaries/experiments.json#exp-229"
+      ],
+      "hugging_face": null,
+      "zenodo_doi": null,
+      "implementation_status": "Implemented",
+      "validation_status": "Experimentally evaluated",
+      "architecture": "Shared reference amplitude and fixed Householder readout",
+      "classical_dependencies": "AG News uses unsupervised TF-IDF/SVD. Banking77 uses signed hashing. Both include classical preparation and decoding.",
+      "training": "Fit task-specific directions on the training split. Select on validation and sample 4,096 shots per input.",
+      "tokenizer": "TF-IDF/SVD or signed hashing",
+      "datasets": [
+        "AG News",
+        "Banking77"
+      ],
+      "benchmarks": [
+        "sampled accuracy",
+        "calibration",
+        "gate counts"
+      ],
+      "baseline": "Control for feature dimension and encoder choice before attributing changes to qubits.",
+      "backbone": null,
+      "teacher": null,
+      "backends": [
+        "Exact classical contraction",
+        "Qiskit Aer"
+      ],
+      "checkpoint": "Per-task NPZ with separate encoder for SVD",
+      "generation": "Fixed English labels",
+      "circuit_execution": "Exact simulation and terminal CPU Aer sampling"
     },
     {
       "id": "qcenn-v6.4",

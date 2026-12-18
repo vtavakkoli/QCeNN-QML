@@ -6,6 +6,8 @@
 
 [Evidence](reproducibility/evidence.md) · [Distribution](deployment/distribution.md) · [Repository audit](development/repository-audit.md) · [Migration](development/migration-guide.md) · [Consolidation](development/consolidation-report.md)
 
+[QCeNN-Laya quick start](getting-started/laya.md) · [Typed Decisions](../laya-v090/README.md) · [Text benchmarks](../laya-bench/TEXT8.md) · [Structured pilot](benchmarks/laya-v0.8.md)
+
 Generated from the [registry](../configs/model-registry.json). Each model links to its original study instructions. An unlinked result means no record was reconciled in this ledger.
 
 ## A · Memory and classification
@@ -93,6 +95,10 @@ Generated from the [registry](../configs/model-registry.json). Each model links 
 | [laya-fast50](models/laya/laya-fast50.md) | Laya FastEval | Implemented | Measured-simulator-validated |
 | [laya-quantum-core](models/laya/laya-quantum-core.md) | Fixed-gate quantum decision core | Implemented | Measured-simulator-validated |
 | [qcenn-laya-v1.0.0](models/laya/qcenn-laya-v1.0.0.md) | Laya source distribution | Archived | Smoke-tested |
+| [laya-visibility](models/laya/laya-visibility.md) | Laya readout visibility | Implemented | Smoke-tested |
+| [qcenn-laya-v0.8.0](models/laya/qcenn-laya-v0.8.0.md) | Structured Laya pilot | Implemented | Smoke-tested |
+| [laya-typed-v0.9.0](models/laya/laya-typed-v0.9.0.md) | Fixed Typed Decisions circuits | Implemented | Measured-simulator-validated |
+| [laya-text](models/laya/laya-text.md) | AG News and Banking77 classifiers | Implemented | Experimentally evaluated |
 
 ## E · Language models
 

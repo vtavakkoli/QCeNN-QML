@@ -532,7 +532,7 @@ Source — `QCeNN-V720.zip` · `QCeNN-V720/report.json`
 
 [qcenn-v8.0](../../docs/models/generative/qcenn-v8.0.md) · Mean answer token likelihood · Exact · archived-checksummed
 
-seed 12345, rolling_context 48, correct 26 · status unavailable
+52.00% (26/50) · status unavailable
 
 Source — `QCeNN-V800-Definitions.zip` · `v800-definitions/fast50-piqa.json`
 
@@ -1743,3 +1743,99 @@ Source — [vtava/QCeNN-24-QMemory-Qwen3.5-0.8B-V3/evaluation-summary.json](http
 examples 64, shots_per_example 2048, total_shots 1.3107e+05 · QUALITY_PASS
 
 Source — [vtava/QCeNN-LM-v6.3.2/evaluation.json](https://huggingface.co/vtava/QCeNN-LM-v6.3.2/blob/702e46b0cf5405edff4a310dcab855660a826b4f/evaluation.json) · `measured`
+
+## exp-218
+
+[qcenn-laya-v0.8.0](../../docs/models/laya/qcenn-laya-v0.8.0.md) · Training split, 60 held-out cases per workflow · Exact predictions · diagnostic
+
+Lexical ridge 819/1,200 · structured linear 907/1,200 · parity 899/1,200 · without parity 902/1,200 · Development pilot
+
+Source — [results/summaries/laya-v0.8-pilot.csv](../../results/summaries/laya-v0.8-pilot.csv)
+
+## exp-219
+
+[laya-typed-v0.9.0](../../docs/models/laya/laya-typed-v0.9.0.md) · 6q soft, official split, 4,096 shots per decision · Aer counts · archived-checksummed
+
+70.75% (1,415/2,000) · Exploratory
+
+Source — [laya-v090/reference/metrics.csv](../../laya-v090/reference/metrics.csv) · `6q soft`
+
+## exp-220
+
+[laya-typed-v0.9.0](../../docs/models/laya/laya-typed-v0.9.0.md) · 7q soft, official split, 4,096 shots per decision · Aer counts · archived-checksummed
+
+72.85% (1,457/2,000) · Exploratory
+
+Source — [laya-v090/reference/metrics.csv](../../laya-v090/reference/metrics.csv) · `7q soft`
+
+## exp-221
+
+[laya-typed-v0.9.0](../../docs/models/laya/laya-typed-v0.9.0.md) · 8q soft, official split, 4,096 shots per decision · Aer counts · archived-checksummed
+
+72.75% (1,455/2,000) · Exploratory
+
+Source — [laya-v090/reference/metrics.csv](../../laya-v090/reference/metrics.csv) · `8q soft`
+
+## exp-222
+
+[laya-text](../../docs/models/laya/laya-text.md) · AG News 7q, original panel, 4,096 shots per input · Aer counts · archived-checksummed
+
+82.25% (329/400) · Exploratory
+
+Source — [laya-bench/reference/text/ag-summary.json](../../laya-bench/reference/text/ag-summary.json) · `original`
+
+## exp-223
+
+[laya-text](../../docs/models/laya/laya-text.md) · AG News 7q, fresh panel, 4,096 shots per input · Aer counts · archived-checksummed
+
+85.75% (343/400) · Exploratory
+
+Source — [laya-bench/reference/text/ag-summary.json](../../laya-bench/reference/text/ag-summary.json) · `fresh`
+
+## exp-224
+
+[laya-text](../../docs/models/laya/laya-text.md) · AG News 8q, original panel, 4,096 shots per input · Aer counts · historical
+
+82.25% (329/400) · Exploratory
+
+Source — [laya-bench/TEXT8.md](../../laya-bench/TEXT8.md) · `AG News / original`
+
+## exp-225
+
+[laya-text](../../docs/models/laya/laya-text.md) · AG News 8q, fresh panel, 4,096 shots per input · Aer counts · historical
+
+84.25% (337/400) · Exploratory
+
+Source — [laya-bench/TEXT8.md](../../laya-bench/TEXT8.md) · `AG News / fresh`
+
+## exp-226
+
+[laya-text](../../docs/models/laya/laya-text.md) · Banking77 7q, original panel, 4,096 shots per input · Aer counts · archived-checksummed
+
+62.75% (251/400) · Exploratory
+
+Source — [laya-bench/reference/text/bank-hash-summary.json](../../laya-bench/reference/text/bank-hash-summary.json) · `original`
+
+## exp-227
+
+[laya-text](../../docs/models/laya/laya-text.md) · Banking77 7q, fresh panel, 4,096 shots per input · Aer counts · archived-checksummed
+
+64.25% (257/400) · Exploratory
+
+Source — [laya-bench/reference/text/bank-hash-summary.json](../../laya-bench/reference/text/bank-hash-summary.json) · `fresh`
+
+## exp-228
+
+[laya-text](../../docs/models/laya/laya-text.md) · Banking77 8q, original panel, 4,096 shots per input · Aer counts · historical
+
+69.25% (277/400) · Exploratory
+
+Source — [laya-bench/TEXT8.md](../../laya-bench/TEXT8.md) · `Banking77 / original`
+
+## exp-229
+
+[laya-text](../../docs/models/laya/laya-text.md) · Banking77 8q, fresh panel, 4,096 shots per input · Aer counts · historical
+
+70.25% (281/400) · Exploratory
+
+Source — [laya-bench/TEXT8.md](../../laya-bench/TEXT8.md) · `Banking77 / fresh`

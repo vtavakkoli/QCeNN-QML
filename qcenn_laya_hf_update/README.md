@@ -405,7 +405,7 @@ For the Typed Decisions prediction interface and protocol, see the [Typed Decisi
 
 ## Attribution and licensing
 
-QCeNN-QML — Vahid Tavakkoli (2026). See the [source repository](https://github.com/vtavakkoli/QCeNN-QML), [LICENSE](LICENSE), [NOTICE](NOTICE.md) and [CITATION.cff](CITATION.cff).
+QCeNN-QML — Vahid Tavakkoli (2026). See the [source repository](https://github.com/vtavakkoli/QCeNN-QML), [LICENSE](https://github.com/vtavakkoli/QCeNN-QML/blob/main/LICENSE), [NOTICE](https://github.com/vtavakkoli/QCeNN-QML/blob/main/NOTICE.md) and [CITATION.cff](https://github.com/vtavakkoli/QCeNN-QML/blob/main/CITATION.cff).
 
 The QCeNN-QML software is distributed under the non-commercial terms in the repository license; commercial use requires a separate written license. Third-party datasets retain their own terms. In particular, consult the AG News and Banking77 dataset cards before redistributing dataset material. Original Laya model weights are not included.
 

@@ -1,5 +1,7 @@
 # QCeNN-QML consolidation report
 
+This report describes the original consolidation snapshot. For the current tree see the [catalog](../README.md), [results ledger](../results/ledger.md) and [path changes](migration-guide.md).
+
 ## Integration record
 
 - Original main commit — [354926dde814e8552347da0353b10c4b94077038](https://github.com/vtavakkoli/QCeNN-QML/commit/354926dde814e8552347da0353b10c4b94077038).

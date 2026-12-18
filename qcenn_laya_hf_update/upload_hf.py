@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Validate and publish QCeNN-Laya text-classification checkpoints to Hugging Face.
 
-Run from the QCeNN-QML checkout with .venv-qcenn/bin/python. Dry-run is the
+Run from the QCeNN-QML checkout with your Python environment. Dry-run is the
 default; pass --push to upload. Use --run-dir latest to select the newest
-complete results/text8-* directory when the shell variable OUT is unavailable.
+complete directory for the requested width when the shell variable OUT is unavailable.
 """
 
 from __future__ import annotations
@@ -61,17 +61,17 @@ def is_complete(directory: Path, tasks: list[str]) -> bool:
     return directory.is_dir() and all(matching_key(directory, task) for task in tasks)
 
 
-def resolve_run_dir(value: str, tasks: list[str]) -> Path:
+def resolve_run_dir(value: str, tasks: list[str], qubits: int = 8) -> Path:
     if value == "latest":
         results = Path("results")
         candidates = [
-            p for p in results.glob("text8-*")
+            p for p in results.glob(f"text{qubits}-*")
             if is_complete(p, tasks)
         ] if results.is_dir() else []
         if not candidates:
             raise SystemExit(
-                "No complete results/text8-* directory was found. "
-                "List your runs with: ls -ltd results/text8-*"
+                f"No complete results/text{qubits}-* directory was found. "
+                f"List your runs with: ls -ltd results/text{qubits}-*"
             )
         chosen = max(candidates, key=lambda p: p.stat().st_mtime)
         print(f"Auto-selected latest complete run: {chosen}")
@@ -115,23 +115,24 @@ def resolve_run_dir(value: str, tasks: list[str]) -> Path:
         "The run directory must contain ag.npz + ag-summary.json (or the "
         "matching ag-hash pair) and bank-hash.npz + bank-hash-summary.json "
         "(or the matching bank pair). If OUT is no longer set in this shell, "
-        "try --run-dir latest, or set OUT to the exact results/text8-... directory."
+        "try --run-dir latest, or set OUT to the exact results directory."
     )
 
 
-def selected_artifacts(run_dir: Path) -> list[Path]:
-    selected: list[Path] = []
-    for path in sorted(run_dir.iterdir()):
-        if not path.is_file() or path.is_symlink():
-            continue
-        name = path.name
-        if path.suffix.lower() == ".npz":
-            selected.append(path)
-        elif name in {"results.csv", "platform.json"}:
-            selected.append(path)
-        elif name.endswith(("-summary.json", "-original.json", "-fresh.json", "-source.json")):
-            selected.append(path)
-    return selected
+def selected_artifacts(run_dir: Path, tasks: list[str]) -> list[Path]:
+    """Stage only the selected experiment files, even in a mixed output folder."""
+    names = {"results.csv", "platform.json"}
+    for task in tasks:
+        key = matching_key(run_dir, task)
+        if key is None:
+            raise SystemExit(f"Expected one checkpoint and summary pair for {task}.")
+        names.add(f"{task}-source.json")
+        if key == task:
+            names.add(f"{task}-encoder.npz")
+        names.update(key + suffix for suffix in (
+            ".npz", "-summary.json", "-original.json", "-fresh.json"
+        ))
+    return [run_dir / name for name in sorted(names & artifact_names(run_dir))]
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -188,7 +189,7 @@ def validate_run(run_dir: Path, tasks: list[str], artifacts: list[Path], qubits:
         encoder_bytes = int(summary.get("encoder_bytes", 0) or 0)
         if encoder_bytes > 0:
             encoder = run_dir / f"{task}-encoder.npz"
-            if not encoder.is_file():
+            if encoder.name not in names:
                 raise SystemExit(
                     f"{key}-summary.json requires {task}-encoder.npz "
                     f"(encoder_bytes={encoder_bytes}), but it is missing."
@@ -232,7 +233,7 @@ def safe_run_id(value: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--run-dir", help="Run directory, or 'latest' to select the newest complete results/text8-* run.")
+    parser.add_argument("--run-dir", help="Run directory, or 'latest' to select the newest complete run for the requested width.")
     parser.add_argument("--card-only", action="store_true", help="Update the public README, Router package, examples and inference dependencies without uploading experiment artifacts.")
     parser.add_argument("--repo-id", default=DEFAULT_REPO)
     parser.add_argument("--revision", default="main")
@@ -273,8 +274,8 @@ def main() -> int:
             parser.error("--run-dir is required unless --card-only is specified.")
         if args.shots < 1:
             raise SystemExit("--shots must be positive.")
-        run_dir = resolve_run_dir(args.run_dir, args.tasks)
-        artifacts = selected_artifacts(run_dir)
+        run_dir = resolve_run_dir(args.run_dir, args.tasks, args.qubits)
+        artifacts = selected_artifacts(run_dir, args.tasks)
         summaries = validate_run(run_dir, args.tasks, artifacts, args.qubits)
         run_id = safe_run_id(args.run_id or run_dir.name)
         remote_root = args.remote_root.strip("/")
@@ -286,23 +287,23 @@ def main() -> int:
         remote_dir = f"{remote_root}/{args.qubits}q/{run_id}"
         source_commit = args.source_commit or detect_git_commit(run_dir)
         manifest = {
-        "model": "QCeNN-Laya",
-        "repo_id": args.repo_id,
-        "experiment": "task-specific text classification",
-        "qubits": args.qubits,
-        "amplitude_dimension": 2 ** args.qubits,
-        "run_id": run_id,
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "source_commit": source_commit,
-        "shots_per_example": args.shots,
-        "split_seed": args.split_seed,
-        "fresh_sample_seed": args.fresh_seed,
-        "datasets": {task: DATASET_INFO[task] for task in args.tasks},
-        "summaries": summaries,
-        "artifacts": [
-            {"file": p.name, "size_bytes": p.stat().st_size, "sha256": sha256_file(p)}
-            for p in artifacts
-        ],
+            "model": "QCeNN-Laya",
+            "repo_id": args.repo_id,
+            "experiment": "task-specific text classification",
+            "qubits": args.qubits,
+            "amplitude_dimension": 2 ** args.qubits,
+            "run_id": run_id,
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source_commit": source_commit,
+            "shots_per_example": args.shots,
+            "split_seed": args.split_seed,
+            "fresh_sample_seed": args.fresh_seed,
+            "datasets": {task: DATASET_INFO[task] for task in args.tasks},
+            "summaries": summaries,
+            "artifacts": [
+                {"file": p.name, "size_bytes": p.stat().st_size, "sha256": sha256_file(p)}
+                for p in artifacts
+            ],
         }
         current_pointer = {
             "model": "QCeNN-Laya",
@@ -340,8 +341,11 @@ def main() -> int:
         shutil.copy2(readme, staging / "README.md")
         for public_name in ("predict_text.py", "requirements.txt", "pyproject.toml"):
             shutil.copy2(public_tools / public_name, staging / public_name)
-        shutil.copytree(public_tools / "qcenn_laya", staging / "qcenn_laya")
-        shutil.copytree(public_tools / "examples", staging / "examples")
+        for folder in ("qcenn_laya", "examples"):
+            (staging / folder).mkdir()
+            for source in sorted((public_tools / folder).glob("*.py")):
+                if source.is_file() and not source.is_symlink():
+                    shutil.copy2(source, staging / folder / source.name)
         if not args.card_only:
             remote_run_dir = staging / remote_dir
             remote_run_dir.mkdir(parents=True, exist_ok=True)
@@ -370,7 +374,7 @@ def main() -> int:
         try:
             from huggingface_hub import HfApi
         except ImportError as exc:
-            raise SystemExit("Install dependencies with .venv-qcenn/bin/python -m pip install -U huggingface_hub hf_xet") from exc
+            raise SystemExit("Install dependencies with python -m pip install -U huggingface_hub hf_xet") from exc
 
         # Prefer an explicit environment token; otherwise HfApi() uses the
         # token saved by the Hugging Face CLI login in the user's HF_HOME.
@@ -381,7 +385,7 @@ def main() -> int:
         except Exception as exc:
             raise SystemExit(
                 "No usable Hugging Face login was found. Run "
-                " .venv-qcenn/bin/hf auth login (or hf auth login with the same HF_HOME), "
+                "hf auth login with the same HF_HOME, "
                 "then retry. Alternatively set HF_TOKEN."
             ) from exc
 

@@ -57,6 +57,8 @@ def summary(row):
         return f"ΔNLL {m['measured_nll']-m['candidate_nll']:+.5f} on {m['predictions']} predictions"
     if "final" in m and "tokens" in m:
         return f"NLL {m['final']['nll']:.4f} over {m['tokens']} tokens"
+    if all(k in m for k in ("accuracy", "correct", "n")) and isinstance(m["correct"], int):
+        return f"{m['accuracy']:.2%} ({m['correct']:,}/{m['n']:,})"
     if "accuracy" in m and "decisions" in m:
         return f"{m['accuracy']:.1%} on {m['decisions']} decisions"
     if "beam" in m:
@@ -193,6 +195,7 @@ def render():
              "[Overview](../README.md) · [Install](getting-started/setup.md) · [Architecture atlas](architecture/atlas.md) · [LRZ](infrastructure/lrz.md)",
              "[Model comparison](models/comparison.md) · [Benchmark protocols](benchmarks/protocols.md) · [Classical controls](benchmarks/references.md) · [Results](results/ledger.md)",
              "[Evidence](reproducibility/evidence.md) · [Distribution](deployment/distribution.md) · [Repository audit](development/repository-audit.md) · [Migration](development/migration-guide.md) · [Consolidation](development/consolidation-report.md)",
+             "[QCeNN-Laya quick start](getting-started/laya.md) · [Typed Decisions](../laya-v090/README.md) · [Text benchmarks](../laya-bench/TEXT8.md) · [Structured pilot](benchmarks/laya-v0.8.md)",
              "Generated from the [registry](../configs/model-registry.json). Each model links to its original study instructions. An unlinked result means no record was reconciled in this ledger."]
     matrix = ["# Architecture comparison", "Width refers to the stated circuit or slice. The execution column lists supported methods. Only individual records establish what actually ran. A blank result is an evidence gap. See [protocol differences](../benchmarks/protocols.md)."]
     for f, name in TITLES.items():
@@ -222,7 +225,7 @@ def render():
         url = sources.get(src, {}).get("url")
         if src.startswith("https://"):
             url = src
-        elif src.startswith(("evidence/", "results/")):
+        elif src.startswith(("evidence/", "results/", "laya-bench/", "laya-v090/")):
             url = "../../"+src
         label = f"[{src}]({url})" if url else f"`{src}`"
         m = models[row["model_id"]]

@@ -4,7 +4,7 @@ CPU-only, bounded independent quantum evaluation of a completed V6.3.5 training/
 
 ## Install on LRZ
 
-Copy `recover_qcenn32_v636.py` into `~/research/QCeNN-QML/` and run from that directory using `.venv-qcenn/bin/python`. The source script `scripts/run_qcenn32_v635.py`, its dependencies, the original checkpoint directories, and the original data and GPU outputs must still be present. The small downloaded reports archive does not contain these numerical artifacts.
+Run [the recovery utility](../scripts/recover_qcenn32_v636.py) from the repository root using the original study environment. The source script `scripts/run_qcenn32_v635.py`, its dependencies, the original checkpoint directories, and the original data and GPU outputs must still be present. The small downloaded reports archive does not contain these numerical artifacts.
 
 Stop the old V6.3.5 invocation cleanly first. Verify PIDs and command lines using `ps` before sending signals; do not delete GPU lease files. Recovery refuses a pipeline report still marked RUNNING. If the launcher was killed without updating the report, inspect its actual process state and preserve the original report rather than changing status blindly.
 
@@ -14,7 +14,7 @@ Confirm the CPU and memory allocation permits the following values. `--memory-bu
 
 ```bash
 mkdir -p logs
-.venv-qcenn/bin/python -u recover_qcenn32_v636.py run \
+.venv-qcenn/bin/python -u scripts/recover_qcenn32_v636.py run \
   --workers 1 --threads 32 --worker-memory-gib 128 \
   --memory-budget-gib 192 --timeout 1800 --total-timeout 1900 \
   --pilot-only 2>&1 | tee logs/v636-pilot.log
@@ -27,7 +27,7 @@ The pilot is a real evaluation task. It uses all 32 original shots and counts to
 Only after `PILOT_COMPLETE`. Example for an allocation with at least 64 CPU threads and 384 GiB total memory budget, reserving 128 GiB for each of two Aer workers with extra headroom. Otherwise use one worker with the pilot's resource settings. Do not share the same CPU allocation with Laya unless it has an independent non-overlapping resource allocation.
 
 ```bash
-nohup .venv-qcenn/bin/python -u recover_qcenn32_v636.py run \
+nohup .venv-qcenn/bin/python -u scripts/recover_qcenn32_v636.py run \
   --workers 2 --threads 32 --worker-memory-gib 128 \
   --memory-budget-gib 384 --timeout 1800 --total-timeout 7200 \
   > logs/v636-full.log 2>&1 &

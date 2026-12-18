@@ -430,6 +430,31 @@
       "bytes": 2000,
       "sha256": "91bb7d0218001a2e634748f38e313cbb0cfbc19ea591fd5925572bb5819b3e7a",
       "url": "https://huggingface.co/vtava/QCeNN-V8.8/blob/e85607efc956fe06af8e7110fcddd6a8043e38a9/scores.json"
+    },
+    "results/summaries/laya-v0.8-pilot.csv": {
+      "bytes": 6019,
+      "sha256": "bd1ad3fa59b59d9a4224ce549fed4490e3432a119e3ad94c98ea49825cf05ef7",
+      "url": null
+    },
+    "laya-v090/reference/metrics.csv": {
+      "bytes": 321,
+      "sha256": "53bd26c4a3b7d6aabdff1bc22e64d1644261e95df81fd4ca04039dbdae9a3373",
+      "url": null
+    },
+    "laya-bench/reference/text/ag-summary.json": {
+      "bytes": 722,
+      "sha256": "ede3201d46c029ff2cfeb7cb5aab8f540432d55d3f22708dc176c277b0fdf239",
+      "url": null
+    },
+    "laya-bench/TEXT8.md": {
+      "bytes": 5411,
+      "sha256": "d83cd94ffdc5dc86efb11d88aafe78b41a95abf53caf080b3c2bc08badbdd005",
+      "url": null
+    },
+    "laya-bench/reference/text/bank-hash-summary.json": {
+      "bytes": 724,
+      "sha256": "e80f7470f168b8eba4f536ca8097093d0a182ada2f5618c9263f5b0eeb03e1c3",
+      "url": null
     }
   }
 }

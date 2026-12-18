@@ -1,6 +1,6 @@
 # QCeNN-QDiffusion V8.9 study
 
-The [launcher](../setup_qdiffusion.py), evaluation code and controls are tracked in this repository. An existing QDiffusion-study directory can stay where it is. This launcher runs in the current repository and never creates, switches or resets a Git worktree.
+The [launcher](setup_qdiffusion.py), evaluation code and controls are tracked in this repository. An existing QDiffusion-study directory can stay where it is. This launcher runs in the current repository and never creates, switches or resets a Git worktree.
 
 Already have the paper checkpoint or a running dense simulation? Go to [Linked statevector verification](#linked-statevector-verification).
 
@@ -12,8 +12,8 @@ Run from the existing repository. The Python launcher uses QDIFF_PY, PY, the rep
 cd ~/research/QCeNN-QML
 git switch main
 git pull --ff-only origin main
-python3 setup_qdiffusion.py check
-python3 setup_qdiffusion.py smoke
+python3 qd-tests/setup_qdiffusion.py check
+python3 qd-tests/setup_qdiffusion.py smoke
 ```
 
 A successful smoke run ends with `COMPLETED smoke computation` and writes `results/qdiffusion-smoke/summary.json`. This is a pipeline diagnostic. It does not establish language quality or successful whole-circuit execution.
@@ -27,7 +27,7 @@ Use Linux with Bash, Git, curl, timeout, flock and sha256sum. The CPU reference 
 ```bash
 export QDIFF_PY="$PWD/.venv-qcenn/bin/python"
 "$QDIFF_PY" -m pip install -r qd-tests/requirements.txt
-python3 setup_qdiffusion.py setup
+python3 qd-tests/setup_qdiffusion.py setup
 ```
 
 For a new CPU-only environment, create the environment and install PyTorch before the previous commands.
@@ -78,7 +78,7 @@ nvidia-smi
 
 With a primary on logical CUDA 0, seven workers use 1–7 for independent fits in reverse order. Each worker sees one assigned device locally as CUDA 0. The helper uses only visible GPUs, so preserve any scheduler mask. Omit `--gpus` to use up to eight visible devices. Confirm these GPUs are in your allocation and available before starting. CPU library threads default to one per worker. On a 320-thread allocation, `--threads 40` allows up to 40 library threads per helper for evaluation. This is a ceiling. Training retains the one-thread setting, batch size, seeds, objective, 8,192 updates and validation schedule of the original experiment. Allocating more CPU threads can slow down GPU workloads.
 
-The original process keeps its live model, optimizer and random state. No signals are sent to it. V8.9 stores a validation-selected model without optimizer state, so a stopped fit cannot be restarted at an arbitrary step. If **the original process has already exited**, inspect its log first. After correcting any failure, restart `python3 setup_qdiffusion.py final` in the same environment with the original device and output path. That controller reuses completed fits and archives then retrains an incomplete fit. Attach the helper once the original controller is running again. Never remove lock files or start a second final controller while one is running.
+The original process keeps its live model, optimizer and random state. No signals are sent to it. V8.9 stores a validation-selected model without optimizer state, so a stopped fit cannot be restarted at an arbitrary step. If **the original process has already exited**, inspect its log first. After correcting any failure, restart `python3 qd-tests/setup_qdiffusion.py final` in the same environment with the original device and output path. That controller reuses completed fits and archives then retrains an incomplete fit. Attach the helper once the original controller is running again. Never remove lock files or start a second final controller while one is running.
 
 The helper leaves the first unfinished task to the original controller. It writes under `results/qdiffusion-final/.parallel/workers-*/` with a session manifest and per-job worker.log files. It publishes only completed fits with matching identities and SHA-256 digests. The original controller skips them. If it catches up during a helper fit, the original wins and the helper keeps its private result. Duplicate work near the end is possible. Keep the entire output tree, including .parallel. On filesystems without exclusive rename, a published fit is a relative symlink to its completed worker directory. Use the status command to count canonical fits.
 
@@ -94,7 +94,7 @@ By default this campaign uses one visible GPU sequentially for training and scor
 mkdir -p logs
 export DEVICE=cuda:0
 export AER_SECONDS=7200
-nohup python3 setup_qdiffusion.py final > logs/qdiffusion-final.log 2>&1 &
+nohup python3 qd-tests/setup_qdiffusion.py final > logs/qdiffusion-final.log 2>&1 &
 echo "PID $!"
 tail -f logs/qdiffusion-final.log
 ```

@@ -16,7 +16,7 @@ Test whether this design can estimate teacher agreement under small-register spe
 
 ## 4. Relationship to Previous Models
 
-Predecessors — [qcenn-laya-v0.5.0](../../../docs/models/laya/qcenn-laya-v0.5.0.md). Related successors — [laya-fast50](../../../docs/models/laya/laya-fast50.md), [laya-quantum-core](../../../docs/models/laya/laya-quantum-core.md).
+Predecessors — [qcenn-laya-v0.5.0](../../../docs/models/laya/qcenn-laya-v0.5.0.md). Related successors — [laya-fast50](../../../docs/models/laya/laya-fast50.md), [laya-quantum-core](../../../docs/models/laya/laya-quantum-core.md), [laya-visibility](../../../docs/models/laya/laya-visibility.md).
 
 ## 5. Mathematical Foundations
 

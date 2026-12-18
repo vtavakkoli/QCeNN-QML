@@ -1,5 +1,11 @@
 # Distribution and offline replay
 
+## QCeNN-Laya
+
+Use the [Router guide](../getting-started/laya.md) for offline Typed Decisions or separately supplied text weights. See the [distribution map](../../packages/README.md) before installing the archived CLI. To validate a text release locally, follow the [upload guide](../../qcenn_laya_hf_update/UPLOAD.md). The GitHub workflow verifies the archived report and public inference bundle separately.
+
+## Pinned research snapshots
+
 Start with the model page below. Its pinned Hub revision resolves the original model card, configuration, loader, dependency files and archived metrics. [Source digests](../../evidence/manifests/sources.json) cover inspected reports and selected manifests. Published files were inspected without fetching large weights. Treat historical smoke receipts as historical. Independent end-to-end replay still requires trusted weights and compatible dependencies.
 
 | Model pages with pinned repositories | Files to verify in the downloaded snapshot | Offline entry point |

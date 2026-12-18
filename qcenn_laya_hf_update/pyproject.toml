@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "1.1.0"
 description = "Standalone inference API for QCeNN-Laya research checkpoints"
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "See the repository LICENSE and model card" }
+license = "LicenseRef-QCeNN-QML-NC-Commercial"
 dependencies = [
   "numpy==2.3.5",
   "scipy==1.17.0",

@@ -43,7 +43,7 @@ def validate(registry, ledger, manifest):
     require(len(records) == len(ledger["experiments"]), "duplicate record")
     for key, src in manifest["sources"].items():
         require(sha(src["sha256"]) and src["bytes"] > 0, key)
-        if key.startswith(("results/", "evidence/")):
+        if key.startswith(("results/", "evidence/", "laya-bench/", "laya-v090/")):
             require(digest(ROOT / key) == src["sha256"], key)
     for name, row in records.items():
         require(set(FIELDS) <= row.keys() and row["classification"] in CLASSES, name)

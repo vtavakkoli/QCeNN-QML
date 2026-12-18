@@ -1,6 +1,21 @@
 # Migration to the research catalog
 
-No original file, Python symbol, checkpoint or result directory was relocated. The former [root guide](https://github.com/vtavakkoli/QCeNN-QML/blob/354926dde814e8552347da0353b10c4b94077038/README.md) remains available at its immutable revision. Current guides are indexed under [docs/models](../README.md). Code routing is additive. Model-specific training, generation, evaluation and distribution stay beside the existing implementations. Check [naming](naming-conventions.md) and [versions](versioning-policy.md) before extending them.
+## Current entry points
+
+Run these commands from the repository root. Update saved jobs that previously used a root script. Existing model paths, output directories and Python imports are unchanged.
+
+| Former root file | Current command |
+|---|---|
+| `recover_qcenn32_v636.py` | `python scripts/recover_qcenn32_v636.py run --help` |
+| `setup_qdiffusion.py` | `python qd-tests/setup_qdiffusion.py setup` |
+| `upload_hf.py` | `python qcenn_laya_hf_update/upload_hf.py --card-only` |
+| `upload_hf.sh` | `bash qcenn_laya_hf_update/upload_hf.sh --run-dir latest --qubits 8` |
+
+The [upload commands](../../qcenn_laya_hf_update/UPLOAD.md) default to a dry run. The [visibility](../benchmarks/laya-visibility.md) and [structured](../benchmarks/laya-v0.8.md) studies are on main. Their [pilot scores](../../results/summaries/laya-v0.8-pilot.csv) live alongside other curated results. For an exact replay of the previous tree use [8b1b19c](https://github.com/vtavakkoli/QCeNN-QML/tree/8b1b19c02f4b9b5b52fd5ae41a402a8acd930f0c) in a separate checkout.
+
+## Original catalog migration
+
+The original catalog migration left the source layout intact. The former [root guide](https://github.com/vtavakkoli/QCeNN-QML/blob/354926dde814e8552347da0353b10c4b94077038/README.md) remains available at its immutable revision. Current guides are indexed under [docs/models](../README.md). Code routing is additive. Model-specific training, generation, evaluation and distribution stay beside the existing implementations. Check [naming](naming-conventions.md) and [versions](versioning-policy.md) before extending them.
 
 ## Update an idle checkout
 

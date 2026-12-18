@@ -28,7 +28,7 @@ Read this relation within the scope of the [Original protocol](../../../docs/QCe
 
 ## 6. Architecture
 
-**Recovery utility** · [recover_qcenn32_v636.py](../../../recover_qcenn32_v636.py), [qcoherent_stream.py](../../../src/qcenn_qml/qcoherent_stream.py). [Architecture diagrams](../../architecture/atlas.md).
+**Recovery utility** · [recover_qcenn32_v636.py](../../../scripts/recover_qcenn32_v636.py), [qcoherent_stream.py](../../../src/qcenn_qml/qcoherent_stream.py). [Architecture diagrams](../../architecture/atlas.md).
 
 ## 7. Quantum Circuit Design
 
